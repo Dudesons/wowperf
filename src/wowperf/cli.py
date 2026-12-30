@@ -3060,7 +3060,8 @@ NOTHING_REMOVED = (
 )
 NOTHING_REMOVED_HERE = (
     "Nothing was removed. Add --yes to remove this from this machine: what was sent to the bucket "
-    "stays there, and a kill fetched again spends quota."
+    "stays there, and a kill fetched again spends quota. Where a page written again finds no kill, "
+    "here or in the bucket, a note that quotes their figures is refused."
 )
 NOTHING_REMOVED_IN_BUCKET = (
     "Nothing was removed. Add --yes to take this back from the bucket: whoever reads it loses it, "
@@ -4541,6 +4542,14 @@ def _echo_not_sent(exported: Exported) -> None:
             f"{exported.fuller} report{'' if exported.fuller == 1 else 's'} left as the bucket "
             "holds them: it has all that is here and more"
         )
+    if exported.later:
+        one = exported.later == 1
+        typer.echo(
+            f"{exported.later} of the bucket's reports and kill boards "
+            f"{'was' if one else 'were'} written by a later version of wowperf and "
+            f"{'is left as it is' if one else 'are left as they are'}: update this one before it "
+            f"can add to {'it' if one else 'them'}"
+        )
     for code in exported.split:
         typer.echo(
             f"Report {code} was not sent: the bucket has something of it that is not here, and the "
@@ -4811,16 +4820,9 @@ def _purge_bucket_alone(
         typer.echo(f"{error}; what the bucket holds is not known", err=True)
         raise typer.Exit(1) from error
     _echo_records(records, recorded, boss, theirs, bucket_named=True)
-    if boss is not None and not theirs.kills(boss):
-        # Files no manifest names belong to no boss: they are what a stopped purge at this one
-        # left, and removing them finishes it.
-        if theirs.unnamed:
-            if theirs.unreadable is not None:
-                _echo_unreadable(theirs.unreadable)
-            gone = _end_left_in_bucket(bucket, theirs, yes=yes)
-            if not gone or theirs.unreadable is not None:
-                raise typer.Exit(1)
-            return
+    # A purge at this boss that was stopped has left no kill of it named: this machine's record
+    # may still name one, or its files may still be there, which no boss is known for.
+    if boss is not None and not (theirs.kills(boss) or recorded.kills(boss) or theirs.unnamed):
         held = _of_theirs(theirs, None) or "nothing of other guilds"
         typer.echo(f"The bucket holds no kill at boss {boss}; it holds: {held}", err=True)
         if theirs.unreadable is not None:
@@ -4829,6 +4831,8 @@ def _purge_bucket_alone(
     if not yes:
         if _echo_shared(theirs, boss):
             typer.echo(NOTHING_REMOVED_IN_BUCKET)
+        if boss is not None and not theirs.kills(boss) and theirs.unreadable is not None:
+            raise typer.Exit(1)
         return
     _purge_bucket(bucket, theirs, records, recorded, boss, emptied=False)
     typer.echo("What this machine holds of other guilds was left as it is")
@@ -5024,30 +5028,22 @@ def _refuse_boss(
         if theirs.unreadable is not None:
             failed = True
             _echo_unreadable(theirs.unreadable)
-        if bucket is not None and not _end_left_in_bucket(bucket, theirs, yes=yes):
-            failed = True
+        # Files no manifest names belong to no boss: they go whichever one is refused.
+        if bucket is not None and theirs.unnamed:
+            if not yes:
+                typer.echo(LEFT_IN_BUCKET)
+            else:
+                try:
+                    finish_withdrawal(bucket)
+                except UnreadableManifest:
+                    typer.echo(f"{REMOVED_FROM_BUCKET} {EVERY_READABLE_VERSION}")
+                except StoreError as error:
+                    typer.echo(f"{LEFT_IN_BUCKET}, and some may be there still: {error}", err=True)
+                    failed = True
+                else:
+                    typer.echo(f"{REMOVED_FROM_BUCKET} the bucket")
     if failed:
         raise typer.Exit(1)
-
-
-def _end_left_in_bucket(bucket: Bucket, theirs: Theirs, *, yes: bool) -> bool:
-    """Remove with `yes` the files no manifest names, `theirs` being what the bucket was read to
-    hold, or else say that they are there. False where some may be there still."""
-    if not theirs.unnamed:
-        return True
-    if not yes:
-        typer.echo(LEFT_IN_BUCKET)
-        return True
-    try:
-        finish_withdrawal(bucket)
-    except UnreadableManifest:
-        typer.echo(f"{REMOVED_FROM_BUCKET} {EVERY_READABLE_VERSION}")
-    except StoreError as error:
-        typer.echo(f"{LEFT_IN_BUCKET}, and some may be there still: {error}", err=True)
-        return False
-    else:
-        typer.echo(f"{REMOVED_FROM_BUCKET} the bucket")
-    return True
 
 
 def _echo_unreadable(unreadable: UnreadableManifest) -> None:

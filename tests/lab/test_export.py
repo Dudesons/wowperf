@@ -275,8 +275,47 @@ def test_a_report_read_by_a_later_mechanic_is_left_as_it_is(
 
     exported = sent(officer, bucket, only=[code])
 
-    assert (exported.fuller, exported.split) == (1, ())
+    assert (exported.later, exported.fuller, exported.split) == (1, 0, ())
     assert manifest_of(bucket).report(code) == before
+
+
+def test_a_report_a_later_wowperf_wrote_is_left_alone_whatever_side_it_is_on(
+    owner: Path, officer: Path, bucket: Bucket, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The bucket holds it as another guild's, and this machine as ours."""
+    eggs = mechanics.named("eggs")
+    change(owner, f"INSERT INTO eggs (report_code, fight_id) VALUES ('{ONE}', 22)")
+    monkeypatch.setattr(eggs, "version", eggs.version + 1)
+    sent(owner, bucket)
+    monkeypatch.undo()
+    before = manifest_of(bucket).report(ONE)
+    change(officer, f"UPDATE fights SET side = 'ours' WHERE report_code = '{ONE}'")
+
+    exported = sent(officer, bucket, only=[ONE])
+
+    assert (exported.ours, exported.later) == (0, 1)
+    assert manifest_of(bucket).report(ONE) == before
+
+
+def test_kill_boards_with_a_table_this_code_does_not_declare_are_left_as_they_are(
+    owner: Path, officer: Path, bucket: Bucket, tmp_path: Path
+) -> None:
+    sent(owner, bucket)
+    there = manifest_of(bucket).board
+    assert there is not None
+    added = tmp_path / "glimmers.parquet"
+    added.write_bytes(b"rows of a later wowperf")
+    bucket.send({f"{TOP}/{there.folder}/glimmers.parquet": added})
+    change_manifest(bucket, SCHEMA_VERSION, lambda manifest: manifest.model_copy(update={
+        "board": there.model_copy(update={"tables": (*there.tables, "glimmers")})
+    }))
+    before = manifest_of(bucket).board
+    change(officer, "UPDATE guild_first_kills SET kill_start_ms = 7")
+
+    exported = sent(officer, bucket)
+
+    assert (exported.board_sent, exported.later) == (False, 1)
+    assert manifest_of(bucket).board == before
 
 
 @pytest.mark.parametrize(
@@ -326,7 +365,7 @@ def test_a_report_with_a_table_this_code_does_not_declare_is_left_as_it_is(
 
     exported = sent(officer, bucket, only=[code])
 
-    assert (exported.fuller, exported.split) == (1, ())
+    assert (exported.later, exported.fuller, exported.split) == (1, 0, ())
     assert manifest_of(bucket).report(code) == before
 
 

@@ -40,7 +40,14 @@ from wowperf.lab.player import file_name
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawEntry, RawStore
 from wowperf.lab.records import Records
-from wowperf.lab.share import parse_manifest, withdraw
+from wowperf.lab.share import (
+    Manifest,
+    Shared,
+    change_manifest,
+    parse_manifest,
+    read_manifest,
+    withdraw,
+)
 from wowperf.lab.store import SCHEMA_VERSION, connect, load_into, open_base, open_reading
 
 runner = CliRunner()
@@ -3518,6 +3525,8 @@ def test_purge_only_here_leaves_the_bucket_for_the_rest_of_the_raid(
     closing = counted.stdout.splitlines()[-1]
     assert closing.startswith("Nothing was removed. Add --yes")
     assert "from this machine" in closing and "stays there" in closing
+    assert "a note that quotes their figures is refused" in closing
+    assert "here or in the bucket" in closing
     assert "for good" not in closing
     assert done.stdout.splitlines()[-1] == "The bucket was left as it is, for the rest of the raid"
     assert "Nothing of other guilds is held on this machine." in again.stdout
@@ -3605,7 +3614,7 @@ def test_purge_only_bucket_at_a_boss_is_finished_by_the_same_command(
     assert "holds files of other guilds" in counted.stdout
     assert "holds no kill at boss" not in counted.stderr
     assert kills_there(shared_folder) == left
-    assert again.exit_code == 1 and "some may be there still" in again.stderr
+    assert again.exit_code == 1 and UNFINISHED in again.stderr
 
     finished = purged(tmp_path, *asked, "--yes")
 
@@ -3613,11 +3622,67 @@ def test_purge_only_bucket_at_a_boss_is_finished_by_the_same_command(
     assert "left in the bucket" in finished.stdout and "are removed" in finished.stdout
     assert "holds no kill at boss" not in finished.stderr
     assert kills_there(shared_folder) == {(SCHEMA_VERSION, "refkillA")}
+    assert last_sent(tmp_path) == [("ours", CODE), ("others", "refkillA")]
 
     nothing_to_finish = purged(tmp_path, *asked, "--yes")
 
     assert nothing_to_finish.exit_code == 1
     assert "The bucket holds no kill at boss 3492; it holds: 1 kill" in nothing_to_finish.stderr
+
+
+def manifest_there(folder: Path, version: int = SCHEMA_VERSION) -> Manifest:
+    manifest = read_manifest(FolderBucket(LocalStore(str(folder))), version)
+    assert manifest is not None
+    return manifest
+
+
+def test_a_stopped_purge_of_a_boss_is_remembered_at_the_version_it_did_not_reach(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only the older version holds a kill at the boss, and the purge stops there."""
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path, "--report", CODE, "--report", "refkillA")
+    older = SCHEMA_VERSION - 1
+    report = Shared(
+        report_code="refkillB", side="others", digest="d", folder="others/refkillB/d", pulls=1,
+        encounters=(3492,), mechanics={}, tables=("fights",),
+    )
+    bucket = FolderBucket(LocalStore(str(shared_folder)))
+    bucket.write(f"v{older}/{report.folder}/fights.parquet", b"a kill")
+    bucket.write(
+        f"v{older}/manifest.json",
+        Manifest(schema_version=older, written_at="", reports=(report,))
+        .model_dump_json().encode(),
+    )
+    asked = ("--only", "bucket", "--boss", "3492", "--yes")
+
+    stopped = purged_through(
+        monkeypatch, Failing(shared_folder, at_removal=True), tmp_path, *asked
+    )
+    assert stopped.exit_code == 1 and manifest_there(shared_folder).purged_at(3492) is None
+    finished = purged(tmp_path, *asked)
+
+    assert finished.exit_code == 0, finished.stderr
+    for version in (older, SCHEMA_VERSION):
+        assert manifest_there(shared_folder, version).purged_at(3492) is not None
+    assert kills_there(shared_folder) == {(SCHEMA_VERSION, "refkillA")}
+
+
+def test_purge_only_bucket_takes_a_boss_this_machine_s_record_alone_names(
+    shared_folder: Path, tmp_path: Path
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    bucket = FolderBucket(LocalStore(str(shared_folder)))
+    change_manifest(bucket, SCHEMA_VERSION, lambda manifest: manifest.model_copy(update={
+        "reports": tuple(each for each in manifest.reports if each.report_code != "refkillB")
+    }))
+    bucket.remove([name for name in bucket.names(f"v{SCHEMA_VERSION}") if "refkillB" in name])
+
+    result = purged(tmp_path, "--only", "bucket", "--boss", "3492", "--yes")
+
+    assert result.exit_code == 0, result.stderr
+    assert manifest_there(shared_folder).purged_at(3492) is not None
 
 
 def test_purge_only_bucket_at_a_boss_beside_a_version_it_cannot_read_still_fails(
@@ -3735,6 +3800,31 @@ def test_an_export_says_which_reports_it_left_as_the_bucket_holds_them(
     assert "1 report left as the bucket holds them: it has all that is here" in fuller.stdout
     assert f"Report {CODE} was not sent" in split.stdout
     assert f"`wowperf lab provision {CODE}`" in split.stdout
+
+
+def test_an_export_says_what_a_later_wowperf_wrote_and_that_this_one_must_be_updated(
+    shared_folder: Path, tmp_path: Path
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    bucket = FolderBucket(LocalStore(str(shared_folder)))
+    change_manifest(bucket, SCHEMA_VERSION, lambda manifest: manifest.model_copy(update={
+        "reports": tuple(
+            each.model_copy(update={"tables": (*each.tables, "glimmers")})
+            if each.side == "ours" else each
+            for each in manifest.reports
+        )
+    }))
+    our_night_changed(tmp_path)
+
+    result = exported(tmp_path)
+
+    assert result.exit_code == 0, result.stderr
+    assert (
+        "1 of the bucket's reports and kill boards was written by a later version of wowperf "
+        "and is left as it is: update this one before it can add to it"
+    ) in result.stdout
+    assert "it has all that is here" not in result.stdout
 
 
 def test_purge_counts_then_takes_back_what_the_bucket_holds(

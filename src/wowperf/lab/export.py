@@ -52,9 +52,10 @@ class Exported(NamedTuple):
     bytes of the files sent, and `board_sent` says whether the kill boards' tables were.
 
     `fuller` counts the reports left alone because the bucket holds all this base has of them and
-    more, or was read by a later wowperf, and `split` names those of ours left alone because each
-    side has something the other lacks. `held_back` is what a purge keeps out, and `lying` the
-    folders no manifest names that are still in the bucket: too young to be removed, or ours."""
+    more, `later` the reports and the kill boards left alone because a later wowperf wrote what
+    the bucket holds of them, and `split` names those of ours left alone because each side has
+    something the other lacks. `held_back` is what a purge keeps out, and `lying` the folders no
+    manifest names that are still in the bucket: too young to be removed, or ours."""
 
     ours: int
     others: int
@@ -64,6 +65,7 @@ class Exported(NamedTuple):
     split: tuple[str, ...] = ()
     held_back: tuple[HeldBack, ...] = ()
     lying: tuple[str, ...] = ()
+    later: int = 0
 
 
 def _digest(content: object) -> str:
@@ -186,6 +188,8 @@ class _Sending:
         self.size = 0
         self.fuller: set[str] = set()
         self.split: set[str] = set()
+        self.later: set[str] = set()
+        self.later_board = False
         self.held_back: dict[tuple[str, int], tuple[int, datetime]] = {}
         # The folders this export sent or took the name of, which are its own to remove.
         self._own: set[str] = set()
@@ -196,6 +200,7 @@ class _Sending:
         def offer(manifest: Manifest) -> _Offer | None:
             self.fuller.discard(report.report_code)
             self.split.discard(report.report_code)
+            self.later.discard(report.report_code)
             there = manifest.report(report.report_code)
             if there is not None and there.digest == report.digest:
                 return None
@@ -210,6 +215,7 @@ class _Sending:
         """Send the kill boards' tables where the bucket lacks something of them."""
 
         def offer(manifest: Manifest) -> _Offer | None:
+            self.later_board = False
             if manifest.board is not None and manifest.board.digest == board.digest:
                 return None
             return self._board_offer(manifest)
@@ -306,17 +312,18 @@ class _Sending:
         out = self._purged(report, manifest)
         if len(out) == report.pulls:
             return None
-        here = held_copy(code, self._tables, {each.name for each in self._mechanics}, out)
-        if there is None or there.side != report.side:
-            return _Offer(self._described(report, here) if out else report, here.rows)
         # A later wowperf wrote the bucket's copy, with a later mechanic or a table this code
         # does not declare: what it holds would be lost to a copy made here.
         known = {each.name: each.version for each in mechanics.MECHANICS}
-        if any(version > known.get(name, 0) for name, version in there.mechanics.items()) or (
-            set(there.tables) - set(declared_tables())
+        if there is not None and (
+            any(version > known.get(name, 0) for name, version in there.mechanics.items())
+            or set(there.tables) - set(declared_tables())
         ):
-            self.fuller.add(code)
+            self.later.add(code)
             return None
+        here = held_copy(code, self._tables, {each.name for each in self._mechanics}, out)
+        if there is None or there.side != report.side:
+            return _Offer(self._described(report, here) if out else report, here.rows)
         if report.side == "ours":
             # The bucket's copy would be replaced, so every part it reads counts.
             parts_here = read_parts(self._con, here)
@@ -365,7 +372,12 @@ class _Sending:
 
     def _board_offer(self, manifest: Manifest) -> _Offer | None:
         """The kill boards' tables, the bucket's and the local ones as one, without what a purge
-        keeps out."""
+        keeps out. Those a later wowperf wrote, with a table this code does not declare, are left
+        alone."""
+        there = manifest.board
+        if there is not None and set(there.tables) - set(BOARD_TABLES):
+            self.later_board = True
+            return None
         out = [
             boss for (boss,) in self._con.execute(" UNION ".join(
                 f"SELECT encounter_id FROM {table}" for table in BOARD_TABLES
@@ -373,7 +385,6 @@ class _Sending:
             if (moment := manifest.purged_at(boss)) is not None
             and not self._raw.drawn_since(boss, moment)
         ]
-        there = manifest.board
         root = self._folder / "there"
         if there is not None:
             self._fetch(root, there.folder, there.tables)
@@ -515,4 +526,5 @@ def export(
     return Exported(
         sent["ours"], sent["others"], run.size, board_sent, len(run.fuller),
         tuple(sorted(run.split)), _held_back(run.held_back), lying,
+        len(run.later) + run.later_board,
     ), left
