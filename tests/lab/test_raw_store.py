@@ -3,7 +3,7 @@
 
 import gzip
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -891,3 +891,29 @@ def test_a_report_code_that_is_not_one_path_segment_is_refused_before_any_path(
         store.fight_ids("others", code)
 
     assert list(tmp_path.rglob("*")) == []
+
+
+def test_a_kill_was_fetched_since_a_moment_only_where_every_answer_was(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    later = WHEN + timedelta(days=1)
+    store.save("others", [
+        RawEntry(CASTS, PULL, {"rows": []}, later.isoformat()),
+        RawEntry(DAMAGE, PULL, {"rows": ["the one that was there first"]}, WHEN.isoformat()),
+    ])
+
+    assert store.fetched_since("abc123", 22, WHEN - timedelta(seconds=1))
+    assert not store.fetched_since("abc123", 22, WHEN)
+    assert not store.fetched_since("abc123", 23, WHEN - timedelta(days=9))
+
+
+def test_a_boss_s_boards_were_drawn_since_a_moment_only_where_every_draw_was(
+    tmp_path: Path,
+) -> None:
+    store = RawStore(tmp_path)
+    for boss, day in ((3492, 0), (3492, 2), (3421, 2)):
+        store.draw_directory(boss, 5, WHEN + timedelta(days=day)).mkdir(parents=True)
+
+    between = WHEN + timedelta(days=1)
+    assert (store.drawn_since(3492, between), store.drawn_since(3421, between)) == (False, True)
+    assert store.drawn_since(3492, WHEN - timedelta(microseconds=1))
+    assert not store.drawn_since(9999, between)

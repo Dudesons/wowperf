@@ -36,6 +36,9 @@ SIDES: tuple[Side, ...] = ("ours", "others")
 BOARDS: Literal["boards"] = "boards"
 """The directory, under `others/`, of every draw of a kill board. No report code is a word."""
 
+DRAWN = "%Y%m%dT%H%M%S%fZ"
+"""How the moment a draw began names its directory: names sort as the moments do."""
+
 REMOVED = ".removed"
 """The directory, under `others/`, of what is being removed from it. No report code holds a dot."""
 
@@ -391,7 +394,7 @@ class RawStore:
         """`others/boards/<encounter>-<difficulty>/<start>/`, one directory per draw of one
         boss's board, named by the UTC moment it began, to the microsecond, so that the draws
         of a boss sort in the order they were made."""
-        stamp = drawn_at.astimezone(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+        stamp = drawn_at.astimezone(UTC).strftime(DRAWN)
         return self._root / "others" / BOARDS / f"{encounter_id}-{difficulty}" / stamp
 
     def draw_directories(self) -> tuple[tuple[int, Path], ...]:
@@ -402,6 +405,33 @@ class RawStore:
             if directory.is_dir() and boss.isdigit():
                 found.append((int(boss), directory))
         return tuple(found)
+
+    def fetched_since(self, report_code: str, fight_id: int, moment: datetime) -> bool:
+        """Whether every answer kept of another guild's pull was fetched after a moment. One with
+        no answer here has no date, and was not."""
+        directory = self.directory("others", report_code, fight_id)
+        paths = [
+            path for path in directory.glob("*") if path.name.endswith((".json", ".json.gz"))
+        ] if directory.is_dir() else []
+        found = False
+        # The smallest first: an earlier answer is found without opening the streams.
+        for path in sorted(paths, key=lambda each: each.stat().st_size):
+            document = self._read("others", path)
+            for response in () if document is None else document["responses"]:
+                if datetime.fromisoformat(response["fetched_at"]) <= moment:
+                    return False
+                found = True
+        return found
+
+    def drawn_since(self, encounter_id: int, moment: datetime) -> bool:
+        """Whether every draw kept of a boss's kill boards began after a moment, and there is
+        one."""
+        draws = [
+            draw.name for boss, directory in self.draw_directories() if boss == encounter_id
+            for draw in directory.iterdir() if draw.is_dir()
+        ]
+        since = moment.astimezone(UTC).strftime(DRAWN)
+        return bool(draws) and min(draws) > since
 
     def everything_of_theirs(self) -> tuple[Path, ...]:
         """All that is kept of other guilds, whatever its name: their reports, the board draws,

@@ -1,0 +1,161 @@
+# ABOUTME: Two copies of one report, the local base's and the bucket's: what was read in each.
+# ABOUTME: Says which has more, and reads the two copies of another guild's report as one.
+
+from collections.abc import Collection, Mapping
+from pathlib import Path
+from typing import NamedTuple
+
+import duckdb
+
+from wowperf.lab import mechanics
+from wowperf.lab.database import Column, Connection
+from wowperf.lab.mirror import rows_in_files
+from wowperf.lab.share import Shared
+from wowperf.lab.store import StoreError, declared_tables
+
+READ = {
+    "fights": ("''", "1"),
+    "mechanic_pulls": ("mechanic", "version"),
+    "upkeep_pulls": ("''", "version"),
+    "enemy_buff_pulls": ("''", "version"),
+    "cheat_death_pulls": ("''", "1"),
+    "detail_pulls": ("''", "1"),
+    "enemy_cast_positions": ("''", "1"),
+    "enemy_positions": ("''", "1"),
+}
+"""The tables whose rows say what was read of a pull, each with what tells its parts apart and
+with the version that read them: a later version has more."""
+
+SILENT = frozenset({
+    "players", "abilities", "casts", "enemy_casts", "deaths", "damage_taken", "interrupts",
+    "resurrections", "healing", "auras", "findings", "death_kinds", "death_defensives",
+    "death_healers", "death_healer_cooldowns", "phase_windows", "pull_reach", "actors",
+    "damage_done", "enemy_deaths", "add_lives", "reference_kills", "enemy_debuff_bands",
+    "buff_bands", "enemy_buff_bands", "cheat_deaths", "player_talents", "player_stats",
+})
+"""The tables that say nothing of it: come with every pull, or told by a table of `READ`. A rule
+that is corrected may well leave a pull fewer rows, so their number is never a sign."""
+
+Parts = Mapping[int, Mapping[tuple[str, str], int]]
+"""For each pull by its fight id, each part that was read of it, with the version that read it."""
+
+
+class Copy(NamedTuple):
+    """One copy of a report: for each table, a query that gives its rows, and the mechanics whose
+    tables it can give."""
+
+    rows: Mapping[str, str]
+    mechanics: Collection[str]
+
+
+def _names(columns: tuple[Column, ...]) -> str:
+    return ", ".join(name for name, _ in columns)
+
+
+def held_copy(
+    report_code: str, tables: Mapping[str, tuple[Column, ...]], sent: Collection[str],
+    without: Collection[int] = (),
+) -> Copy:
+    """The local base's copy of a report, `without` the pulls named, over `tables`, those an
+    export sends, `sent` being the mechanics among them."""
+    # The report's code is a literal: COPY takes no parameter (DuckDB 2.0.1).
+    code = "'" + report_code.replace("'", "''") + "'"
+    left_out = ", ".join(str(fight_id) for fight_id in sorted(without))
+    return Copy({
+        table: f"SELECT {_names(columns)} FROM {table} WHERE report_code = {code}" + (
+            f" AND fight_id NOT IN ({left_out})" if left_out and table != "abilities" else ""
+        )
+        for table, columns in tables.items()
+    }, sent)
+
+
+def fetched_copy(root: Path, report: Shared, tables: Collection[str]) -> Copy:
+    """The bucket's copy of a report, over those of its files that were fetched under `root`. A
+    mechanic's tables another version of it wrote are left out: their columns may differ."""
+    readable = {
+        each.name for each in mechanics.MECHANICS
+        if report.mechanics.get(each.name, each.version) == each.version
+    }
+    unread = {
+        table for each in mechanics.MECHANICS if each.name not in readable
+        for table in each.tables
+    }
+    declared = declared_tables()
+    return Copy({
+        table: rows_in_files(
+            declared[table], [(root / report.folder / f"{table}.parquet").as_posix()]
+        )
+        for table in tables if table in report.tables and table in declared and table not in unread
+    }, readable)
+
+
+def read_parts(con: Connection, copy: Copy) -> Parts:
+    """What was read of each pull of a copy. What it says of a mechanic whose tables it cannot
+    give is not counted."""
+    found: dict[int, dict[tuple[str, str], int]] = {}
+    for table, (part, version) in READ.items():
+        if table not in copy.rows:
+            continue
+        try:
+            rows = con.execute(
+                f"SELECT DISTINCT fight_id, {part}, {version} FROM ({copy.rows[table]})"
+            ).fetchall()
+        except (duckdb.Error, UnicodeDecodeError) as error:
+            # Its own words name the file, and so the report.
+            raise StoreError(
+                "A copy of a report could not be read: the bucket holds a damaged file, or the "
+                "base does"
+            ) from error
+        for fight_id, name, read_by in rows:
+            if table != "mechanic_pulls" or name in copy.mechanics:
+                found.setdefault(fight_id, {})[(table, name)] = read_by
+    return found
+
+
+def _pull_has_all(
+    one: Mapping[tuple[str, str], int], other: Mapping[tuple[str, str], int]
+) -> bool:
+    return all(one.get(part, 0) >= version for part, version in other.items())
+
+
+def has_all(one: Parts, other: Parts) -> bool:
+    """Whether a copy has every part the other has, read by the same version or a later one."""
+    return all(_pull_has_all(one.get(fight_id, {}), parts) for fight_id, parts in other.items())
+
+
+def joined(here: Copy, there: Copy, parts_here: Parts, parts_there: Parts) -> Copy:
+    """The two copies of another guild's report as one: every pull of either, whole from the copy
+    that has more of it, from here where both have the same, and from the bucket where each has
+    something the other lacks. A kill either side drew is a reference, by its earliest draw."""
+    from_there = [
+        fight_id for fight_id, parts in parts_there.items()
+        if fight_id not in parts_here or not _pull_has_all(parts_here[fight_id], parts)
+    ]
+    chosen = ", ".join(str(fight_id) for fight_id in sorted(from_there)) or "NULL"
+    rows = {}
+    for table, columns in declared_tables().items():
+        names = _names(columns)
+        ours, theirs = here.rows.get(table), there.rows.get(table)
+        if table == "abilities" and ours and theirs:
+            rows[table] = (
+                f"{ours} UNION ALL SELECT {names} FROM ({theirs}) AS added WHERE NOT EXISTS "
+                f"(SELECT 1 FROM ({ours}) AS held WHERE held.ability_id = added.ability_id)"
+            )
+        elif table == "reference_kills" and ours and theirs:
+            rows[table] = (
+                f"SELECT {names} FROM (SELECT *, 0 AS side FROM ({ours}) UNION ALL "
+                f"SELECT *, 1 FROM ({theirs})) QUALIFY row_number() OVER "
+                "(PARTITION BY fight_id ORDER BY first_drawn_at, side) = 1"
+            )
+        elif table in ("abilities", "reference_kills"):
+            if ours or theirs:
+                rows[table] = ours or theirs or ""
+        else:
+            kept = [f"SELECT {names} FROM ({ours}) WHERE fight_id NOT IN ({chosen})"] if (
+                ours and from_there
+            ) else [ours] if ours else []
+            if theirs and from_there:
+                kept.append(f"SELECT {names} FROM ({theirs}) WHERE fight_id IN ({chosen})")
+            if kept:
+                rows[table] = " UNION ALL ".join(kept)
+    return Copy(rows, set(here.mechanics) | set(there.mechanics))
