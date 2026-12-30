@@ -89,6 +89,23 @@ def event_rows(name: str, start: int) -> list[dict[str, Any]]:
     return [{**row, "timestamp": start + row["timestamp"]} for row in rows[name]]
 
 
+def board_row(
+    place: int, score: float, *, code: str = "", fight_id: int = FIRST, name: str = "",
+    server: str = "Hyjal", level: int = 16,
+) -> dict[str, Any]:
+    """One row of a score board. Unless told otherwise, each place is another player's key, an
+    hour from the next, in a report of its own, days after the character's."""
+    return {
+        "name": name or f"Player{place}", "class": "Mage", "spec": "Arcane", "score": score,
+        "amount": score, "duration": 1_920_000,
+        "startTime": ENDED_LONG_AGO + (100 + place) * HOUR_MS,
+        "bracketData": level, "server": {"id": 1, "name": server, "region": "EU"},
+        "report": {
+            "code": code or f"board{place}", "fightID": fight_id, "startTime": ENDED_LONG_AGO,
+        },
+    }
+
+
 class KeysApi:
     """The API, as a plain `Client` and as the transport of a real one.
 

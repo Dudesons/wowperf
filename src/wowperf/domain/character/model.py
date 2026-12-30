@@ -25,7 +25,8 @@ class RankedRun(Frozen):
     """One of the character's ranked runs, as their rankings list it.
 
     `report_code` and `fight_id` are None for a run with no public log: the
-    rankings keep it, the analysis cannot read it.
+    rankings keep it, the analysis cannot read it. `score` rates the party's key, by its
+    level and its time, and is None where the rankings give none.
     """
 
     encounter_id: int
@@ -34,6 +35,7 @@ class RankedRun(Frozen):
     start_time_ms: int
     report_code: str | None = None
     fight_id: int | None = None
+    score: float | None = None
 
 
 class ChosenRun(Frozen):

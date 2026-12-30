@@ -80,6 +80,7 @@ def build_ranked_runs(
             start_time_ms=int(rank["startTime"]),
             report_code=code,
             fight_id=fight_id,
+            score=None if rank.get("score") is None else float(rank["score"]),
         )
         for dungeon in dungeons
         for rank, code, fight_id in _ranked(
