@@ -7,15 +7,59 @@ from pathlib import Path
 import pytest
 
 from tests.keys.fixture import CODE, FIRST, SECOND, WHEN, KeysApi, files_under, no_wait
+from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.adapters.wcl.queries import AURA_TABLE_QUERY, DEATHS_QUERY, FIGHTS_QUERY
 from wowperf.keys import streams
 from wowperf.keys.fetch import KEY_POINTS, Fetched, fetch_keys
 from wowperf.keys.people import KeyId
 from wowperf.keys.streams import read_key
-from wowperf.storage.budget import Capped, Client
+from wowperf.storage.budget import Capped, CeilingReached, Client
 from wowperf.storage.files import RawFiles, Replay
 
 ONE, TWO = KeyId(CODE, FIRST), KeyId(CODE, SECOND)
+
+STREAMS = (
+    "Resurrects", "Talents", "PlayerDetails", "Deaths", "EnemyCasts", "Interrupts", "Casts",
+    "EnemyDeaths", "DamageTaken", "DamageDoneGraph", "Healing", "AuraTable", "AuraTable",
+    "EnemyDebuffs", "DamageByAbility",
+)
+"""What a key is asked for by its own id, in order: the stream that says its window first."""
+FROM_DEATHS = STREAMS[STREAMS.index("Deaths"):]
+
+
+def names(api: KeysApi) -> list[str]:
+    return [name for name, _ in api.asked]
+
+
+def growing(api: KeysApi) -> None:
+    """A report young enough for its fight list to be asked for again."""
+    api.started = int(WHEN.timestamp() * 1000) - 10_000_000
+
+
+def answering(
+    monkeypatch: pytest.MonkeyPatch, api: KeysApi, name: str, instead: object, times: int = 99
+) -> None:
+    """Answer `name` otherwise, `times` times: with this `data` block, or by raising it."""
+    answered = api.answer
+    given: list[str] = []
+
+    def answer(asked: str, variables: dict[str, object]) -> dict[str, object]:
+        if asked == name and len(given) < times:
+            given.append(asked)
+            if isinstance(instead, Exception):
+                raise instead
+            return instead  # type: ignore[return-value]
+        return answered(asked, variables)
+
+    monkeypatch.setattr(api, "answer", answer)
+
+
+def said_by(client: Client, files: RawFiles, *keys: KeyId) -> tuple[Fetched, list[str]]:
+    said: list[str] = []
+    fetched = fetch_keys(
+        client, files, keys, sleep=no_wait, say=said.append, now=lambda: WHEN
+    )
+    return fetched, said
 
 
 def fetch(client: Client, files: RawFiles, *keys: KeyId) -> Fetched:
@@ -118,7 +162,7 @@ def test_a_key_that_fails_is_named_and_the_next_one_is_fetched(tmp_path: Path) -
     assert fetched.failed == ((ONE, "the query failed"),)
     api.asked.clear()
     assert fetch(api.client(), files, ONE).here == (ONE,)
-    assert ("Casts", FIRST) in api.asked
+    assert names(api) == list(FROM_DEATHS)
 
 
 @pytest.mark.parametrize("name", ["AuraTable", "DamageByAbility"])
@@ -135,15 +179,41 @@ def test_a_table_that_comes_back_null_is_not_stored(tmp_path: Path, name: str) -
 
 def test_a_report_that_is_gone_keeps_what_was_stored_of_it(tmp_path: Path) -> None:
     api, files = KeysApi(), files_under(tmp_path)
-    api.started = int(WHEN.timestamp() * 1000) - 10_000_000
+    growing(api)
     fetch(api.client(), files, ONE)
+    api.gone = True
+
+    fetched, said = said_by(api.client(), files, ONE)
+
+    assert fetched == Fetched((ONE,), (), ())
+    assert [one for one in said if "not found" in one and "list held" in one]
+    assert files.lookup(FIGHTS_QUERY, {"code": CODE}) is not None
+    assert read_key(Replay(files), CODE, FIRST).lacking == ()
+
+
+def test_a_key_that_lacks_a_stream_of_a_report_that_is_gone_fails_by_name(
+    tmp_path: Path,
+) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    growing(api)
+    fetch(api.client(), files, ONE)
+    (files.directory(CODE, FIRST) / "DamageByAbility.json.gz").unlink()
     api.gone = True
 
     fetched = fetch(api.client(), files, ONE)
 
     assert [key for key, _ in fetched.failed] == [ONE]
-    assert files.lookup(FIGHTS_QUERY, {"code": CODE}) is not None
-    assert read_key(Replay(files), CODE, FIRST).lacking == ()
+    assert fetched.here == ()
+
+
+def test_a_report_gone_before_it_was_ever_read_is_asked_for_once(tmp_path: Path) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    api.gone = True
+
+    fetched = fetch(api.client(), files, ONE, TWO)
+
+    assert [key for key, _ in fetched.failed] == [ONE, TWO]
+    assert names(api) == ["Fights"]
 
 
 def test_under_a_ceiling_a_key_that_does_not_fit_is_left_and_one_here_is_not(
@@ -195,3 +265,223 @@ def test_an_answer_says_when_it_was_fetched(tmp_path: Path) -> None:
     held = files.entries(CODE, FIRST, "Deaths")
     assert held is not None and held[0].query == DEATHS_QUERY
     assert datetime.fromisoformat(held[0].fetched_at) == WHEN
+
+
+@pytest.mark.parametrize(
+    "answered", [{"gameData": None}, {"gameData": {"affixes": None}}, {"gameData": {"affixes": []}}]
+)
+def test_an_affix_table_that_is_no_use_is_asked_for_once_and_not_stored(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answered: dict[str, object]
+) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    answering(monkeypatch, api, "Affixes", answered, times=1)
+
+    fetched = fetch(api.client(), files, ONE, TWO)
+
+    assert fetched == Fetched((ONE, TWO), (), ())
+    assert api.count("Affixes") == 1
+    assert not (files.root / "Affixes.json.gz").exists()
+    assert read_key(Replay(files), CODE, FIRST).loaded.run.affix_names == ("9", "10")
+    api.asked.clear()
+    fetch(api.client(), files, ONE, TWO)
+    assert names(api) == ["Affixes"]
+    named = read_key(Replay(files), CODE, FIRST).loaded.run.affix_names
+    assert named == ("Tyrannical", "Fortified")
+
+
+@pytest.mark.parametrize("seen", [True, False])
+def test_the_affixes_query_being_down_fails_no_key(tmp_path: Path, seen: bool) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    if seen:
+        fetch(api.client(), files, ONE, TWO)
+        (files.root / "Affixes.json.gz").unlink()
+        api.asked.clear()
+    api.outages[("Affixes", 0)] = 99
+
+    fetched = fetch(api.client(), files, ONE, TWO)
+
+    assert fetched == Fetched((ONE, TWO), (), ())
+    assert api.count("Affixes") == 1
+
+
+def test_a_table_that_lacks_an_id_is_asked_for_once_a_run(tmp_path: Path) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    for one in api.fights:
+        one["keystoneAffixes"] = [9, 147]
+
+    fetch(api.client(), files, ONE, TWO)
+
+    assert api.count("Affixes") == 1
+
+
+@pytest.mark.parametrize(
+    "stop", [RateLimitExceeded("the budget is spent"), CeilingReached("the ceiling is reached")]
+)
+def test_a_stop_at_the_affixes_is_not_passed_over(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stop: Exception
+) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    answering(monkeypatch, api, "Affixes", stop)
+
+    if isinstance(stop, RateLimitExceeded):
+        with pytest.raises(RateLimitExceeded):
+            fetch(api.client(), files, ONE)
+    else:
+        assert fetch(api.client(), files, ONE) == Fetched((), (ONE,), ())
+    assert "Resurrects" not in names(api)
+
+
+def reserve_reached(api: KeysApi) -> Client:
+    api.spent = 3_000.0
+    client = api.client()
+    client.rate_limit()
+    api.asked.clear()
+    return client
+
+
+def test_a_key_already_whole_never_waits_for_the_reset(tmp_path: Path) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    fetch(api.client(), files, ONE, TWO)
+
+    fetched = fetch(reserve_reached(api), files, ONE, TWO)
+
+    assert fetched.here == (ONE, TWO)
+    assert api.asked == []
+
+
+def test_a_new_key_waits_for_the_reset_before_its_first_stream(tmp_path: Path) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    waits: list[list[str]] = []
+
+    fetch_keys(
+        reserve_reached(api), files, [ONE],
+        sleep=lambda _: waits.append(names(api)), now=lambda: WHEN,
+    )
+
+    assert waits == [["Fights", "Abilities", "Actors", "Affixes"]]
+
+
+def test_a_new_key_is_asked_for_the_stream_that_says_its_window_first_and_each_once(
+    tmp_path: Path,
+) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+
+    fetch(api.client(), files, ONE)
+
+    assert names(api) == ["Fights", "Abilities", "Actors", "Affixes", *STREAMS]
+
+
+def test_a_key_whose_files_say_no_window_is_fetched_whole_and_said_so(tmp_path: Path) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    fetch(api.client(), files, ONE)
+    (files.directory(CODE, FIRST) / "Resurrects.json.gz").unlink()
+    api.asked.clear()
+
+    fetched, said = said_by(api.client(), files, ONE)
+
+    assert fetched.here == (ONE,)
+    assert names(api) == list(STREAMS)
+    assert any("without the stream that says when it ended" in one for one in said)
+    assert not any("before its log ended" in one for one in said)
+
+
+def test_each_line_said_of_a_key_names_its_report(tmp_path: Path) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    fetch(api.client(), files, ONE)
+    (files.directory(CODE, FIRST) / "Resurrects.json.gz").unlink()
+
+    _, said = said_by(api.client(), files, ONE)
+
+    assert len(said) == 2
+    assert all(one.startswith(f"{CODE}/{FIRST}: ") for one in said)
+
+
+def test_a_first_refusal_for_quota_waits_and_asks_only_for_what_is_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    answering(monkeypatch, api, "Deaths", RateLimitExceeded("the budget is spent"), times=1)
+    waits: list[float] = []
+
+    fetched = fetch_keys(api.client(), files, [ONE], sleep=waits.append, now=lambda: WHEN)
+
+    assert fetched.here == (ONE,)
+    assert len(waits) == 1
+    assert names(api)[4:] == [*STREAMS[:STREAMS.index("Deaths") + 1], *FROM_DEATHS]
+
+
+def test_a_second_refusal_for_quota_stops_the_run_with_what_arrived_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    answering(monkeypatch, api, "Deaths", RateLimitExceeded("the budget is spent"))
+
+    with pytest.raises(RateLimitExceeded):
+        fetch_keys(api.client(), files, [ONE, TWO], sleep=lambda _: None, now=lambda: WHEN)
+
+    assert files.entries(CODE, FIRST, "PlayerDetails") is not None
+    assert files.entries(CODE, FIRST, "Resurrects") is not None
+    assert ("Resurrects", SECOND) not in api.asked
+
+
+def test_a_ceiling_reached_in_the_middle_of_a_key_keeps_what_arrived(tmp_path: Path) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    api.cost = 5.0
+
+    fetched = fetch(Capped(api.client(), KEY_POINTS * 2), files, ONE)
+
+    assert fetched == Fetched((), (ONE,), ())
+    had = [name for name, fight_id in api.asked if fight_id == FIRST]
+    assert had and had == list(STREAMS[:len(had)]) and len(had) < len(STREAMS)
+    api.asked.clear()
+    assert fetch(api.client(), files, ONE).here == (ONE,)
+    assert names(api) == list(STREAMS[len(had):])
+
+
+@pytest.mark.parametrize("name", ["Deaths", "Resurrects"])
+@pytest.mark.parametrize("asked", [(ONE, TWO), (TWO,)])
+def test_a_damaged_file_is_named_under_its_own_key_and_the_next_is_fetched(
+    tmp_path: Path, name: str, asked: tuple[KeyId, ...]
+) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    growing(api)
+    fetch(api.client(), files, ONE)
+    (files.directory(CODE, FIRST) / f"{name}.json.gz").write_bytes(b"not gzip")
+
+    fetched = fetch(api.client(), files, *asked)
+
+    assert fetched.here == (TWO,)
+    if ONE in asked or name == "Resurrects":
+        assert [key for key, _ in fetched.failed] == [ONE]
+        assert f"{name}.json.gz" in fetched.failed[0][1]
+    else:
+        assert fetched.failed == ()
+
+
+def test_the_names_and_the_actors_are_written_before_the_list(tmp_path: Path) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    growing(api)
+    second = api.fights.pop()
+    fetch(api.client(), files, ONE)
+    api.fights.append(second)
+    api.outages[("Actors", 0)] = 1
+
+    fetch(api.client(), files, ONE)
+
+    held = files.lookup(FIGHTS_QUERY, {"code": CODE})
+    assert held is not None and len(held["reportData"]["report"]["fights"]) == 1
+    api.asked.clear()
+    fetch(api.client(), files, ONE)
+    assert names(api) == ["Fights", "Abilities", "Actors"]
+
+
+def test_a_key_that_failed_and_is_then_fetched_has_not_failed(tmp_path: Path) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    growing(api)
+    fetch(api.client(), files, ONE, TWO)
+    api.fights[0]["endTime"] += 60_000
+    api.outages[("Fights", 0)] = 1
+
+    fetched = fetch(api.client(), files, ONE, TWO)
+
+    assert fetched == Fetched((TWO, ONE), (), ())
