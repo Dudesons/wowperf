@@ -42,6 +42,7 @@ title opens a paragraph: search `references/` for it.
 | Gear and the secondary stat block | `references/mythic-plus.md` |
 | `talentTree` gives each player's talents by entry id | `references/mythic-plus.md` |
 | Leaderboards return report codes | `references/mythic-plus.md` |
+| A Mythic+ board stops at 2,000 rows, and is cut by region but not by realm | `references/mythic-plus.md` |
 | A character's ranked runs (verified 2026-10-14) | `references/mythic-plus.md` |
 | `fightRankings` takes `difficulty` and `partition`, and `execution` is a deathless-kill board | `references/raid.md` |
 | A raid kill board is read by item-level bracket | `references/raid.md` |
