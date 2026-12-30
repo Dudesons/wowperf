@@ -3,6 +3,7 @@
 
 import gzip
 import json
+import shutil
 import zlib
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
@@ -17,7 +18,12 @@ from wowperf.urls import REPORT_CODE
 
 
 class NotInRawStore(LookupError):
-    """A request the raw store holds no response for."""
+    """A request the raw store holds no answer to, under its exact query and variables.
+    `operation` names the stream it is missing from, where one request is concerned."""
+
+    def __init__(self, message: str, operation: str = "") -> None:
+        super().__init__(message)
+        self.operation = operation
 
 
 class DamagedRawFile(ValueError):
@@ -96,10 +102,13 @@ class RawFiles:
     the report's. A file holds one query text and every response fetched for it, in the order they
     arrived: the pages of a stream, the windows of the healing stream, one aura table per player.
     Addressed by run rather than by a hash of the query, so that a report can be read or removed
-    by its directory.
+    by its directory. A request that names no report belongs to the root: what the game says of
+    itself, such as its affixes.
 
-    `remedy` is what to do once a damaged file is deleted. `spared` names the files of a fight's
-    directory that hold no answer, which `replace_fight` leaves where they are.
+    `earlier` names, for a query, the older texts of it whose answers its reader still accepts.
+    An answer kept under one of them is served, and stays beside what is fetched under the text
+    of today. `remedy` is what to do once a damaged file is deleted. `spared` names the files of
+    a fight's directory that hold no answer, which `replace_fight` leaves where they are.
     """
 
     def __init__(
@@ -109,11 +118,13 @@ class RawFiles:
         compressed: Callable[[str], bool],
         remedy: str,
         spared: frozenset[str] = frozenset(),
+        earlier: Mapping[str, frozenset[str]] | None = None,
     ) -> None:
         self._root = root
         self._compressed = compressed
         self._remedy = remedy
         self._spared = spared
+        self._earlier = dict(earlier or {})
 
     @property
     def root(self) -> Path:
@@ -149,10 +160,14 @@ class RawFiles:
     def stream_path(self, operation: str, variables: Mapping[str, Any]) -> Path:
         """The file that holds this request's stream, or that it would be written to."""
         fight_id = variables.get("fightId")
-        directory = self.directory(
+        directory = self._root if "code" not in variables else self.directory(
             str(variables["code"]), None if fight_id is None else int(fight_id)
         )
         return self._kept_in(directory, operation)
+
+    def _reads(self, query: str, stored: str) -> bool:
+        """Whether the reader of `query` accepts an answer kept under the text `stored`."""
+        return stored == query or stored in self._earlier.get(query, frozenset())
 
     def document(self, path: Path) -> dict[str, Any] | None:
         """One stream's whole file, or None with no file."""
@@ -219,7 +234,7 @@ class RawFiles:
         variables: Mapping[str, Any],
     ) -> dict[str, Any] | None:
         """What `lookup` answers, from the stream's file already read."""
-        if document is None or document["query"] != query:
+        if document is None or not self._reads(query, document["query"]):
             return None
         wanted = canonical(variables)
         for response in document["responses"]:
@@ -249,12 +264,20 @@ class RawFiles:
             if any(entry.query != query for entry in group):
                 raise ValueError(f"Two query texts were fetched for one stream, {path.name}")
             document = self.document(path)
-            stored = document["responses"] if document and document["query"] == query else []
+            stored = (
+                document["responses"] if document and self._reads(query, document["query"]) else []
+            )
             fresh = {canonical(entry.variables): _response(entry) for entry in group}
             kept = [
                 response for response in stored if canonical(response["variables"]) not in fresh
             ]
             self._keep(path, query, [*kept, *fresh.values()])
+
+    def outdates(self, entry: RawEntry) -> bool:
+        """Whether saving this response would drop answers its stream holds under a text its
+        reader no longer accepts."""
+        document = self.document(self.stream_path(operation(entry.query), entry.variables))
+        return document is not None and not self._reads(entry.query, document["query"])
 
     def replace(self, entry: RawEntry) -> None:
         """Make this response the stream's only one: for what must be read afresh each run."""
@@ -275,6 +298,15 @@ class RawFiles:
             if path.name not in self._spared:
                 path.unlink()
         self.save(entries)
+
+    def remove_fight(self, report_code: str, fight_id: int) -> None:
+        """Remove one fight, and its report's own answers where none of its fights is left. A
+        fight that was never fetched, or is gone already, may have left those behind it."""
+        fight, report = self.directory(report_code, fight_id), self.directory(report_code, None)
+        if fight.is_dir():
+            shutil.rmtree(fight)
+        if report.is_dir() and not self.fight_ids(report_code):
+            shutil.rmtree(report)
 
     def entries(
         self, report_code: str, fight_id: int | None, operation: str
@@ -357,7 +389,8 @@ class Replay:
         if payload is None:
             raise NotInRawStore(
                 f"{name} {canonical(variables)} is not in the raw store at "
-                f"{path}{self._remedy(variables)}"
+                f"{path}{self._remedy(variables)}",
+                name,
             )
         return payload
 
@@ -409,7 +442,8 @@ class Recording:
             instead = self._unless[query]
             if instead is None or self._stored(instead, variables) is not None:
                 raise NotInRawStore(
-                    f"{operation(query)} {wanted} is not in the raw store, and is not fetched here"
+                    f"{operation(query)} {wanted} is not in the raw store, and is not fetched here",
+                    operation(query),
                 )
         payload = self._fetch(query, variables)
         fetched_at = self._now().isoformat(timespec="seconds")
@@ -421,8 +455,13 @@ class Recording:
             return None
         return self._files.lookup(query, variables)
 
-    def commit(self) -> int:
-        """Write everything fetched since the last commit; how many responses that was."""
+    def commit(self, *, finished: bool = True) -> int:
+        """Write everything fetched since the last commit; how many responses that was.
+
+        Unless the fight is `finished`, a response that would drop older answers of its stream
+        is left out: they are replaced once all that takes their place is in hand."""
+        if not finished:
+            self._held = [entry for entry in self._held if not self._files.outdates(entry)]
         if self._afresh is not None and self._held:
             self._files.replace_fight(*self._afresh, self._held)
             self._afresh = None
