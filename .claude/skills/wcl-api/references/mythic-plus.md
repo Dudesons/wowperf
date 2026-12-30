@@ -160,6 +160,31 @@ project surfaces as `WclError: The rankings response carried no encounter`. Both
 called an encounter id and only one addresses a leaderboard. A query with the wrong one still
 costs its point.
 
+## A Mythic+ board stops at 2,000 rows, and is cut by region but not by realm
+
+Measured 2026-12-30 by live query through `WclClient`, about 40 points, on `characterRankings(metric: playerscore)`
+of zone 55 for DeathKnight/Blood, two dungeons, keystone levels 18 to 23. No player is named here.
+
+- **A page holds 100 rows and the 20th is the last.** Page 21 answers the error "maximum page value supported by the
+  API is 20". So one dungeon, level and specialisation gives 2,000 rows at most, at about 1.01 points a page. At +19 the
+  20th page of the world board still scored 474.9 to 475.0, all of them timed keys.
+- **`serverRegion: "EU"` cuts the board, and so reaches deeper.** On the same dungeon the 20th page scored 470.2 to
+  470.5; on another it ended among the untimed keys, at 319.0. **`serverSlug` is refused**: "Zone does not support server
+  rankings".
+- **`bracket` is the keystone level less one**, as assumed above: the zone's brackets run from 2 to 30 under the name
+  "Keystone Level", and bracket 18 returned the +19 keys.
+- **Between 56 and 89 rows in 100 carry a report**, by page and level. The others cannot be read.
+- **`playerscore` rates the group's key**, by its level and its time: rows with the same score had the same duration.
+  It does not rate how the player played.
+- **A row gives no item level.** `includeCombatantInfo: true` adds `gear`, whose 18 items hold only `icon`, `id`, `name`
+  and `quality`, and a `talents` list that came back empty. The item level comes from the report's own fight list.
+- **`metric: dps` answers too**, and mixes in untimed keys (scores down to 319).
+- **Not settled: `filter`.** `"items.330.335"` answered 0 rows and `hasMorePages: true`. The string was a guess, so this
+  says nothing of whether an item-level filter exists.
+
+**A whole reference key costs 27.6 points on average** (six +19 keys, 24.4 to 33.3), with its player's auras and the
+group's debuffs. The healing windows before each death are 3.8 of them. One key weighs 11.7 MB as JSON, 0.7 MB gzipped.
+
 ## A character's ranked runs (verified 2026-10-14)
 
 Verified 2026-10-14 by live query through `WclClient`, for 5 points, against one character's
