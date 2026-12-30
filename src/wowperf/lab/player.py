@@ -1,5 +1,5 @@
 # ABOUTME: Writes one raider's page at a boss, in French, and its measures as JSON beside it.
-# ABOUTME: Offline, from the lab's database; the names and buffs it reads by are data files.
+# ABOUTME: It reads the lab's base; the names and buffs it reads by are data files.
 
 import unicodedata
 from collections.abc import Callable, Collection
@@ -178,6 +178,8 @@ def write_player_page(
     The note of the night before is read before them, because what it follows keeps its row.
 
     A missing database is refused rather than created: `open_base` would make an empty one.
+
+    `base` is the connection to read, left open, `database` then giving its folder alone.
     """
     if base is None and not database.exists():
         raise ValueError(

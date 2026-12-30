@@ -333,8 +333,10 @@ def write_night_page(
     A night that is not over opens on its last pull, gives no verdict, and has its page read
     itself again (design `2026-12-25-lab-follow-design.md` section 5).
 
-    Offline. A missing database is refused rather than created: `open_base` would
-    make an empty one, and the page would then report a report never loaded.
+    A missing database is refused rather than created: `open_base` would make an empty one, and
+    the page would then report a report never loaded.
+
+    `base` is the connection to read, left open, `database` then giving its folder alone.
     """
     if base is None and not database.exists():
         raise ValueError(

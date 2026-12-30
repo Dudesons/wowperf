@@ -1,5 +1,5 @@
 # ABOUTME: Writes a first plan of raid cooldowns for one of our nights, from the lab's database.
-# ABOUTME: Offline, and over no file: a plan already there, or in force, is the raid leader's.
+# ABOUTME: It writes over no file: a plan already there, or in force, is the raid leader's.
 
 from pathlib import Path
 from typing import NamedTuple
@@ -35,7 +35,9 @@ def write_plan_draft(
     """Write `plans/<report>-<encounter>.toml` beside the database, a draft drawn from what the
     night's own pulls did. Refused where that file is there already, or where the night was held
     to a plan: the raid leader changes a copy of that one, not a fresh reading of habits. Refused
-    too where a strategy's reminders are the plan: the next one is raid-strats' to write."""
+    too where a strategy's reminders are the plan: the next one is raid-strats' to write.
+
+    `base` is the connection to read, left open, `database` then giving its folder alone."""
     if base is None and not database.exists():
         raise ValueError(
             f"There is no lab database at {database}; fetch the report with "

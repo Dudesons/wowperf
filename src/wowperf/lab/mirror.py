@@ -379,6 +379,26 @@ def reading_mirror(con: Connection, root: Path) -> Iterator[None]:
         raise
 
 
+@contextmanager
+def drawing_from_mirror(con: Connection, root: Path) -> Iterator[None]:
+    """`reading_mirror` for a page, whose reader wrote no query: nothing DuckDB says comes out as
+    it is, and an error that names a file of the mirror, and with it a report, is said without
+    it."""
+    try:
+        with reading_mirror(con, root):
+            yield
+    except (duckdb.Error, StoreError) as error:
+        files = f"{(root / version_folder(SCHEMA_VERSION)).as_posix()}/"
+        if files in str(error).replace("\\", "/"):
+            raise StoreError(
+                f"A file of the mirror at {root} could not be read: ask again, or keep to the "
+                "local base with --source local"
+            ) from error
+        if isinstance(error, duckdb.Error):
+            raise StoreError(f"Reading the shared base failed: {error}") from error
+        raise
+
+
 def views_over(con: Connection, root: Path, tables: Mapping[str, str]) -> None:
     """Give a database in memory every table of the lab, each a view whose text `tables` holds and
     reads the files of the mirror at `root`, and over them every view of the lab, made as `connect`

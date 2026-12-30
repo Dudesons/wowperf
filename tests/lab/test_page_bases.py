@@ -1,11 +1,15 @@
 # ABOUTME: Command-level tests for where the lab's five pages are read from: the local base, the
 # ABOUTME: shared one, or the two as one. The same page comes out, and which answered is said.
 
+import os
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import pytest
+import typer.main
 from obstore.store import LocalStore
 from typer.testing import CliRunner
 
@@ -14,11 +18,21 @@ from tests.lab.fixture import CODE, LabApi
 from tests.lab.shared_night import build_kills_alone, build_night_alone, build_shared_night
 from tests.lab.strat_files import write_strategy
 from tests.lab.test_lab_cli import wire
-from tests.lab.test_mirror import send
-from tests.lab.two_sides import TWINS
+from tests.lab.test_mirror import garble, send
+from tests.lab.two_sides import TWINS, their_report
 from tests.test_cli import plain
 from wowperf.cli import app
-from wowperf.lab.bucket import Bucket, BucketError, BucketUnreachable
+from wowperf.lab.bases import asks_night, open_both
+from wowperf.lab.bucket import (
+    BUCKET,
+    SETTINGS,
+    Bucket,
+    BucketError,
+    BucketUnreachable,
+    open_bucket,
+)
+from wowperf.lab.raw_store import RawStore
+from wowperf.lab.store import SCHEMA_VERSION, load_into
 
 runner = CliRunner()
 
@@ -65,6 +79,13 @@ def share(
     folder = str(tmp_path / "bucket")
     send(root / "lab.duckdb", Bucket(LocalStore(folder, mkdir=True)))
     monkeypatch.setattr("wowperf.cli.shared_bucket", lambda: kind(LocalStore(folder)))
+
+
+def build_an_unrelated_kill(root: Path) -> None:
+    """A local base that holds nothing of the night, nor any kill the shared one has."""
+    store = RawStore(root / "raw")
+    their_report(store, "otherkill", (22,))
+    load_into(root / "lab.duckdb", store, "others", "otherkill")
 
 
 def a_lab(root: Path, build: Callable[[Path], None] | None) -> Path:
@@ -200,18 +221,224 @@ def test_the_shared_source_named_leaves_the_local_base_out(
     assert "is not in the lab database" in plain(result.stderr)
 
 
-def test_a_damaged_file_of_the_mirror_is_said_without_the_report_it_is_of(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def mirrored(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """A lab with our night, beside a shared base of the kills alone, its mirror already made."""
     share(monkeypatch, tmp_path, build_kills_alone)
     here = a_lab(tmp_path / "here", build_night_alone)
     assert draw(here, "night").exit_code == 0
-    [file] = here.glob("mirror/*/others/refkillB/*/damage_taken.parquet")
-    file.write_bytes(b"not Parquet at all, by any reading")
+    shutil.rmtree(here / "out")
+    return here
+
+
+def without_the_night(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, local: Callable[[Path], None] | None
+) -> Path:
+    """A lab without our night, beside a shared base that has it, its mirror already made."""
+    share(monkeypatch, tmp_path, build_shared_night)
+    here = a_lab(tmp_path / "here", local)
+    assert draw(here, "night").exit_code == 0
+    shutil.rmtree(here / "out")
+    return here
+
+
+def of_a_kill(here: Path, table: str) -> Path:
+    [file] = here.glob(f"mirror/*/others/refkillB/*/{table}.parquet")
+    return file
+
+
+def check_refused(result: Any, reason: str) -> None:
+    assert result.exit_code == 1, result.stderr
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+    assert reason in plain(result.stderr)
+    assert "refkill" not in result.stdout + result.stderr
+
+
+def check_alone(result: Any, here: Path) -> None:
+    assert result.exit_code == 0, result.stderr
+    assert "the local base answered alone" in result.stderr
+    assert list((here / "out").glob("*.html"))
+    assert "refkill" not in result.stdout + result.stderr
+
+
+def test_a_file_of_the_mirror_without_its_footer_leaves_the_page_to_the_local_base(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    here = mirrored(monkeypatch, tmp_path)
+    of_a_kill(here, "fights").write_bytes(b"not Parquet at all, by any reading")
+
+    check_alone(draw(here, "night"), here)
+
+
+def test_a_file_found_garbled_by_the_ask_leaves_the_page_to_the_local_base(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    here = mirrored(monkeypatch, tmp_path)
+    garble(of_a_kill(here, "fights"))
 
     result = draw(here, "night")
 
-    said = plain(result.stderr)
-    assert result.exit_code == (0 if "answered alone" in said else 1)
-    assert "missing or damaged" in said
-    assert "refkill" not in result.stdout + result.stderr
+    check_alone(result, here)
+    assert "missing or damaged" in plain(result.stderr)
+
+
+def test_a_file_found_garbled_as_the_page_is_drawn_stops_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    here = mirrored(monkeypatch, tmp_path)
+    garble(of_a_kill(here, "damage_taken"))
+
+    result = draw(here, "night")
+
+    check_refused(result, "missing or damaged")
+    assert not (here / "out").exists()
+
+
+@pytest.mark.parametrize("table", ["fights", "damage_taken"])
+@pytest.mark.parametrize("local", [None, build_an_unrelated_kill])
+def test_a_garbled_file_stops_a_page_the_local_base_holds_nothing_of(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, table: str,
+    local: Callable[[Path], None] | None,
+) -> None:
+    here = without_the_night(monkeypatch, tmp_path, local)
+    garble(of_a_kill(here, table))
+
+    result = draw(here, "night")
+
+    check_refused(result, "missing or damaged")
+    assert not (here / "out").exists()
+
+
+def of_duckdb(here: Path) -> duckdb.IOException:
+    """An error of DuckDB's own that names a file of the mirror, which reads whole."""
+    named = f"{(here / 'mirror').as_posix()}/v{SCHEMA_VERSION}/others/refkillB/1/x.parquet"
+    return duckdb.IOException(f'Cannot open file "{named}": in use')
+
+
+def fail_the_ask_of_the_shared_base(
+    monkeypatch: pytest.MonkeyPatch, here: Path, asked_before: int
+) -> None:
+    """The ask of a night's page raises once it has been asked `asked_before` times, which is
+    once where there is a local base to look at first."""
+    def failing(*args: Any, **kwargs: Any) -> Any:
+        inner, seen = asks_night(*args, **kwargs), [0]
+
+        def ask(con: Any) -> Any:
+            seen[0] += 1
+            if seen[0] > asked_before:
+                raise of_duckdb(here)
+            return inner(con)
+
+        return ask
+
+    monkeypatch.setattr("wowperf.cli.asks_night", failing)
+
+
+def test_an_error_of_duckdb_at_the_ask_leaves_the_page_to_the_local_base(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    here = mirrored(monkeypatch, tmp_path)
+    fail_the_ask_of_the_shared_base(monkeypatch, here, 1)
+
+    result = draw(here, "night")
+
+    check_alone(result, here)
+    assert "could not be read: ask again" in plain(result.stderr)
+
+
+def test_an_error_of_duckdb_at_the_ask_stops_a_page_the_local_base_lacks(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    here = without_the_night(monkeypatch, tmp_path, None)
+    fail_the_ask_of_the_shared_base(monkeypatch, here, 0)
+
+    check_refused(draw(here, "night"), "could not be read: ask again")
+
+
+def test_an_error_of_duckdb_as_the_page_is_drawn_stops_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    here = mirrored(monkeypatch, tmp_path)
+
+    def fail(*args: Any) -> None:
+        raise of_duckdb(here)
+
+    monkeypatch.setattr("wowperf.lab.night.read_life", fail)
+
+    result = draw(here, "night")
+
+    check_refused(result, "could not be read: ask again")
+    assert not (here / "out").exists()
+
+
+@pytest.mark.parametrize("why", ["the ask", "the page"])
+def test_the_shared_base_is_closed_after_a_page_that_fails(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, why: str
+) -> None:
+    here = mirrored(monkeypatch, tmp_path)
+    opened: list[Any] = []
+    def keeping(*args: Any) -> Any:
+        opened.append(open_both(*args))
+        return opened[-1]
+
+    monkeypatch.setattr("wowperf.cli.open_both", keeping)
+
+    def fail(*args: Any) -> None:
+        raise ValueError("no page")
+
+    if why == "the ask":
+        fail_the_ask_of_the_shared_base(monkeypatch, here, 1)
+    else:
+        monkeypatch.setattr("wowperf.lab.night.read_life", fail)
+
+    draw(here, "night")
+
+    [con] = opened
+    with pytest.raises(duckdb.ConnectionException):
+        con.execute("SELECT 1")
+
+
+def name_part_of_a_bucket(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in SETTINGS:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv(BUCKET, "a-bucket")
+    monkeypatch.setattr("wowperf.cli.shared_bucket", lambda: open_bucket(os.environ))
+
+
+def test_a_bucket_partly_named_leaves_a_local_base_that_is_enough_to_draw_the_page(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    name_part_of_a_bucket(monkeypatch)
+
+    result = draw(a_lab(tmp_path / "here", build_shared_night), "night")
+
+    assert result.exit_code == 0, result.stderr
+    assert "the local base answered" in result.stderr
+
+
+def test_a_bucket_partly_named_stops_a_page_the_local_base_lacks_and_says_what_is_missing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    name_part_of_a_bucket(monkeypatch)
+
+    result = draw(a_lab(tmp_path / "here", None), "night")
+
+    check_refused(result, "The bucket's settings lack")
+    assert all(name in plain(result.stderr) for name in SETTINGS if name != BUCKET)
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_the_help_of_a_page_says_which_bases_it_reads(page: str) -> None:
+    lab: Any = typer.main.get_command(app)
+    said = " ".join(lab.commands["lab"].commands[page].help.split())
+
+    assert (
+        "Spends nothing: reads the local base, and the shared one where that lacks something of "
+        "the page." in said
+    )
+    assert "offline" not in said.lower()
+
+
+def test_the_help_of_the_lab_does_not_say_it_is_offline() -> None:
+    lab: Any = typer.main.get_command(app)
+
+    assert lab.commands["lab"].help == "The raid lab: whole raid nights in a local database."

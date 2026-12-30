@@ -169,6 +169,7 @@ from wowperf.lab.mirror import (
     Mirrored,
     TheirsHere,
     bring_up_to_date,
+    drawing_from_mirror,
     drop_theirs,
     open_mirror,
     reading_mirror,
@@ -240,7 +241,7 @@ from wowperf.lab.strat_page import write_strat_page
 from wowperf.urls import CharacterRef, parse_character_url, parse_report_url
 
 app = typer.Typer(help="Analyse World of Warcraft logs and report what to improve.")
-lab_app = typer.Typer(help="The raid lab: whole raid nights in a local database, read offline.")
+lab_app = typer.Typer(help="The raid lab: whole raid nights in a local database.")
 app.add_typer(lab_app, name="lab")
 
 DEFAULT_CACHE_DIR = Path("cache")
@@ -3623,11 +3624,29 @@ def _base_for_page(
         yield opened.con
 
 
+def _ask_shared(root: Path, database: Path | None, asks: Asks) -> tuple[Connection, Coverage]:
+    """The shared base, read as one with `database` where there is one, and how much of a page it
+    holds; closed again where it cannot be asked."""
+    manifest = _bring_up_to_date(root).manifest
+    if database is None:
+        con = open_mirror(root, manifest)
+    else:
+        con = open_both(root, manifest, database)
+    try:
+        with drawing_from_mirror(con, root):
+            covers = asks(con)
+    except BaseException:
+        con.close()
+        raise
+    return con, covers
+
+
 @contextmanager
 def _opened_for_page(data_dir: Path, source: Source | None, asks: Asks) -> Iterator[Opened]:
     """The source named, or else the local base alone where it holds all that `asks` looks for or
     no bucket is named, or else both read as one; closed after the page. A shared base that cannot
-    be read stops the page only where the local one holds nothing of it."""
+    be opened or asked stops the page only where the local one holds nothing of it. An error met
+    once the page is being drawn from it stops the page, said without any file of the mirror."""
     database, root = data_dir / LAB_DATABASE, data_dir / LAB_MIRROR
     if source is Source.LOCAL:
         yield Opened(None)
@@ -3642,19 +3661,17 @@ def _opened_for_page(data_dir: Path, source: Source | None, asks: Asks) -> Itera
         return
     beside = source is None and database.is_file()
     try:
-        manifest = _bring_up_to_date(root).manifest
-        con = open_both(root, manifest, database) if beside else open_mirror(root, manifest)
+        con, held = _ask_shared(root, database if beside else None, asks)
     except StoreError as error:
         if covers is Coverage.NOTHING:
             raise
         alone = f"the local base answered alone, since the shared one could not be read: {error}"
-        con = None
-    if con is None:
-        yield Opened(None, alone, covers)
+    else:
+        with closing(con), drawing_from_mirror(con, root):
+            answered = "the local base and the shared one" if beside else "the shared base"
+            yield Opened(con, f"{answered} answered", held)
         return
-    with closing(con), reading_mirror(con, root):
-        answered = "the local base and the shared one" if beside else "the shared base"
-        yield Opened(con, f"{answered} answered", asks(con))
+    yield Opened(None, alone, covers)
 
 
 @lab_app.command("night")
@@ -3671,8 +3688,8 @@ def lab_night(
     out: Path = typer.Option(DEFAULT_LAB_OUT, help="Where to write the page"),
 ) -> None:
     """Write one boss's night page, in French, from the lab's database, and its measures as
-    JSON beside it. The page opens on the night's note when there is one. Offline: spends
-    nothing."""
+    JSON beside it. The page opens on the night's note when there is one. Spends nothing: reads
+    the local base, and the shared one where that lacks something of the page."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     # A note or a plan refused is quoted on stderr, in its own French.
@@ -3713,7 +3730,8 @@ def lab_plan(
     ),
 ) -> None:
     """Draft a plan of raid cooldowns from what one of our nights did, for the raid leader to
-    correct and validate. Writes over no file. Offline: spends nothing."""
+    correct and validate. Writes over no file. Spends nothing: reads the local base, and the
+    shared one where that lacks something of the page."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     # A plan refused is quoted on stderr, with the names it holds.
@@ -3750,8 +3768,8 @@ def lab_strat(
     out: Path = typer.Option(DEFAULT_LAB_OUT, help="Where to write the page"),
 ) -> None:
     """Set one of our nights at a boss against the strategy raid-strats exported, in French and for
-    the officers: who was in each soak, and what became of each reminder. Offline: spends
-    nothing."""
+    the officers: who was in each soak, and what became of each reminder. Spends nothing: reads
+    the local base, and the shared one where that lacks something of the page."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     # A strategy refused is quoted on stderr, with the names it holds.
@@ -3795,7 +3813,8 @@ def lab_boss(
 ) -> None:
     """Write one boss's page across our nights, in French, from the lab's database. Of a boss we
     have not pulled at the difficulty, the page shows how the kills `lab references` drew kill it,
-    until our first pull. Offline: spends nothing."""
+    until our first pull. Spends nothing: reads the local base, and the shared one where that
+    lacks something of the page."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     _check_item_level(item_level)
@@ -3844,8 +3863,8 @@ def lab_player(
     """Write one raider's page at a boss, in French, from the lab's database, and its measures
     as JSON beside it: what others gave them, their damage, their cycle and their survival,
     beside the players of their specialisation in the kills near the night, and what moved
-    since their night before. The page opens on the raider's note when there is one. Offline:
-    spends nothing."""
+    since their night before. The page opens on the raider's note when there is one. Spends
+    nothing: reads the local base, and the shared one where that lacks something of the page."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     # A refusal lists our raiders, whose names the console's own encoding may not hold.

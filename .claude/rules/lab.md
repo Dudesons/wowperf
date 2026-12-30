@@ -292,11 +292,13 @@ as for `lab query`, and the two are read as one (`open_both`): a connection in m
 local file attached to read alone, where each report comes whole from one side, ours before another guild's, then the
 one with the most pulls, then the local one. The kill boards' tables belong to no report: a guild's oldest kill is kept
 over the two. A line on stderr says which base answered, and another names `lab references` where no kill is near
-enough. A shared base that cannot be read leaves the page to the local one, with the reason, and stops it only where
-the local one holds nothing of it. `--source` keeps to one base, `local` being the offline command. The notes, the plans
-and the strategies are read from the folders under `--data-dir` wherever the rows come from. A page is the same file
-whichever base answers, so a query a page reads has a last sort key: rows that tie come in another order from the
-mirror (`docs/plans/2026-12-30-lab-pages-from-bases-design.md`).
+enough. A shared base that cannot be opened, or that is found damaged as the page's need is asked of it, leaves the
+page to the local one, with the reason, and stops it only where the local one holds nothing of it. A damaged file met
+only once the page is being drawn stops the command, said as `lab query` says it, and no error names a file of the
+mirror (`drawing_from_mirror`, `mirror.py`). `--source` keeps to one base, `local` being the offline command. The
+notes, the plans and the strategies are read from the folders under `--data-dir` wherever the rows come from. A page is
+the same file whichever base answers, so a query a page reads has a last sort key: rows that tie come in another
+order from the mirror (`docs/plans/2026-12-30-lab-pages-from-bases-design.md`).
 
 ## Asking the base a question
 

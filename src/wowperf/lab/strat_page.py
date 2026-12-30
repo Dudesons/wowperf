@@ -1,5 +1,5 @@
 # ABOUTME: Writes the page that sets one of our nights at a boss against the raid's strategy.
-# ABOUTME: Offline, from the lab's database and the strategy's file; it names our players alone.
+# ABOUTME: It reads the lab's base and the strategy's file; it names our players alone.
 
 from datetime import date
 from pathlib import Path
@@ -101,7 +101,9 @@ def write_strat_page(
 ) -> StratPageFile:
     """Write `<code>-<encounter>.strat.html` under `out`: the night against the strategy it was
     held to, the latest one written that day or before under `strats/` beside the database, or
-    against the file `given`."""
+    against the file `given`.
+
+    `base` is the connection to read, left open, `database` then giving its folder alone."""
     if base is None and not database.exists():
         raise ValueError(
             f"There is no lab database at {database}; fetch the report with "

@@ -24,6 +24,7 @@ from wowperf.lab.bucket import Bucket, BucketError, BucketUnreachable
 from wowperf.lab.database import Connection, insert
 from wowperf.lab.mirror import (
     bring_up_to_date,
+    drawing_from_mirror,
     drop_theirs,
     open_mirror,
     reading_mirror,
@@ -661,6 +662,66 @@ def test_an_error_that_names_no_file_of_the_mirror_is_left_as_it_is(lab: Path) -
     try:
         with pytest.raises(duckdb.CatalogException), reading_mirror(con, root):
             con.execute("SELECT * FROM nothing")
+    finally:
+        con.close()
+
+
+def naming_a_file(root: Path) -> str:
+    return f'Cannot open file "{root.as_posix()}/{TOP}/others/{BOTH}/1/fights.parquet": in use'
+
+
+@pytest.mark.parametrize("kind", [duckdb.IOException, StoreError])
+def test_a_page_is_told_of_a_file_of_a_whole_mirror_without_its_name(
+    lab: Path, kind: type[Exception]
+) -> None:
+    root = lab / "mirror"
+    con = open_mirror(root, bring_up_to_date(shared(lab), root).manifest)
+    try:
+        with pytest.raises(StoreError) as refused, drawing_from_mirror(con, root):
+            raise kind(naming_a_file(root).replace("/", "\\"))
+    finally:
+        con.close()
+
+    assert str(refused.value) == (
+        f"A file of the mirror at {root} could not be read: ask again, or keep to the local base "
+        "with --source local"
+    )
+    assert isinstance(refused.value.__cause__, kind)
+
+
+def test_a_page_is_told_of_any_other_error_of_duckdb_as_one_of_the_shared_base(lab: Path) -> None:
+    root = lab / "mirror"
+    con = open_mirror(root, bring_up_to_date(shared(lab), root).manifest)
+    try:
+        with pytest.raises(StoreError, match="^Reading the shared base failed: .*nothing") as said:
+            with drawing_from_mirror(con, root):
+                con.execute("SELECT * FROM nothing")
+    finally:
+        con.close()
+
+    assert isinstance(said.value.__cause__, duckdb.CatalogException)
+
+
+def test_a_page_is_told_any_other_refusal_as_it_is(lab: Path) -> None:
+    root = lab / "mirror"
+    refusal = StoreError("Report x is not in the lab database")
+    con = open_mirror(root, bring_up_to_date(shared(lab), root).manifest)
+    try:
+        with pytest.raises(StoreError) as said, drawing_from_mirror(con, root):
+            raise refusal
+    finally:
+        con.close()
+
+    assert said.value is refusal
+
+
+def test_a_page_is_told_of_a_damaged_file_as_a_question_is(lab: Path) -> None:
+    root = lab / "mirror"
+    con = open_mirror(root, bring_up_to_date(shared(lab), root).manifest)
+    garble(their_fights(root))
+    try:
+        with pytest.raises(StoreError, match=DAMAGED), drawing_from_mirror(con, root):
+            con.execute("SELECT * FROM fights").fetchall()
     finally:
         con.close()
 
