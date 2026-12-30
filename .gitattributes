@@ -1,0 +1,2 @@
+# sh reads a carriage return as part of the command, and Git for Windows adds them by default.
+*.sh text eol=lf

@@ -46,6 +46,10 @@ Then get yourself credentials:
 `.env` is gitignored and stays on your machine. If you would rather export the two variables in
 your shell, do that instead — the environment wins over the file.
 
+When a Claude Code session starts or resumes here, a hook (`.claude/hooks/behind.sh`) checks whether
+your clone is behind `main` on GitHub. If it is, Claude says so, and on `main` offers to update it. It
+updates nothing by itself, and does not see what is merged while the session is open.
+
 ## Analysing a run
 
 ```bash
