@@ -15,6 +15,7 @@ from obstore.store import LocalStore, MemoryStore
 
 from tests.lab.fixture import CODE
 from tests.lab.folder_bucket import FolderBucket
+from tests.lab.test_share import aged
 from tests.lab.two_sides import BOTH, ONE, TWINS, ULATEK, build_two_sides
 from wowperf.lab import mechanics, share
 from wowperf.lab.bucket import Bucket, BucketError
@@ -627,6 +628,50 @@ def test_a_report_replaced_while_it_is_being_fetched_is_decided_again(
     ):
         pulls = {r.report_code: r.pulls for r in manifest_of(bucket).reports}
         assert pulls == {CODE: 2, BOTH: 2, ONE: 1}
+
+
+@pytest.mark.parametrize(
+    ("days", "times"), [(0.4, 1), (0.6, 2), (1.2, 2)],
+    ids=["less than half a day", "more than half a day", "more than a day"],
+)
+def test_a_sender_that_slept_before_it_named_its_files_sends_them_again(
+    owner: Path, officer: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, days: float,
+    times: int,
+) -> None:
+    """An officer exports another report meanwhile, and their sweep removes what is a day old."""
+    folder = tmp_path / "bucket"
+    bucket = FolderBucket(LocalStore(str(folder), mkdir=True))
+    slept = timedelta(0)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> Any:
+            return datetime.now(tz) + slept
+
+    monkeypatch.setattr("wowperf.lab.export.datetime", Clock)
+    of_both: list[str] = []
+
+    class Sleeps(FolderBucket):
+        def send(self, files: Mapping[str, Path]) -> None:
+            of_both.extend(name for name in files if BOTH in name and "/fights." in name)
+            super().send(files)
+
+        def write_over(self, name: str, content: bytes, tag: str | None) -> bool:
+            nonlocal slept
+            if of_both and not slept:
+                slept = timedelta(days=days)
+                for path in folder.rglob("*.parquet"):
+                    aged(folder, path.relative_to(folder).as_posix(), days)
+                sent(officer, bucket, only=[ONE])
+            return super().write_over(name, content, tag)
+
+    exported = sent(owner, Sleeps(LocalStore(str(folder))), only=[CODE, BOTH])
+
+    assert (exported.ours, exported.others) == (1, 1)
+    whole(bucket)
+    assert asked(bucket, tmp_path / "mirror", PULLS) == EVERY_PULL
+    assert len(of_both) == len(set(of_both)) == times
+    assert len({name.rpartition("/")[0] for name in bucket.names(TOP)} - {TOP}) == 3
 
 
 def test_a_file_the_manifest_names_and_the_bucket_lost_is_said_at_once(

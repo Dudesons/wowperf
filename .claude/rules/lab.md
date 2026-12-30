@@ -363,7 +363,9 @@ a record of its own version it cannot read, and none is written over. A record d
 included: a kill goes again only where every answer the raw store keeps of it was fetched since (`fetched_since`), and
 a boss's boards only where every draw was (`drawn_since`). A purge lists the files, writes the manifest, then removes
 those of other guilds listed that it does not name. A sender who finds the manifest's `withdrawn` or `cleared` changed
-sends its files again under another name, since they may have gone. A new schema version starts with the purges of the
+sends its files again under another name, since they may have gone. So does one that finds, by its own clock, that it
+began to send them more than half a day before (`VOID`), as after a night asleep: another's export may have swept them.
+A new schema version starts with the purges of the
 earlier ones.
 
 An officer's `lab query`, or a page of the lab that reads the shared base, keeps a mirror under `--data-dir`

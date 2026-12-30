@@ -6,7 +6,7 @@ import json
 import secrets
 import tempfile
 from collections.abc import Callable, Collection, Iterable, Mapping
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -37,6 +37,14 @@ from wowperf.lab.store import BOARD_TABLES, SCHEMA_VERSION, StoreError, declared
 STALE = timedelta(days=1)
 """How much older than the manifest a file it does not name must be before an export removes it:
 a younger one may be somebody's, on its way."""
+
+# Whoever sweeps judges by the bucket's dates, and a sender by this machine's clock, of which it
+# reads a length of time alone: no matter what day it says. A sweep removes files only once a
+# manifest a day younger than them is written, and a sender's own write is then refused, so it
+# looks at its clock again before it names them. Half a day is left for a clock that runs slow, or
+# is set back while the machine sleeps.
+VOID = STALE / 2
+"""How long after they began to be sent files that no manifest names yet are taken for gone."""
 
 
 class HeldBack(NamedTuple):
@@ -229,15 +237,17 @@ class _Sending:
         """Decide, send and name, until the bucket takes the manifest. What was sent is named
         again only where what the bucket holds in its place has not changed, nor what was purged,
         nor `cleared`: files sent before that may be gone, so they are sent again under another
-        name."""
+        name. So are those sent more than `VOID` before, as by a machine that slept since: an
+        export of somebody else may have swept them."""
         sent: Shared | SharedBoard | None = None
+        sent_at = datetime.now(UTC)
         decided: object = None
 
         def change(manifest: Manifest) -> Manifest | None:
-            nonlocal sent, decided
+            nonlocal sent, sent_at, decided
             there = held(manifest)
             now = (there, manifest.withdrawn, manifest.cleared)
-            if sent is None or decided != now:
+            if sent is None or decided != now or datetime.now(UTC) - sent_at > VOID:
                 sent, decided = None, now
                 wanted = offer(manifest)
                 if wanted is None:
@@ -245,6 +255,7 @@ class _Sending:
                 sent = wanted.named.model_copy(
                     update={"folder": _own_folder(under, wanted.named.digest)}
                 )
+                sent_at = datetime.now(UTC)
                 self._send(manifest, sent, wanted.rows)
             return _naming(manifest, sent)
 
