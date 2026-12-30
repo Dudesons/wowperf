@@ -16,13 +16,13 @@ from tests.lab.fixture import CODE, LabApi, provisioned, store_document, stored_
 from tests.lab.rows import fight, player, put
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.lab.boss_data import BossDataError
-from wowperf.lab.ceiling import Capped, CeilingReached
 from wowperf.lab.comparable import Origin, OurPoint
 from wowperf.lab.level import read_choice
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawStore
 from wowperf.lab.references import ReferencesOutcome, draw_references, our_point_in
 from wowperf.lab.store import connect, load_into, open_reading
+from wowperf.storage.budget import Capped, CeilingReached
 
 WHEN = datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
 LATER = datetime(2026, 12, 21, 11, 0, tzinfo=UTC)

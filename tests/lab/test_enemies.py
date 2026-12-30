@@ -8,7 +8,6 @@ import pytest
 
 from tests.lab.fixture import CODE, LabApi, as_it_was_before, provisioned
 from wowperf.adapters.wcl.client import RateLimitExceeded
-from wowperf.lab.ceiling import Capped, Client
 from wowperf.lab.enemies import (
     BUFFS_POINTS,
     PAGE_POINTS,
@@ -19,6 +18,7 @@ from wowperf.lab.enemies import (
 )
 from wowperf.lab.raw_store import RawStore, Side
 from wowperf.lab.store import load_into, open_reading
+from wowperf.storage.budget import Capped, Client
 
 WHEN = datetime(2026, 12, 29, 20, 0, tzinfo=UTC)
 BOTH = ["EnemyBuffs", "DamageDonePlaces"]

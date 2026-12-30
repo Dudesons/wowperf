@@ -17,16 +17,10 @@ from wowperf.adapters.wcl.queries import LIVE_FIGHTS_QUERY
 from wowperf.adapters.wcl.repository import read_report
 from wowperf.lab.judge import load_catalogue
 from wowperf.lab.night import write_night_page
-from wowperf.lab.provision import (
-    DEFAULT_RESERVE,
-    fetching,
-    provision_pull,
-    refresh_report,
-    seconds_to_reset,
-    wait_for_reserve,
-)
+from wowperf.lab.provision import provision_pull, refresh_report
 from wowperf.lab.raw_store import RawStore, ReplaySource
 from wowperf.lab.store import LoadSummary, load_into, windows_held
+from wowperf.storage.budget import DEFAULT_RESERVE, fetching, seconds_to_reset, wait_for_reserve
 from wowperf.storage.files import NotInRawStore
 from wowperf.storage.opening import DatabaseUnavailable, SchemaOutdated, StoreError
 

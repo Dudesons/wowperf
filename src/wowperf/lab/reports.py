@@ -8,8 +8,7 @@ from typing import Any, Literal, NamedTuple
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.pagination import Execute
 from wowperf.adapters.wcl.queries import ENCOUNTER_NAME_QUERY, zone_reports_query
-from wowperf.lab.ceiling import Client
-from wowperf.lab.provision import wait_for_reserve
+from wowperf.storage.budget import Client, wait_for_reserve
 
 PAGE = 20
 """How many reports a page asks for: the size the cost below was measured at."""

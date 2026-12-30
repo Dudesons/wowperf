@@ -17,16 +17,18 @@ from wowperf.adapters.wcl.queries import (
 )
 from wowperf.adapters.wcl.repository import event_variables, read_report
 from wowperf.lab.boss_rules import NO_BOSS_RULES, load_boss_rules
-from wowperf.lab.ceiling import IN_HAND, CeilingReached, Client, points_left
-from wowperf.lab.provision import (
-    PROFILES,
-    fetch_pull,
-    fetching,
-    record_pull,
-    wait_for_reserve,
-)
+from wowperf.lab.provision import PROFILES, fetch_pull
 from wowperf.lab.raw_store import SIDES, RawStore, ReplaySource, Side
 from wowperf.lab.store import LoadSummary, load_into
+from wowperf.storage.budget import (
+    IN_HAND,
+    CeilingReached,
+    Client,
+    fetching,
+    points_left,
+    record_fight,
+    wait_for_reserve,
+)
 from wowperf.storage.files import NotInRawStore, Recording
 
 PAGE_POINTS = 1.1
@@ -115,7 +117,7 @@ def fetch_enemies(
             wait_for_reserve(client, reserve, sleep, say)
             source = Recording(store.files(side), fetching(client), now)
             try:
-                record_pull(client, source, pull.fight_id, partial(_ask, source, pull), sleep, say)
+                record_fight(client, source, pull.fight_id, partial(_ask, source, pull), sleep, say)
                 fetched += 1
             except CeilingReached:
                 left += 1
