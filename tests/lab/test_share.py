@@ -287,7 +287,7 @@ def test_a_night_filed_here_as_another_guild_s_leaves_ours_in_the_bucket(
     con.execute("UPDATE fights SET side = 'others' WHERE report_code = ?", [CODE])
     con.close()
 
-    assert sent(database, bucket) == Exported(0, 0, 0)
+    assert sent(database, bucket) == Exported(0, 0, 0, held_as_ours=1)
 
     assert files(folder) == before
 

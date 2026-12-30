@@ -3878,6 +3878,62 @@ def test_a_count_says_that_a_purge_noted_here_is_not_finished(
 
 
 @pytest.mark.parametrize("only", [(), ("--only", "bucket")], ids=["both", "--only bucket"])
+def test_a_count_does_not_promise_the_end_of_a_purge_beside_a_version_it_cannot_read(
+    shared_folder: Path, tmp_path: Path, only: tuple[str, ...]
+) -> None:
+    loaded_lab(tmp_path)
+    exported(tmp_path)
+    PurgeNotes(tmp_path).start(3492)
+    older_version_unreadable(shared_folder)
+
+    counted = purged(tmp_path, *only, "--boss", "3492")
+
+    assert (
+        "`wowperf lab purge --only bucket --boss 3492 --yes` finishes it once every version of "
+        "the bucket can be read"
+    ) in counted.stderr
+
+
+@pytest.mark.parametrize(("only", "boss"), [
+    ((), ("--boss", "3492")), (("--only", "bucket"), ("--boss", "3492")), ((), ()),
+    (("--only", "bucket"), ()),
+], ids=["a boss", "a boss, --only bucket", "every boss", "every boss, --only bucket"])
+def test_a_count_says_that_a_purge_of_what_the_bucket_lacks_binds_whoever_exports(
+    shared_folder: Path, tmp_path: Path, only: tuple[str, ...], boss: tuple[str, ...]
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path, "--ours-only")
+    if only and boss:
+        PurgeNotes(tmp_path).start(3492)
+    at = " at boss 3492" if boss else ""
+
+    counted = purged(tmp_path, *only, *boss)
+    here = purged(tmp_path, "--only", "here", *boss)
+
+    assert (counted.exit_code, here.exit_code) == (0, 0), counted.stderr
+    assert f"The bucket holds nothing of other guilds{at}" in counted.stdout
+    binding = (
+        f"With --yes this purge{at} is written in the bucket all the same: no export, whoever "
+        "runs it, sends a kill fetched before it"
+    )
+    assert counted.stdout.count(binding) == 1
+    assert "With --yes this purge" not in here.stdout
+    assert manifest_there(shared_folder).withdrawn == ()
+
+
+def test_a_count_where_nothing_is_held_anywhere_says_that_a_purge_still_binds(
+    shared_folder: Path, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path)
+
+    counted = purged(tmp_path)
+
+    assert counted.exit_code == 0, counted.stderr
+    assert "The lab holds nothing of other guilds." in counted.stdout
+    assert "With --yes this purge is written in the bucket all the same" in counted.stdout
+
+
+@pytest.mark.parametrize("only", [(), ("--only", "bucket")], ids=["both", "--only bucket"])
 def test_a_note_the_disk_refuses_is_said_once_and_stops_no_purge(
     shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, only: tuple[str, ...]
 ) -> None:
@@ -4023,7 +4079,8 @@ def test_an_export_after_a_purge_says_what_stays_out_and_how_to_remove_it_here(
     today = datetime.now(UTC).strftime("%Y-%m-%d")
     assert (
         f"1 kill of other guilds at boss 3421 not sent: purged for everyone on {today}. "
-        "`wowperf lab purge --boss 3421 --only here` removes it from this machine"
+        "`wowperf lab purge --boss 3421 --only here` removes every kill of that boss from this "
+        "machine, those fetched since included, which would cost quota again"
     ) in result.stdout
     assert not kills_there(shared_folder)
     assert "refkill" not in result.stdout + result.stderr
@@ -4047,7 +4104,65 @@ def test_an_export_says_which_reports_it_left_as_the_bucket_holds_them(
     assert (fuller.exit_code, split.exit_code) == (0, 0)
     assert "1 report left as the bucket holds them: it has all that is here" in fuller.stdout
     assert f"Report {CODE} was not sent" in split.stdout
-    assert f"`wowperf lab provision {CODE}`" in split.stdout
+    assert f"Run `wowperf lab provision {CODE}`, then this again" in split.stdout
+
+
+@pytest.mark.parametrize(
+    ("lacked", "commands"),
+    [
+        (("enemy_buff_pulls",), [f"lab enemies {CODE} --fight 22 --fight 30"]),
+        (
+            ("enemy_buff_pulls", "upkeep_pulls"),
+            [f"lab provision {CODE}", f"lab enemies {CODE} --fight 22 --fight 30"],
+        ),
+    ],
+    ids=["the buffs", "the buffs and a stream"],
+)
+def test_an_export_names_the_commands_that_fetch_what_a_split_night_lacks(
+    shared_folder: Path, tmp_path: Path, lacked: tuple[str, ...], commands: list[str]
+) -> None:
+    loaded_lab(tmp_path, (22, 30))
+    con = connect(tmp_path / "lab.duckdb")
+    for fight_id in (22, 30):
+        con.execute("INSERT INTO enemy_buff_pulls VALUES (?, ?, 1, 0, 0, 0)", [CODE, fight_id])
+    held = con.execute("SELECT * FROM cheat_death_pulls").fetchall()
+    con.execute("DELETE FROM cheat_death_pulls")
+    con.close()
+    assert held
+    exported(tmp_path)
+    con = connect(tmp_path / "lab.duckdb")
+    con.executemany("INSERT INTO cheat_death_pulls VALUES (?, ?)", held)
+    for table in lacked:
+        con.execute(f"DELETE FROM {table}")
+    con.close()
+
+    result = exported(tmp_path)
+
+    assert result.exit_code == 0, result.stderr
+    named = ", then ".join(f"`wowperf {command}`" for command in commands)
+    assert f"the other way round. Run {named}, then this again" in result.stdout
+
+
+def test_an_export_says_how_many_reports_the_bucket_holds_as_ours_and_names_none(
+    shared_folder: Path, tmp_path: Path
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    bucket = FolderBucket(LocalStore(str(shared_folder)))
+    change_manifest(bucket, SCHEMA_VERSION, lambda manifest: manifest.model_copy(update={
+        "reports": tuple(
+            each.model_copy(update={"side": "ours", "digest": "another"})
+            for each in manifest.reports
+        )
+    }))
+
+    result = exported(tmp_path)
+
+    assert result.exit_code == 0, result.stderr
+    assert (
+        "2 reports held here as another guild's were not sent: the bucket holds them as ours"
+    ) in result.stdout
+    assert "refkill" not in result.stdout + result.stderr
 
 
 def test_an_export_says_what_a_later_wowperf_wrote_and_that_this_one_must_be_updated(
@@ -4100,6 +4215,7 @@ def test_purge_counts_then_takes_back_what_the_bucket_holds(
     assert said[-2].startswith("2 kills of other guilds taken back from the bucket; an officer's")
     assert said[-1] == "What was fetched before now is not sent again, whoever exports"
     assert not kills_there(shared_folder) and not of_theirs_here(tmp_path)
+    assert "With --yes" not in counted.stdout
     assert last_sent(tmp_path) == [("ours", CODE)]
 
 
@@ -4239,6 +4355,9 @@ def test_a_purge_at_one_boss_reaches_the_bucket_once_nothing_is_held_here(
     assert (
         "1 kill of other guilds in the reports with a kill of boss 3492 taken back from the bucket"
     ) in result.stdout
+    assert result.stdout.splitlines()[-1] == (
+        "The kills at boss 3492 fetched before now are not sent again, whoever exports"
+    )
     assert kills_there(shared_folder) == {(SCHEMA_VERSION, "refkillA")}
     assert last_sent(tmp_path) == [("ours", CODE), ("others", "refkillA")]
 
@@ -4375,6 +4494,7 @@ def test_a_purge_beside_a_version_it_cannot_read_does_the_rest_and_says_so(
         assert "out of every version of the bucket that can be read" in done
         assert f"{older}/manifest.json in the bucket cannot be read" in why
         assert "taken back from the bucket" not in result.stdout
+        assert "sent again" not in result.stdout
         assert ("2 kills of other guilds taken back" in result.stdout) == taken
         assert "holds nothing" not in result.stdout
     assert not of_theirs_here(tmp_path)
@@ -4551,7 +4671,7 @@ def test_a_version_removed_from_the_bucket_by_hand_is_not_said_to_be_in_another_
         assert "Add --yes" not in result.stdout
 
     record.rename(tmp_path / "moved.json")
-    assert purged(tmp_path).stdout == "The lab holds nothing of other guilds.\n"
+    assert purged(tmp_path).stdout.splitlines()[0] == "The lab holds nothing of other guilds."
 
 
 @pytest.mark.parametrize("held", ["kills", "nothing"])
@@ -4871,7 +4991,7 @@ def test_a_mirror_that_alone_holds_them_is_not_nothing(
 
     assert purged(tmp_path, "--yes", "--boss", "3492").exit_code == 0
     assert not mirrored(tmp_path)
-    assert purged(tmp_path).stdout == "The lab holds nothing of other guilds.\n"
+    assert purged(tmp_path).stdout.splitlines()[0] == "The lab holds nothing of other guilds."
 
 
 @pytest.mark.parametrize("trouble", ["a file held open", "a link"])

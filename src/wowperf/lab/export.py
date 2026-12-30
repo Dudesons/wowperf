@@ -15,7 +15,19 @@ import duckdb
 from wowperf.lab import mechanics
 from wowperf.lab.bases import board_view
 from wowperf.lab.bucket import Bucket
-from wowperf.lab.copies import READ, Copy, fetched_copy, has_all, held_copy, joined, read_parts
+from wowperf.lab.copies import (
+    READ,
+    Copy,
+    Parts,
+    column_names,
+    fetched_copy,
+    has_all,
+    held_copy,
+    joined,
+    lacked,
+    read_later,
+    read_parts,
+)
 from wowperf.lab.database import Column, Connection, holds
 from wowperf.lab.mechanics.base import Mechanic
 from wowperf.lab.mirror import rows_in_files
@@ -55,25 +67,37 @@ class HeldBack(NamedTuple):
     purged_at: datetime
 
 
+class Split(NamedTuple):
+    """A night of ours left alone because each side has something the other lacks, and what brings
+    here what the bucket has: `provision` says whether provisioning it does, and `enemies` names
+    the pulls whose enemies have to be asked for apart, since that never fetches them."""
+
+    report_code: str
+    provision: bool
+    enemies: tuple[int, ...]
+
+
 class Exported(NamedTuple):
     """What one export did. `ours` and `others` count the reports sent of each side, `size` the
     bytes of the files sent, and `board_sent` says whether the kill boards' tables were.
 
     `fuller` counts the reports left alone because the bucket holds all this base has of them and
     more, `later` the reports and the kill boards left alone because a later wowperf wrote what
-    the bucket holds of them, and `split` names those of ours left alone because each side has
-    something the other lacks. `held_back` is what a purge keeps out, and `lying` the folders no
-    manifest names that are still in the bucket: too young to be removed, or ours."""
+    the bucket holds of them, `held_as_ours` those filed here as another guild's that the bucket
+    holds as ours, and `split` names those of ours left alone because each side has something the
+    other lacks. `held_back` is what a purge keeps out, and `lying` the folders no manifest names
+    that are still in the bucket: too young to be removed, or ours."""
 
     ours: int
     others: int
     size: int
     board_sent: bool = False
     fuller: int = 0
-    split: tuple[str, ...] = ()
+    split: tuple[Split, ...] = ()
     held_back: tuple[HeldBack, ...] = ()
     lying: tuple[str, ...] = ()
     later: int = 0
+    held_as_ours: int = 0
 
 
 def _digest(content: object) -> str:
@@ -83,10 +107,6 @@ def _digest(content: object) -> str:
 def _own_folder(under: str, digest: str) -> str:
     """A folder no other sending has, the same rows sent by somebody else included."""
     return f"{under}/{digest}{secrets.token_hex(4)}"
-
-
-def _names(columns: Iterable[Column]) -> str:
-    return ", ".join(name for name, _ in columns)
 
 
 def _sent_mechanics(con: Connection) -> tuple[Mechanic[Any, Any], ...]:
@@ -131,7 +151,7 @@ def _weighed(con: Connection, rows: Mapping[str, str]) -> Weights:
     found = {}
     for table, query in rows.items():
         count, total = con.execute(
-            f"SELECT count(*), sum(hash({_names(declared_tables()[table])})::HUGEINT) "
+            f"SELECT count(*), sum(hash({column_names(declared_tables()[table])})::HUGEINT) "
             f"FROM ({query})"
         ).fetchall()[0]
         if count:
@@ -160,7 +180,7 @@ def held_reports(con: Connection) -> tuple[Shared, ...]:
     weights: dict[str, Weights] = {}
     for table, columns in _report_tables(sent).items():
         for code, rows, total in con.execute(
-            f"SELECT report_code, count(*), sum(hash({_names(columns)})::HUGEINT) "
+            f"SELECT report_code, count(*), sum(hash({column_names(columns)})::HUGEINT) "
             f"FROM {table} GROUP BY report_code"
         ).fetchall():
             weights.setdefault(code, {})[table] = (rows, int(total))
@@ -181,6 +201,25 @@ class _Offer(NamedTuple):
     rows: Mapping[str, str]
 
 
+OF_THE_ENEMIES = frozenset({"enemy_positions", "enemy_buff_pulls"})
+"""The tables that say what provisioning a pull already here does not fetch (`ON_DEMAND`,
+`provision.py`), and `lab enemies` does."""
+
+
+def _split(report_code: str, here: Parts, there: Parts) -> Split:
+    """What brings here what the bucket's copy of a night has and this one lacks. A pull that is
+    not here is provisioned first, which brings the places of its enemies and not their buffs."""
+    lacking = lacked(here, there)
+    return Split(
+        report_code,
+        any(tables - OF_THE_ENEMIES for tables in lacking.values()),
+        tuple(sorted(
+            fight_id for fight_id, tables in lacking.items()
+            if "enemy_buff_pulls" in tables or (fight_id in here and "enemy_positions" in tables)
+        )),
+    )
+
+
 class _Sending:
     """One export: what it reads, what it has sent, and what it found it should not send."""
 
@@ -195,8 +234,9 @@ class _Sending:
         self._top = version_folder(SCHEMA_VERSION)
         self.size = 0
         self.fuller: set[str] = set()
-        self.split: set[str] = set()
+        self.split: dict[str, Split] = {}
         self.later: set[str] = set()
+        self.held_as_ours: set[str] = set()
         self.later_board = False
         self.held_back: dict[tuple[str, int], tuple[int, datetime]] = {}
         # The folders this export sent or took the name of, which are its own to remove.
@@ -207,8 +247,9 @@ class _Sending:
 
         def offer(manifest: Manifest) -> _Offer | None:
             self.fuller.discard(report.report_code)
-            self.split.discard(report.report_code)
+            self.split.pop(report.report_code, None)
             self.later.discard(report.report_code)
+            self.held_as_ours.discard(report.report_code)
             there = manifest.report(report.report_code)
             if there is not None and there.digest == report.digest:
                 return None
@@ -319,34 +360,48 @@ class _Sending:
         """What to send of a report whose rows are not the bucket's, None where nothing is."""
         code = report.report_code
         if there is not None and there.side == "ours" and report.side == "others":
+            self.held_as_ours.add(code)
             return None
         out = self._purged(report, manifest)
         if len(out) == report.pulls:
             return None
-        # A later wowperf wrote the bucket's copy, with a later mechanic or a table this code
-        # does not declare: what it holds would be lost to a copy made here.
-        known = {each.name: each.version for each in mechanics.MECHANICS}
-        if there is not None and (
-            any(version > known.get(name, 0) for name, version in there.mechanics.items())
-            or set(there.tables) - set(declared_tables())
-        ):
+        here = held_copy(code, self._tables, {each.name for each in self._mechanics}, out)
+        if there is None:
+            return _Offer(self._described(report, here) if out else report, here.rows)
+        if self._written_later(there):
             self.later.add(code)
             return None
-        here = held_copy(code, self._tables, {each.name for each in self._mechanics}, out)
-        if there is None or there.side != report.side:
-            return _Offer(self._described(report, here) if out else report, here.rows)
+        copy = self._fetched(there, READ if report.side == "ours" else there.tables)
+        parts_there = read_parts(self._con, copy, every=True)
+        if read_later(parts_there):
+            self.later.add(code)
+            return None
+        if there.side != report.side:
+            return _Offer(report, here.rows)
+        parts_here = read_parts(self._con, here)
         if report.side == "ours":
             # The bucket's copy would be replaced, so every part it reads counts.
-            parts_here = read_parts(self._con, here)
-            parts_there = read_parts(self._con, self._fetched(there, READ), every=True)
             if has_all(parts_here, parts_there):
                 return _Offer(report, here.rows)
-            (self.fuller if has_all(parts_there, parts_here) else self.split).add(code)
+            if has_all(parts_there, parts_here):
+                self.fuller.add(code)
+            else:
+                self.split[code] = _split(code, parts_here, parts_there)
             return None
-        copy = self._fetched(there, there.tables)
-        both = joined(here, copy, read_parts(self._con, here), read_parts(self._con, copy))
+        both = joined(here, copy, parts_here, read_parts(self._con, copy))
         named = self._described(report, both)
         return None if named.digest == there.digest else _Offer(named, both.rows)
+
+    @staticmethod
+    def _written_later(there: Shared) -> bool:
+        """Whether the manifest says that a later wowperf wrote the bucket's copy, with a later
+        mechanic or a table this code does not declare: what it holds would be lost to a copy made
+        here. A part of it a later version read, as the bands of the buffs, is told by its rows
+        alone (`read_later`)."""
+        known = {each.name: each.version for each in mechanics.MECHANICS}
+        return any(
+            version > known.get(name, 0) for name, version in there.mechanics.items()
+        ) or bool(set(there.tables) - set(declared_tables()))
 
     def _described(self, report: Shared, copy: Copy) -> Shared:
         """A report as the manifest would name this copy of it, with the version of each mechanic
@@ -407,11 +462,11 @@ class _Sending:
         for table in BOARD_TABLES:
             columns = declared_tables()[table]
             kept = f" WHERE encounter_id NOT IN ({', '.join(map(str, out))})" if out else ""
-            both = f"SELECT {_names(columns)}, 1 AS priority FROM {table}{kept}"
+            both = f"SELECT {column_names(columns)}, 1 AS priority FROM {table}{kept}"
             if there is not None and table in there.tables:
                 file = (root / there.folder / f"{table}.parquet").as_posix()
                 both += f" UNION ALL SELECT *, 0 FROM ({rows_in_files(columns, [file])})"
-            rows[table] = f"SELECT {_names(columns)} FROM ({board_view(table, both)})"
+            rows[table] = f"SELECT {column_names(columns)} FROM ({board_view(table, both)})"
         named = _described_board(_weighed(self._con, rows))
         if named is None or (there is not None and named.digest == there.digest):
             return None
@@ -461,7 +516,8 @@ def _described_board(weights: Weights) -> SharedBoard | None:
 def held_board(con: Connection) -> SharedBoard | None:
     """The kill boards' tables as the base holds them, None where they are empty."""
     return _described_board(_weighed(con, {
-        table: f"SELECT {_names(declared_tables()[table])} FROM {table}" for table in BOARD_TABLES
+        table: f"SELECT {column_names(declared_tables()[table])} FROM {table}"
+        for table in BOARD_TABLES
     }))
 
 
@@ -540,6 +596,6 @@ def export(
     left, lying = run.sweep()
     return Exported(
         sent["ours"], sent["others"], run.size, board_sent, len(run.fuller),
-        tuple(sorted(run.split)), _held_back(run.held_back), lying,
-        len(run.later) + run.later_board,
+        tuple(run.split[code] for code in sorted(run.split)), _held_back(run.held_back), lying,
+        len(run.later) + run.later_board, len(run.held_as_ours),
     ), left

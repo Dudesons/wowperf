@@ -4557,18 +4557,30 @@ def _echo_not_sent(exported: Exported) -> None:
             f"{'is left as it is' if one else 'are left as they are'}: update this one before it "
             f"can add to {'it' if one else 'them'}"
         )
-    for code in exported.split:
+    if exported.held_as_ours:
+        one = exported.held_as_ours == 1
         typer.echo(
-            f"Report {code} was not sent: the bucket has something of it that is not here, and the "
-            f"other way round. Run `wowperf lab provision {code}`, then this again"
+            f"{exported.held_as_ours} report{'' if one else 's'} held here as another guild's "
+            f"{'was' if one else 'were'} not sent: the bucket holds {'it' if one else 'them'} as "
+            "ours"
+        )
+    for split in exported.split:
+        commands = [f"provision {split.report_code}"] if split.provision else []
+        if split.enemies:
+            fights = "".join(f" --fight {fight_id}" for fight_id in split.enemies)
+            commands.append(f"enemies {split.report_code}{fights}")
+        typer.echo(
+            f"Report {split.report_code} was not sent: the bucket has something of it that is not "
+            "here, and the other way round. Run "
+            f"{', then '.join(f'`wowperf lab {command}`' for command in commands)}, then this again"
         )
     for each in exported.held_back:
-        them = "it" if each.kills == 1 else "them"
         typer.echo(
             f"{each.kills} kill{'' if each.kills == 1 else 's'} of other guilds at boss "
             f"{each.encounter_id} not sent: purged for everyone on {each.purged_at:%Y-%m-%d}. "
-            f"`wowperf lab purge --boss {each.encounter_id} --only here` removes {them} from this "
-            "machine"
+            f"`wowperf lab purge --boss {each.encounter_id} --only here` removes every kill of "
+            "that boss from this machine, those fetched since included, which would cost quota "
+            "again"
         )
 
 
@@ -4802,13 +4814,15 @@ def lab_purge(
         return
     _echo_records(records, recorded, boss, theirs, bucket_named=refused is not None)
     if not yes or (bucket is None and refused is None):
-        _echo_noted(noted, boss)
+        _echo_noted(noted, boss, theirs)
 
     held_here = here.held or mirror is None or bool(mirror.paths)
     if not (held_here or here.finished or stays):
         left = _any_left(theirs, recorded) or noted.bosses or noted.unreadable
         if refused is None and not left and not (yes and bucket):
             typer.echo("The lab holds nothing of other guilds.")
+            if bucket is not None:
+                _echo_binding(boss)
             return
         typer.echo(f"Nothing of other guilds{_at(boss)} is held on this machine.")
 
@@ -4897,7 +4911,7 @@ def _purge_bucket_alone(
             raise typer.Exit(1)
         return
     if not yes:
-        _echo_noted(noted, boss)
+        _echo_noted(noted, boss, theirs)
         if _echo_shared(theirs, boss):
             typer.echo(NOTHING_REMOVED_IN_BUCKET)
         if boss is not None and not theirs.kills(boss) and theirs.unreadable is not None:
@@ -5143,18 +5157,33 @@ def _echo_shared(theirs: Theirs, boss: int | None) -> bool:
         _echo_unreadable(theirs.unreadable)
     elif not (held or theirs.unnamed):
         typer.echo(f"The bucket holds nothing of other guilds{_at(boss)}")
+    if not theirs.kills(boss):
+        _echo_binding(boss)
     return bool(held or theirs.unnamed)
 
 
-def _echo_noted(noted: Noted, boss: int | None) -> None:
+def _echo_binding(boss: int | None) -> None:
+    """Say that a purge of kills the bucket does not hold is no empty one."""
+    typer.echo(
+        f"With --yes this purge{_at(boss)} is written in the bucket all the same: no export, "
+        "whoever runs it, sends a kill fetched before it"
+    )
+
+
+def _echo_noted(noted: Noted, boss: int | None, theirs: Theirs | None) -> None:
     """Say which purges of the bucket, at this boss or at any, were started here and are not known
-    to have ended: what the bucket names does not tell, as a purge takes the names out first."""
+    to have ended: what the bucket names does not tell, as a purge takes the names out first. One
+    cannot end while a version of the bucket, `theirs`, cannot be read."""
+    once = (
+        " once every version of the bucket can be read"
+        if theirs is not None and theirs.unreadable is not None else ""
+    )
     for each in sorted(noted.bosses, key=lambda one: -1 if one is None else one):
         if boss is None or each in (None, boss):
             option = "" if each is None else f" --boss {each}"
             typer.secho(
                 f"A purge of the bucket{_at(each)} was started on this machine and is not known to "
-                f"have ended: `wowperf lab purge --only bucket{option} --yes` finishes it",
+                f"have ended: `wowperf lab purge --only bucket{option} --yes` finishes it{once}",
                 err=True, fg="yellow",
             )
 
@@ -5272,9 +5301,13 @@ def _purge_bucket(
         typer.echo(f"{REMOVED_FROM_BUCKET} {place}")
     if unreadable is None and not (named or theirs.unnamed):
         typer.echo(f"The bucket holds nothing of other guilds{_at(boss)}")
-    typer.echo("What was fetched before now is not sent again, whoever exports")
-
-    if unreadable is not None:
+    if unreadable is None:
+        fetched = (
+            "What was fetched before now is" if boss is None
+            else f"The kills at boss {boss} fetched before now are"
+        )
+        typer.echo(f"{fetched} not sent again, whoever exports")
+    else:
         here = "this machine's part is done, and " if emptied else ""
         typer.echo(
             f"The rest is done: {here}the kills of other guilds{_at(boss)} are out of {place}.",

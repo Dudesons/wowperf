@@ -1,13 +1,13 @@
 # ABOUTME: Two copies of one report, the local base's and the bucket's: what was read in each.
 # ABOUTME: Says which has more, and reads the two copies of another guild's report as one.
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from pathlib import Path
 from typing import NamedTuple
 
 import duckdb
 
-from wowperf.lab import mechanics
+from wowperf.lab import bands, mechanics
 from wowperf.lab.database import Column, Connection
 from wowperf.lab.mirror import rows_in_files
 from wowperf.lab.share import Shared
@@ -48,7 +48,7 @@ class Copy(NamedTuple):
     mechanics: Collection[str]
 
 
-def _names(columns: tuple[Column, ...]) -> str:
+def column_names(columns: Iterable[Column]) -> str:
     return ", ".join(name for name, _ in columns)
 
 
@@ -63,7 +63,7 @@ def held_copy(
     code = "'" + report_code.replace("'", "''") + "'"
     left_out = ", ".join(str(fight_id) for fight_id in sorted(without))
     return Copy({
-        table: f"SELECT {_names(columns)} FROM {table} WHERE report_code = {code}" + (
+        table: f"SELECT {column_names(columns)} FROM {table} WHERE report_code = {code}" + (
             f" AND fight_id NOT IN ({left_out})" if left_out and table != "abilities" else ""
         )
         for table, columns in tables.items()
@@ -125,6 +125,39 @@ def has_all(one: Parts, other: Parts) -> bool:
     return all(_pull_has_all(one.get(fight_id, {}), parts) for fight_id, parts in other.items())
 
 
+def lacked(one: Parts, other: Parts) -> dict[int, frozenset[str]]:
+    """The tables of `READ` that say of each pull what a copy lacks and the other has, or what an
+    earlier version read in it, the pulls it lacks nothing of left out."""
+    found = {}
+    for fight_id, parts in other.items():
+        held = one.get(fight_id, {})
+        if tables := frozenset(
+            table for (table, part), version in parts.items()
+            if held.get((table, part), 0) < version
+        ):
+            found[fight_id] = tables
+    return found
+
+
+def _version_read_here(table: str, part: str) -> int:
+    """The version this code reads a part at, 0 for a mechanic it does not know."""
+    if table == "mechanic_pulls":
+        return next((each.version for each in mechanics.MECHANICS if each.name == part), 0)
+    of_bands = {
+        "upkeep_pulls": bands.UPKEEP_VERSION, "enemy_buff_pulls": bands.ENEMY_BUFF_VERSION,
+    }
+    return of_bands.get(table, 1)
+
+
+def read_later(parts: Parts) -> bool:
+    """Whether a later wowperf read a part of a copy: at a later version than this code does, or
+    a mechanic it does not know. Asked of parts counted with `every`."""
+    return any(
+        version > _version_read_here(table, part)
+        for read in parts.values() for (table, part), version in read.items()
+    )
+
+
 def joined(here: Copy, there: Copy, parts_here: Parts, parts_there: Parts) -> Copy:
     """The two copies of another guild's report as one: every pull of either, whole from the copy
     that has more of it, from here where both have the same, and from the bucket where each has
@@ -136,7 +169,7 @@ def joined(here: Copy, there: Copy, parts_here: Parts, parts_there: Parts) -> Co
     chosen = ", ".join(str(fight_id) for fight_id in sorted(from_there)) or "NULL"
     rows = {}
     for table, columns in declared_tables().items():
-        names = _names(columns)
+        names = column_names(columns)
         ours, theirs = here.rows.get(table), there.rows.get(table)
         if table == "abilities" and ours and theirs:
             rows[table] = (

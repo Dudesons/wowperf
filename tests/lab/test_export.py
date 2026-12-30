@@ -2,6 +2,7 @@
 # ABOUTME: Another export or a purge is made to run at each step of one, by hand and not by chance.
 
 import shutil
+import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -17,13 +18,19 @@ from tests.lab.fixture import CODE
 from tests.lab.folder_bucket import FolderBucket
 from tests.lab.test_share import aged
 from tests.lab.two_sides import BOTH, ONE, TWINS, ULATEK, build_two_sides
-from wowperf.lab import mechanics, share
+from wowperf.lab import bands, mechanics, share
 from wowperf.lab.bucket import Bucket, BucketError
 from wowperf.lab.copies import READ
-from wowperf.lab.export import Exported, export
+from wowperf.lab.export import Exported, Split, export
 from wowperf.lab.mirror import bring_up_to_date, open_mirror
 from wowperf.lab.raw_store import RawStore
-from wowperf.lab.share import Manifest, change_manifest, read_manifest, withdraw
+from wowperf.lab.share import (
+    Manifest,
+    change_manifest,
+    finish_withdrawal,
+    read_manifest,
+    withdraw,
+)
 from wowperf.lab.store import (
     SCHEMA_VERSION,
     connect,
@@ -144,7 +151,8 @@ def test_two_nights_that_each_lack_a_pull_are_not_mixed(
 
     exported = sent(officer, bucket)
 
-    assert (exported.ours, exported.fuller, exported.split) == (0, 0, (CODE,))
+    assert (exported.ours, exported.fuller) == (0, 0)
+    assert exported.split == (Split(CODE, provision=True, enemies=()),)
     ours = f"SELECT fight_id FROM fights WHERE report_code = '{CODE}'"
     assert asked(bucket, tmp_path / "mirror", ours) == [(30,)]
 
@@ -154,6 +162,66 @@ FILLED = {
     "enemy_buff_pulls": f"INSERT INTO enemy_buff_pulls VALUES ('{CODE}', 22, 1, 0, 0, 0)",
     "enemy_positions": f"INSERT INTO enemy_positions VALUES ('{CODE}', 22, 1, 1, 0, 0, 0)",
 }
+
+
+@pytest.mark.parametrize(
+    ("lacked", "expected"),
+    [
+        (("enemy_buff_pulls",), Split(CODE, provision=False, enemies=(22,))),
+        (("enemy_positions",), Split(CODE, provision=False, enemies=(22,))),
+        (("enemy_buff_pulls", "upkeep_pulls"), Split(CODE, provision=True, enemies=(22,))),
+        (("upkeep_pulls",), Split(CODE, provision=True, enemies=())),
+    ],
+    ids=["the buffs", "the places", "the buffs and a stream", "a stream"],
+)
+def test_a_split_night_says_which_pulls_lack_what_a_provisioning_does_not_fetch(
+    owner: Path, officer: Path, bucket: Bucket, lacked: tuple[str, ...], expected: Split
+) -> None:
+    con = connect(owner / "lab.duckdb")
+    for table in {"enemy_buff_pulls", "enemy_positions"} & set(lacked):
+        con.execute(f"DELETE FROM {table}")
+        con.execute(FILLED[table])
+    con.close()
+    without(owner, CODE, 30)
+    change(officer, *(
+        f"DELETE FROM {table} WHERE report_code = '{CODE}' AND fight_id = 22" for table in lacked
+    ))
+    sent(owner, bucket)
+
+    assert sent(officer, bucket, only=[CODE]).split == (expected,)
+
+
+def test_a_pull_that_is_not_here_is_provisioned_before_its_enemies_are_asked_for(
+    owner: Path, officer: Path, bucket: Bucket
+) -> None:
+    """Provisioning it brings the places of its enemies, and never their buffs."""
+    change(owner, "DELETE FROM enemy_buff_pulls", "DELETE FROM enemy_positions",
+           FILLED["enemy_buff_pulls"], FILLED["enemy_positions"])
+    without(owner, CODE, 30)
+    without(officer, CODE, 22)
+    sent(owner, bucket)
+
+    [split] = sent(officer, bucket, only=[CODE]).split
+
+    assert split == Split(CODE, provision=True, enemies=(22,))
+    change(owner, "DELETE FROM enemy_buff_pulls")
+    bucket.remove(bucket.names(TOP))
+    sent(owner, bucket)
+    assert sent(officer, bucket, only=[CODE]).split == (Split(CODE, provision=True, enemies=()),)
+
+
+def test_a_night_held_there_as_ours_and_here_as_another_guild_s_is_counted(
+    owner: Path, officer: Path, bucket: Bucket
+) -> None:
+    change(owner, f"UPDATE fights SET side = 'ours' WHERE report_code = '{ONE}'")
+    sent(owner, bucket)
+    before = manifest_of(bucket).report(ONE)
+
+    exported = sent(officer, bucket)
+
+    assert (exported.others, exported.held_as_ours) == (0, 1)
+    assert manifest_of(bucket).report(ONE) == before
+    assert sent(owner, bucket).held_as_ours == 0
 
 
 @pytest.mark.parametrize("table", sorted(set(READ) - {"fights"}))
@@ -177,8 +245,12 @@ def test_a_night_read_without_a_stream_does_not_replace_the_one_read_with_it(
 
 @pytest.mark.parametrize("table", ["mechanic_pulls", "upkeep_pulls", "enemy_buff_pulls"])
 def test_a_night_read_by_an_earlier_version_does_not_replace_one_read_by_a_later(
-    owner: Path, officer: Path, bucket: Bucket, table: str
+    owner: Path, officer: Path, bucket: Bucket, monkeypatch: pytest.MonkeyPatch, table: str
 ) -> None:
+    """This code reads at the third version, and neither base was loaded again since."""
+    for version in ("UPKEEP_VERSION", "ENEMY_BUFF_VERSION"):
+        monkeypatch.setattr(bands, version, 3)
+    monkeypatch.setattr(mechanics.named("eggs"), "version", 3)
     for lab in (owner, officer):
         change(lab, *([FILLED[table]] if table in FILLED else []))
     change(owner, f"UPDATE {table} SET version = version + 1")
@@ -187,6 +259,32 @@ def test_a_night_read_by_an_earlier_version_does_not_replace_one_read_by_a_later
     assert sent(officer, bucket, only=[CODE]).fuller == 1
     change(officer, f"UPDATE {table} SET version = version + 2")
     assert sent(officer, bucket, only=[CODE]).ours == 1
+
+
+@pytest.mark.parametrize("adds", [False, True], ids=["nothing of its own", "a pull to add"])
+@pytest.mark.parametrize("side", ["ours", "ours here alone", "others"])
+@pytest.mark.parametrize("table", ["mechanic_pulls", "upkeep_pulls", "enemy_buff_pulls"])
+def test_a_report_a_later_version_read_a_part_of_is_left_to_a_later_wowperf(
+    owner: Path, officer: Path, bucket: Bucket, table: str, side: str, adds: bool
+) -> None:
+    """The manifest does not say it: a mechanic with no row of its own is not named there, nor
+    is the version of the bands."""
+    code = CODE if side == "ours" else BOTH
+    if table in FILLED:
+        change(owner, FILLED[table].replace(CODE, code))
+    change(owner, f"UPDATE {table} SET version = version + 1")
+    if side == "ours here alone":
+        change(officer, f"UPDATE fights SET side = 'ours' WHERE report_code = '{code}'")
+    if adds:
+        without(owner, code, 30)
+    sent(owner, bucket)
+    before = manifest_of(bucket).report(code)
+    change(officer, "UPDATE deaths SET killer_id = 2")
+
+    exported = sent(officer, bucket, only=[code])
+
+    assert (exported.later, exported.fuller, exported.split) == (1, 0, ())
+    assert manifest_of(bucket).report(code) == before
 
 
 def test_the_kills_of_two_bases_in_one_report_are_sent_as_one(
@@ -355,12 +453,13 @@ def test_kill_boards_with_a_table_this_code_does_not_declare_are_left_as_they_ar
 
 
 @pytest.mark.parametrize(
-    ("lacked", "fuller", "split"), [((), 1, ()), (("upkeep_pulls",), 0, (CODE,))],
+    ("lacked", "fuller", "split"),
+    [((), 1, ()), (("upkeep_pulls",), 0, (Split(CODE, provision=True, enemies=()),))],
     ids=["nothing of its own", "a stream the bucket lacks"],
 )
 def test_a_night_does_not_drop_a_mechanic_an_earlier_version_read(
     owner: Path, officer: Path, bucket: Bucket, monkeypatch: pytest.MonkeyPatch,
-    lacked: tuple[str, ...], fuller: int, split: tuple[str, ...],
+    lacked: tuple[str, ...], fuller: int, split: tuple[Split, ...],
 ) -> None:
     """The sender has no eggs read for the night, and a later version of the mechanic."""
     change(owner, f"INSERT INTO eggs (report_code, fight_id) VALUES ('{CODE}', 22)",
@@ -496,6 +595,48 @@ def test_a_purge_of_one_boss_leaves_the_others_purges_remembered(bucket: Bucket)
     withdraw(bucket)
     [purge] = manifest_of(bucket).withdrawn
     assert purge.encounter_id is None and purge.at > twins
+
+
+def test_a_kill_fetched_between_two_purges_that_both_bind_it_stays_out(
+    officer: Path, bucket: Bucket
+) -> None:
+    """A purge of every boss, then one at a boss: the last of the two is the one that counts."""
+    withdraw(bucket)
+    first = manifest_of(bucket).purged_at(TWINS)
+    assert first is not None
+    between = first + timedelta(milliseconds=5)
+    while datetime.now(UTC) <= between + timedelta(milliseconds=5):
+        time.sleep(0.001)
+    withdraw(bucket, TWINS)
+    fetched_again(officer, between)
+
+    exported = sent(officer, bucket)
+
+    last = manifest_of(bucket).purged_at(TWINS)
+    assert last is not None and last > between
+    assert exported.held_back == ((TWINS, 2, last),)
+    assert manifest_of(bucket).purged_at(ULATEK) == first
+    [kept] = manifest_of(bucket).theirs()
+    assert (kept.report_code, kept.pulls, kept.encounters) == (BOTH, 1, (ULATEK,))
+
+
+def test_the_kills_held_back_by_two_purges_are_said_with_the_date_of_the_last(
+    officer: Path, bucket: Bucket
+) -> None:
+    """The second comes while the export is running, between the two reports with a kill."""
+    withdraw(bucket, TWINS)
+    first = manifest_of(bucket).purged_at(TWINS)
+
+    def purged_again(line: str) -> None:
+        if line == "report 2 of 3 done":
+            time.sleep(0.01)
+            withdraw(bucket, TWINS)
+
+    exported = sent(officer, bucket, say=purged_again)
+
+    last = manifest_of(bucket).purged_at(TWINS)
+    assert first is not None and last is not None and last > first
+    assert exported.held_back == ((TWINS, 2, last),)
 
 
 def test_a_new_schema_version_starts_with_the_purges_of_the_one_before(
@@ -650,12 +791,16 @@ def test_a_report_replaced_while_it_is_being_fetched_is_decided_again(
 
 
 @pytest.mark.parametrize(
-    ("days", "times"), [(0.4, 1), (0.6, 2), (1.2, 2)],
-    ids=["less than half a day", "more than half a day", "more than a day"],
+    ("days", "times", "while_sending"),
+    [(0.4, 1, False), (0.6, 2, False), (1.2, 2, False), (1.2, 2, True)],
+    ids=[
+        "less than half a day", "more than half a day", "more than a day",
+        "more than a day, as it sent",
+    ],
 )
 def test_a_sender_that_slept_before_it_named_its_files_sends_them_again(
     owner: Path, officer: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, days: float,
-    times: int,
+    times: int, while_sending: bool,
 ) -> None:
     """An officer exports another report meanwhile, and their sweep removes what is a day old."""
     folder = tmp_path / "bucket"
@@ -674,15 +819,21 @@ def test_a_sender_that_slept_before_it_named_its_files_sends_them_again(
         def send(self, files: Mapping[str, Path]) -> None:
             of_both.extend(name for name in files if BOTH in name and "/fights." in name)
             super().send(files)
+            if while_sending:
+                self._sleep()
 
         def write_over(self, name: str, content: bytes, tag: str | None) -> bool:
+            if not while_sending:
+                self._sleep()
+            return super().write_over(name, content, tag)
+
+        def _sleep(self) -> None:
             nonlocal slept
             if of_both and not slept:
                 slept = timedelta(days=days)
                 for path in folder.rglob("*.parquet"):
                     aged(folder, path.relative_to(folder).as_posix(), days)
                 sent(officer, bucket, only=[ONE])
-            return super().write_over(name, content, tag)
 
     exported = sent(owner, Sleeps(LocalStore(str(folder))), only=[CODE, BOTH])
 
@@ -712,6 +863,24 @@ def test_a_purge_at_any_step_of_an_export_leaves_no_kill_and_no_missing_file(
     for bucket in each_step(tmp_path, lambda one: sent(owner, one), withdraw):
         assert [each.report_code for each in manifest_of(bucket).reports] == [CODE]
         assert of_theirs(bucket) == []
+
+
+def test_a_purge_that_finishes_another_at_any_step_of_an_export_leaves_no_missing_file(
+    owner: Path, tmp_path: Path
+) -> None:
+    """It takes nothing out of the manifest and purges no boss: `cleared` alone says that files
+    not named yet have gone."""
+    cleared = set()
+
+    for bucket in each_step(tmp_path, lambda one: sent(owner, one), finish_withdrawal):
+        manifest = manifest_of(bucket)
+        cleared.add(manifest.cleared is not None)
+        assert manifest.withdrawn == ()
+        assert {(r.report_code, r.pulls) for r in manifest.reports} == {
+            (CODE, 2), (BOTH, 2), (ONE, 1),
+        }
+
+    assert cleared == {False, True}
 
 
 def test_an_export_at_any_step_of_a_purge_leaves_no_kill_and_no_missing_file(
