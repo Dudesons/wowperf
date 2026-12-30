@@ -3546,7 +3546,10 @@ def test_purge_only_here_leaves_the_bucket_for_the_rest_of_the_raid(
 
     assert (counted.exit_code, done.exit_code, again.exit_code) == (0, 0, 0), done.stderr
     assert "The bucket holds" not in counted.stdout
-    assert counted.stdout.splitlines()[-1].startswith("Nothing was removed. Add --yes")
+    closing = counted.stdout.splitlines()[-1]
+    assert closing.startswith("Nothing was removed. Add --yes")
+    assert "from this machine" in closing and "stays there" in closing
+    assert "for good" not in closing
     assert done.stdout.splitlines()[-1] == "The bucket was left as it is, for the rest of the raid"
     assert "Nothing of other guilds is held on this machine." in again.stdout
     assert of_theirs_here(tmp_path) == [] and every_file(shared_folder) == there
@@ -3561,13 +3564,124 @@ def test_purge_only_here_refuses_a_boss_held_nowhere_here(
     result = purged(tmp_path, "--only", "here", "--boss", "9999", "--yes")
 
     assert result.exit_code == 1
-    assert "nothing of other guilds at boss 9999" in result.stderr
+    assert "nothing of other guilds at boss 9999 on this machine" in result.stderr
+
+
+def test_purge_only_here_never_reaches_into_the_bucket(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+
+    class Untouchable(Bucket):
+        def folders(self) -> list[str]:
+            raise AssertionError("listed")
+
+        def read(self, name: str) -> bytes | None:
+            raise AssertionError("read")
+
+        def write(self, name: str, content: bytes) -> None:
+            raise AssertionError("written")
+
+        def remove(self, names: Sequence[str]) -> None:
+            raise AssertionError("removed from")
+
+    bucket = Untouchable(LocalStore(str(shared_folder), mkdir=True))
+    for asked in ((), ("--boss", "9999"), ("--yes", "--boss", "3492"), ("--yes",)):
+        purged_through(monkeypatch, bucket, tmp_path, "--only", "here", *asked)
+
+    assert of_theirs_here(tmp_path) == []
+
+
+def test_purge_only_here_speaks_of_no_bucket_where_none_is_named(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+
+    done = purged_through(monkeypatch, None, tmp_path, "--only", "here", "--yes")
+
+    assert done.exit_code == 0, done.stderr
+    assert "bucket" not in done.stdout + done.stderr
+
+
+def test_a_count_only_here_with_a_mirror_that_cannot_be_read_exits_as_one_of_both(
+    shared_folder: Path, tmp_path: Path
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    (tmp_path / "outside").mkdir()
+    linked(tmp_path / "mirror", tmp_path / "outside")
+
+    both, here = purged(tmp_path), purged(tmp_path, "--only", "here")
+
+    assert "is a link" in here.stderr
+    assert (both.exit_code, here.exit_code) == (0, 0)
+    assert purged(tmp_path, "--only", "here", "--yes").exit_code == 1
+
+
+def test_purge_only_bucket_at_a_boss_is_finished_by_the_same_command(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    asked = ("--only", "bucket", "--boss", "3492")
+    refusing = Failing(shared_folder, at_removal=True)
+
+    stopped = purged_through(monkeypatch, refusing, tmp_path, *asked, "--yes")
+    left = kills_there(shared_folder)
+    counted = purged(tmp_path, *asked)
+    again = purged_through(monkeypatch, refusing, tmp_path, *asked, "--yes")
+
+    assert stopped.exit_code == 1 and UNFINISHED in stopped.stderr
+    assert (SCHEMA_VERSION, "refkillB") in left
+    assert "holds files of other guilds" in counted.stdout
+    assert kills_there(shared_folder) == left
+    assert again.exit_code == 1 and "some may be there still" in again.stderr
+
+    finished = purged(tmp_path, *asked, "--yes")
+
+    assert "left in the bucket" in finished.stdout and "are removed" in finished.stdout
+    assert "nothing of other guilds" not in finished.stderr
+    assert kills_there(shared_folder) == {(SCHEMA_VERSION, "refkillA")}
+
+
+@pytest.mark.parametrize("away", ["no bucket", "does not answer", "a wrong setting"])
+def test_purge_only_bucket_out_of_reach_says_what_may_be_left_there(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, away: str
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    before = every_file(shared_folder)
+
+    with monkeypatch.context() as through:
+        opened = (lambda: None) if away == "no bucket" else (lambda: AWAY[away](shared_folder))
+        through.setattr("wowperf.cli.shared_bucket", opened)
+        counted = purged(tmp_path, "--only", "bucket")
+        done = purged(tmp_path, "--only", "bucket", "--yes")
+
+    assert (counted.exit_code, done.exit_code) == (1, 1)
+    for result in (counted, done):
+        assert "The bucket still holds 2 kills of other guilds" in result.stderr
+        assert ("The bucket is not named here" in result.stderr) == (away == "no bucket")
+    assert "what the bucket holds is not known" in counted.stderr
+    assert UNFINISHED not in counted.stderr
+    assert "The bucket may still hold kills of other guilds: " in done.stderr
+    assert UNFINISHED in done.stderr
+    assert every_file(shared_folder) == before
 
 
 def test_purge_only_bucket_leaves_what_is_here(shared_folder: Path, tmp_path: Path) -> None:
     two_bosses_of_theirs(tmp_path)
     exported(tmp_path)
-    here = [every_file(tmp_path / "raw"), fights_in(tmp_path / "lab.duckdb")]
+    query(tmp_path, *ASKED_OF_THE_MIRROR)
+    left_by_a_killed_export(tmp_path)
+    assert mirrored(tmp_path)
+
+    def kept() -> list[object]:
+        return [
+            *(every_file(tmp_path / name) for name in ("raw", "mirror", ".sending")),
+            fights_in(tmp_path / "lab.duckdb"),
+        ]
+
+    here = kept()
 
     counted = purged(tmp_path, "--only", "bucket")
     assert kills_there(shared_folder)
@@ -3577,9 +3691,13 @@ def test_purge_only_bucket_leaves_what_is_here(shared_folder: Path, tmp_path: Pa
 
     assert (counted.exit_code, unknown.exit_code, done.exit_code) == (0, 1, 0), done.stderr
     assert "for everybody who reads it" in counted.stdout
+    closing = counted.stdout.splitlines()[-1]
+    assert closing.startswith("Nothing was removed. Add --yes")
+    assert "take this back from the bucket" in closing and "this machine keeps" in closing
+    assert "for good" not in closing and "our nights" not in closing
     assert "The bucket holds no kill at boss 9999; it holds: 2 kills" in unknown.stderr
     assert not kills_there(shared_folder)
-    assert [every_file(tmp_path / "raw"), fights_in(tmp_path / "lab.duckdb")] == here
+    assert kept() == here
     assert last_sent(tmp_path) == [("ours", CODE)]
 
 
