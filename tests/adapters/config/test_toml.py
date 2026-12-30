@@ -14,7 +14,12 @@ from wowperf.adapters.config.toml import (
     load_raid_partition,
     load_season_data,
 )
-from wowperf.domain.season import CooldownAbility
+from wowperf.domain.season import (
+    CooldownAbility,
+    Defensives,
+    Externals,
+    ThroughputCooldowns,
+)
 
 
 def test_season_data_is_read_from_a_toml_file(tmp_path: Path) -> None:
@@ -508,6 +513,112 @@ def test_the_other_ids_of_an_external_are_read_and_their_absence_reads_none(
     [hands, sacrifice] = load_externals(path).for_spec("Paladin", "Holy")
     assert hands.cast_ids == (633, 471195)
     assert sacrifice.cast_ids == (6940,)
+
+
+def test_an_external_says_whether_its_holder_can_take_it_and_which_talent_gives_it(
+    tmp_path: Path,
+) -> None:
+    from wowperf.adapters.config.toml import load_externals
+
+    path = tmp_path / "externals.toml"
+    path.write_text(
+        '["Paladin/Holy"]\n'
+        "abilities = [\n"
+        '  { ability_id = 633, name = "Lay on Hands", cooldown_seconds = 600.0, '
+        "on_self = true, talent = 102583 },\n"
+        '  { ability_id = 6940, name = "Blessing of Sacrifice", cooldown_seconds = 120.0 },\n'
+        "]\n",
+        encoding="utf-8",
+    )
+    [hands, sacrifice] = load_externals(path).for_spec("Paladin", "Holy")
+    assert (hands.on_self, hands.talent) == (True, 102583)
+    assert (sacrifice.on_self, sacrifice.talent) == (False, None)
+
+
+@pytest.mark.parametrize("field", ("on_self = true", "talent = 102583"))
+def test_a_defensive_with_a_field_of_an_external_is_refused(tmp_path: Path, field: str) -> None:
+    from wowperf.adapters.config.toml import load_defensives
+
+    path = tmp_path / "defensives.toml"
+    path.write_text(
+        '["Paladin/Holy"]\n'
+        "abilities = [\n"
+        '  { ability_id = 498, name = "Divine Protection", cooldown_seconds = 60.0, '
+        f"{field} }},\n"
+        "]\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="is an external's alone"):
+        load_defensives(path)
+
+
+ON_SELF = {
+    "Druid/Restoration": {"Ironbark": 103141},
+    "Evoker/Preservation": {"Time Dilation": 115650},
+    "Monk/Mistweaver": {"Life Cocoon": 124875},
+    "Paladin/Holy": {"Blessing of Protection": 102604, "Lay on Hands": 102583},
+    # Its two blessings share one cooldown, so neither says which talent gives it.
+    "Paladin/Protection": {
+        "Blessing of Protection": None, "Blessing of Spellwarding": None, "Lay on Hands": 102583,
+    },
+    "Paladin/Retribution": {"Blessing of Protection": 102604, "Lay on Hands": 102583},
+    "Priest/Discipline": {"Pain Suppression": 103713},
+    "Priest/Holy": {"Guardian Spirit": 103774},
+}
+
+
+def test_the_committed_lists_say_which_externals_their_holder_can_take() -> None:
+    from wowperf.adapters.config.toml import load_saving_tools
+
+    defensives, externals = load_saving_tools()
+
+    held = {
+        key: {ability.name: ability.talent for ability in abilities}
+        for key, abilities in defensives.own_externals if abilities
+    }
+    assert held == ON_SELF
+    assert externals.for_spec("Paladin", "Holy")[0].name == "Blessing of Protection"
+    assert [ability.name for ability in defensives.for_spec("Paladin", "Holy")] == [
+        ability.name for ability in defensives.at_death("Paladin", "Holy")
+        if ability.name not in held["Paladin/Holy"]
+    ]
+
+
+ADDED = (
+    ("defensives", "Monk", "Brewmaster", 1241059, "Celestial Infusion", 90.0),
+    ("defensives", "Paladin", "Protection", 389539, "Sentinel", 120.0),
+    ("externals", "Paladin", "Protection", 204018, "Blessing of Spellwarding", 300.0),
+    ("throughput", "Evoker", "Augmentation", 404977, "Time Skip", 180.0),
+    ("throughput", "Warlock", "Demonology", 1276452, "Grimoire: Imp Lord", 120.0),
+    ("throughput", "DeathKnight", "Frost", 439843, "Reaper's Mark", 45.0),
+    ("throughput", "Rogue", "Subtlety", 426591, "Goremaw's Bite", 45.0),
+    ("throughput", "Shaman", "Restoration", 378081, "Nature's Swiftness", 60.0),
+)
+"""The spells of docs/plans/2026-12-30-own-externals-design.md, section 4, that no list held."""
+
+
+@pytest.mark.parametrize(("file", "class_name", "spec", "ability_id", "name", "seconds"), ADDED)
+def test_a_spell_the_logs_showed_missing_is_listed(
+    file: str, class_name: str, spec: str, ability_id: int, name: str, seconds: float
+) -> None:
+    from wowperf.adapters.config.toml import (
+        load_defensives,
+        load_externals,
+        load_throughput_cooldowns,
+    )
+
+    loaded: Defensives | Externals | ThroughputCooldowns
+    if file == "defensives":
+        loaded = load_defensives()
+    elif file == "externals":
+        loaded = load_externals()
+    else:
+        loaded = load_throughput_cooldowns()
+    found = [
+        (one.name, one.cooldown_seconds, one.charges)
+        for one in loaded.for_spec(class_name, spec) if one.ability_id == ability_id
+    ]
+    assert found == [(name, seconds, 1)]
 
 
 def test_a_defensive_with_other_ids_is_refused_since_nothing_would_read_them(

@@ -9,6 +9,7 @@ from typer.testing import CliRunner, Result
 
 from tests.lab.rows import CODE, PULL_MS, ability, fight, player, put
 from wowperf.adapters.config.toml import (
+    load_consumables,
     load_defensives,
     load_externals,
     load_throughput_cooldowns,
@@ -119,6 +120,36 @@ def test_with_a_lab_base_each_entry_is_read_against_its_own_specialisation(
     assert [line for line in lines if "nobody played" in line and "Mage/Frost" in line]
     assert lines[-1] == "Read 1 raid pulls: 1 specialisations played."
     assert "Emberkin" not in result.output
+
+
+def test_with_a_lab_base_a_button_on_no_list_is_named(tmp_path: Path) -> None:
+    leap, potion = 999_001, load_consumables().categories[0].ability_ids[0]
+    (tmp_path / "lab").mkdir()
+    con = connect(tmp_path / "lab" / "lab.duckdb")
+    try:
+        put(con, "fights", fight(1))
+        put(con, "players", *(
+            player(1, actor, f"Emberkin{actor}", class_name="Mage", spec="Arcane")
+            for actor in range(11, 16)
+        ))
+        put(con, "abilities", ability(leap, "Made-up Leap"), ability(potion, "Made-up Potion"))
+        put(con, "casts", *(
+            {"report_code": CODE, "fight_id": 1, "seq": 100 * actor + place, "ts": PULL_MS + at_ms,
+             "event_type": "cast", "source_id": actor, "ability_id": ability_id}
+            for actor in range(11, 16)
+            for place, (at_ms, ability_id) in enumerate(
+                ((1_000, leap), (61_000, leap), (2_000, potion), (62_000, potion))
+            )
+        ))
+    finally:
+        con.close()
+
+    lines = audit(tmp_path).output.splitlines()
+
+    heading = "on no list: 1 button pressed at least 45 s apart by 5 players or more"
+    at = lines.index(heading)
+    assert lines[at + 1] == "  Mage/Arcane  Made-up Leap  999001 x10: 5 players, 60.0 s apart"
+    assert lines[-1] == "Read 1 raid pulls: 1 specialisations played."
 
 
 def test_with_no_lab_base_it_says_that_this_was_not_checked(tmp_path: Path) -> None:

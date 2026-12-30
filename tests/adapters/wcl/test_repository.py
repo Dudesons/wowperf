@@ -5,6 +5,7 @@ import copy
 import itertools
 import json
 import tempfile
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -93,12 +94,14 @@ FIGHTS_PAYLOAD: dict[str, Any] = {
 
 
 def a_repository(
-    handler: Callable[[httpx.Request], httpx.Response], tmp_path: Path
+    handler: Callable[[httpx.Request], httpx.Response],
+    tmp_path: Path,
+    now: Callable[[], float] = time.time,
 ) -> WclRunRepository:
     """Wire a mock transport into one repository, cached under `tmp_path`."""
     http = httpx.Client(transport=httpx.MockTransport(handler))
     client = WclClient(TokenProvider("id", "secret", http), http)
-    return WclRunRepository(client, DiskCache(tmp_path))
+    return WclRunRepository(client, DiskCache(tmp_path, now=now))
 
 
 def operation_name(body: dict[str, Any]) -> str:
@@ -138,6 +141,8 @@ def recording_repository(
     affixes_payloads: list[dict[str, Any]] | None = None,
     abilities_rows: list[dict[str, Any]] | None = None,
     malformed: tuple[str, dict[str, Any]] | None = None,
+    fights_payload: dict[str, Any] = FIGHTS_PAYLOAD,
+    now: Callable[[], float] = time.time,
 ) -> WclRunRepository:
     """Build one repository whose mock transport records every GraphQL operation name.
 
@@ -151,7 +156,9 @@ def recording_repository(
     needs the affix fetch itself to keep failing. `abilities_rows` replaces the
     empty ability dictionary, for the tests that need a real row with a `gameID`,
     `name` and `icon`. `malformed` names an operation and the report block its first
-    answer carries, as `malformed_once` serves it.
+    answer carries, as `malformed_once` serves it. `fights_payload` replaces the
+    report's one-fight list and is read at each request, so a test can add a fight to
+    it between two runs. `now` is the clock the cache stamps its entries with.
 
     Each of the six event streams gets its own small, distinguishable payload —
     a real field swap in `repository.py` (e.g. assigning `interrupts` the
@@ -294,7 +301,7 @@ def recording_repository(
         name = operation_name(json.loads(request.content))
         calls.append(name)
         if name == "Fights":
-            return httpx.Response(200, json={"data": FIGHTS_PAYLOAD})
+            return httpx.Response(200, json={"data": fights_payload})
         if name == "Abilities":
             return httpx.Response(200, json={"data": abilities})
         if name == "Actors":
@@ -318,7 +325,9 @@ def recording_repository(
         return httpx.Response(200, json={"data": event_payloads[name]})
 
     cache_dir = tmp_path if tmp_path is not None else Path(tempfile.mkdtemp())
-    return a_repository(malformed_once(handler, *malformed) if malformed else handler, cache_dir)
+    return a_repository(
+        malformed_once(handler, *malformed) if malformed else handler, cache_dir, now
+    )
 
 
 def test_the_repository_builds_a_run_from_the_api(tmp_path: Path) -> None:
@@ -852,7 +861,9 @@ def test_a_malformed_answer_already_cached_is_asked_for_again_and_replaced(
     tmp_path: Path, query: str, scope: dict[str, Any], stored: dict[str, Any] | None
 ) -> None:
     """A cache filled by a build that kept such answers heals by itself: the entry's name is
-    a hash, so a reader told to delete it could not tell which report it holds."""
+    a hash, so a reader told to delete it could not tell which report it holds. A list of
+    fights brings the names and the actors with it: with no list to compare, nothing says
+    they are as recent."""
     entry = tmp_path / f"{cache_key(query, {'code': 'abc123', **scope})}.json"
     recording_repository([], tmp_path).load("abc123", None)
     sound = entry.read_bytes()
@@ -862,7 +873,8 @@ def test_a_malformed_answer_already_cached_is_asked_for_again_and_replaced(
     healed = recording_repository(calls, tmp_path).load("abc123", None)
 
     assert healed == recording_repository([]).load("abc123", None)
-    assert calls == [operation_name({"query": query})]
+    asked = operation_name({"query": query})
+    assert calls == ([asked, "Abilities", "Actors"] if asked == "Fights" else [asked])
     assert entry.read_bytes() == sound
 
 

@@ -585,7 +585,7 @@ POSITIONS_NOTE = (
     "`falls.positions_of` reads the same rule in Python; `tests/lab/test_falls.py` holds the two "
     "equal."
 )
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 """Raised whenever a table of the base changes shape, and whenever the rule of a judgement
 stored at load changes with the columns unmoved: the findings, the defensives and the healers
 at each death hold no version of the rule that wrote them, so rows of two rules would stand
@@ -623,7 +623,9 @@ under the ids their specialisation casts, and added the tables of `CHEAT_DEATH_T
 `player_talents`
 (`docs/plans/2026-12-29-lab-cheat-deaths-design.md`): a trigger is read at load under
 `data/lab/cheat_deaths.toml`, so a change of an id there that asks no pull again raises this
-too."""
+too. Version 12 changed no table: a player's own externals are judged at their death, and an
+external never pressed is judged where its talent was taken
+(`docs/plans/2026-12-30-own-externals-design.md`)."""
 
 
 class StoreError(Exception):

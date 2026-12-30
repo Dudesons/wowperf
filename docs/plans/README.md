@@ -61,11 +61,12 @@ What a plan settled against its design is in the design, under "What its plans s
 
 | Design | What it decides | Status | By |
 | --- | --- | --- | --- |
-| [`death-recap`](2026-09-07-death-recap-design.md) | A death card becomes a recap: a health timeline, plus each defensive, consumable and external's state. | `amended` | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) (a seventh state); [`common-death-card`](2026-12-26-common-death-card-design.md); [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md) |
+| [`death-recap`](2026-09-07-death-recap-design.md) | A death card becomes a recap: a health timeline, plus each defensive, consumable and external's state. | `amended` | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) (a seventh state); [`common-death-card`](2026-12-26-common-death-card-design.md); [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md); [`own-externals`](2026-12-30-own-externals-design.md) (§3.3, §4.3) |
 | [`defensives-at-a-hit`](2026-09-20-defensives-at-a-hit-design.md) | A press before a death splits into held, faded or pressed, by whether its aura was up at the killing blow. | `amended` | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) |
 | [`retire-defensives-never`](2026-09-20-retire-defensives-never-design.md) | Retire the defensives.never finding: the death card's "not seen this run" row already says it. | `amended` | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) (the count of states) |
 | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) | A cooldown whose base window reaches before the log's first second reads "not judged", never ready. | `amended` | [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md): §2, on a raid boss |
 | [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md) | A player is dead until their first cast, and on a raid boss a cooldown of 120 s and more is judged from the pull's first second. | `in force` | pull request #163 built it; §3.3 then has the core's card name an external's dead holder |
+| [`own-externals`](2026-12-30-own-externals-design.md) | A player's own externals, Lay on Hands first, are read at their death; a talent taken is a button held; the audit lists what is pressed and on no list. | `in force` |  |
 | [`common-death-card`](2026-12-26-common-death-card-design.md) | One death card for both stacks: its rules live in the core, and the core's and the lab's cards read them. | `amended` | [`lab-damage-timeline`](2026-12-28-lab-damage-timeline-design.md) (§6.6) |
 
 ## Raid fights and wipes
@@ -102,6 +103,7 @@ What a plan settled against its design is in the design, under "What its plans s
 | Design | What it decides | Status | By |
 | --- | --- | --- | --- |
 | [`character-command`](2026-10-14-character-command-design.md) | `wowperf character`: one recent high key per dungeon for one spec, and a page of what repeats across them. | `amended` | [`mplus-opening`](2026-12-24-mplus-opening-design.md) §4.3 |
+| [`mplus-keys-base`](2026-12-30-mplus-keys-base-design.md) | `wowperf keys`: a base of its own for a player's Mythic+ keys and a guest's, set beside players of their level and the best at the same key. | `in force` | nothing is built |
 
 ## Zones and bosses
 
@@ -113,7 +115,7 @@ What a plan settled against its design is in the design, under "What its plans s
 
 | Design | What it decides | Status | By |
 | --- | --- | --- | --- |
-| [`cast-ids-from-the-log`](2026-09-30-cast-ids-from-the-log-design.md) | Ability ids in data/ must be the ids the log casts, checked against cached logs, not merely ids that resolve. | `amended` | [`lab-cheat-deaths`](2026-12-29-lab-cheat-deaths-design.md) §3: the check is also made by specialisation, on the lab's base |
+| [`cast-ids-from-the-log`](2026-09-30-cast-ids-from-the-log-design.md) | Ability ids in data/ must be the ids the log casts, checked against cached logs, not merely ids that resolve. | `amended` | [`lab-cheat-deaths`](2026-12-29-lab-cheat-deaths-design.md) §3: the check is also made by specialisation, on the lab's base; [`own-externals`](2026-12-30-own-externals-design.md) §5: it lists what is pressed and on no list |
 
 ## The page base
 
@@ -125,7 +127,7 @@ What a plan settled against its design is in the design, under "What its plans s
 
 | Design | What it decides | Status | By |
 | --- | --- | --- | --- |
-| [`raid-lab`](2026-12-19-raid-lab-design.md) | The raid lab: whole raid nights in a local DuckDB store, recurring questions as tested commands, French pages. | `amended` | [`lab-follow`](2026-12-25-lab-follow-design.md) (replaces §7.5); [`lab-wipe-call`](2026-12-20-lab-wipe-call-design.md); [`lab-across-nights`](2026-12-20-lab-across-nights-design.md); [`lab-references`](2026-12-21-lab-references-design.md) and its two sequels; [`lab-any-boss`](2026-12-22-lab-any-boss-design.md); [`lab-eggs`](2026-12-22-lab-eggs-design.md); [`lab-readability`](2026-12-23-lab-readability-design.md); [`lab-contacts`](2026-12-23-lab-contacts-design.md); [`lab-shared-base`](2026-12-28-lab-shared-base-design.md) (§3 item 7) |
+| [`raid-lab`](2026-12-19-raid-lab-design.md) | The raid lab: whole raid nights in a local DuckDB store, recurring questions as tested commands, French pages. | `amended` | [`lab-follow`](2026-12-25-lab-follow-design.md) (replaces §7.5); [`lab-wipe-call`](2026-12-20-lab-wipe-call-design.md); [`lab-across-nights`](2026-12-20-lab-across-nights-design.md); [`lab-references`](2026-12-21-lab-references-design.md) and its two sequels; [`lab-any-boss`](2026-12-22-lab-any-boss-design.md); [`lab-eggs`](2026-12-22-lab-eggs-design.md); [`lab-readability`](2026-12-23-lab-readability-design.md); [`lab-contacts`](2026-12-23-lab-contacts-design.md); [`lab-shared-base`](2026-12-28-lab-shared-base-design.md) (§3 item 7); [`mplus-keys-base`](2026-12-30-mplus-keys-base-design.md) (§4.3, once built) |
 | [`lab-across-nights`](2026-12-20-lab-across-nights-design.md) | `lab boss`: our nights at one boss side by side: where pulls are lost, what kills, who dies, adds, damage. | `amended` | [`raid-lab`](2026-12-19-raid-lab-design.md) §6.1 (§13: which streams are compressed) |
 | [`lab-wipe-call`](2026-12-20-lab-wipe-call-design.md) | Per boss, date the wipe call from the raid's suicide signature (falls); else the fourth death stands. | `amended` | [`lab-any-boss`](2026-12-22-lab-any-boss-design.md) §4 |
 | [`lab-references`](2026-12-21-lab-references-design.md) | `lab references`: read our latest night against other guilds' kills nearest our item level, naming none. | `amended` | [`lab-references-later-kills`](2026-12-21-lab-references-later-kills-design.md); [`lab-references-earlier-draws`](2026-12-21-lab-references-earlier-draws-design.md); [`lab-player-page`](2026-12-25-lab-player-page-design.md) §7; [`lab-prepare-boss`](2026-12-29-lab-prepare-boss-design.md) §3; [`lab-strat-queries`](2026-12-29-lab-strat-queries-design.md) §4 |

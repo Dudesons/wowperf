@@ -404,6 +404,16 @@ schema, absent from the data. Do not build on it without measuring it somewhere 
 
 ## A report still being logged
 
+**A report's `endTime` moves as the report grows, and a report can grow days after it seemed over.**
+Read 2026-12-30 in 66 stored `Fights` answers of 51 reports, by comparing `endTime` with the moment
+each answer was written. One report had grown between two readings: the first, 39.4 hours after its
+`endTime`, held 96 fights; nine days later it held 132, its `endTime` three days further on, after a
+pause of 47 hours between two fights. `endTime` is in epoch milliseconds, as `startTime` is, while a
+fight's own times count from the report's start. It is at or after the last fight's end in each of the 51, by up to 33
+minutes where trash was logged after it. The longest pause between two fights of one report was 69.2
+hours. The core reads this in `growing_report.py`. Not seen: what `endTime` says while a log already
+on disk is being uploaded in one go, which would be a past moment from the start.
+
 `ReportFight.inProgress` is a nullable Boolean. The schema committed in `math280h/go-wcl`
 (`schema/schema.graphql`, read 2026-12-25) describes it: when false, the whole fight has been
 uploaded. Read live on 2026-12-25 on the canonical raid report, long over, by a query of its own:

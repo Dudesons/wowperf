@@ -158,3 +158,33 @@ def test_an_interrupted_write_never_becomes_a_cache_entry(tmp_path: Path) -> Non
             cache.get_or_fetch("k", lambda: {"value": 42})
 
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_stored_entry_is_handed_over_with_the_moment_it_was_written(tmp_path: Path) -> None:
+    cache = DiskCache(tmp_path, now=lambda: 1_000.0)
+    assert cache.stored("k") is None
+
+    cache.store("k", {"v": 1})
+
+    assert DiskCache(tmp_path, now=lambda: 9_000.0).stored("k") == ({"v": 1}, 1_000.0)
+
+
+def test_an_expired_entry_is_not_handed_over(tmp_path: Path) -> None:
+    clock = [1_000.0]
+    cache = DiskCache(tmp_path, max_age_seconds=60, now=lambda: clock[0])
+    cache.store("k", {"v": 1})
+    clock[0] = 1_061.0
+
+    assert cache.stored("k") is None
+
+
+def test_a_forgotten_entry_is_fetched_again_and_forgetting_twice_is_harmless(
+    tmp_path: Path,
+) -> None:
+    cache = DiskCache(tmp_path)
+    cache.store("k", {"v": 1})
+
+    cache.forget("k")
+    cache.forget("k")
+
+    assert cache.get_or_fetch("k", lambda: {"v": 2}) == ({"v": 2}, False)

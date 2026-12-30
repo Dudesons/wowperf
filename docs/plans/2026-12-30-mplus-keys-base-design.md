@@ -1,0 +1,282 @@
+# A base of Mythic+ keys: a player's own, and two samples to set them beside
+
+**Status:** agreed with the owner on 2026-12-30. Section 2 holds what they decided, and section 13 the choices made
+while writing, which they accepted the same day. Nothing is built.
+
+**Answers** issue #88, "follow our own keys over time", and the part of issue #89 that asks who a key is compared with.
+
+**Amends** `2026-12-19-raid-lab-design.md` §4.3, where DuckDB is imported under the lab only. It also widens, for this
+component, the rule of `CLAUDE.md` against a corpus of other players' logs (section 9). `CLAUDE.md` and the rules change
+with the pull requests that build this, not before.
+
+## 1. What is wrong today
+
+- **The Mythic+ side has no memory.** `wowperf character` reads one recent key per dungeon and writes its page again
+  each time. Nothing says whether a player moved between two weeks.
+- **What was fetched ages badly.** The cache files an answer under a hash of its query. Of the 33 keys analysed on the
+  owner's machine, 18 still load offline. 13 are stopped by a query whose text changed since, and 2 have no fight list
+  in that cache.
+- **A key is only ever set beside the best.** `analyze` reads the first page of two world boards: the first hundred
+  players of a specialisation, for a player who may be the two-thousandth.
+- **References leave after a day.** Comparing again next week pays for them again, and with other players.
+
+Done when a player's keys are kept, can be asked any question offline, and can be read beside players of their own level
+and beside the best at the same key.
+
+## 2. What the owner decided, 2026-12-30
+
+1. **A base apart from the raid's**, in a file of its own.
+2. **It keeps reference runs**, not only the player's keys. The first recommendation was to keep none; the owner decided
+   otherwise, knowing what the terms say (section 9).
+3. **Two samples of references**: players at an equivalent level, and much stronger ones.
+4. **"Much stronger" means the best of the board at the same key level**, not higher keys. The conditions are then the
+   same, so a gap speaks of the player.
+5. **Somebody else may ask to have their runs analysed**, at any time.
+6. **A bucket is never required.** Whether one is used depends on the user's own setup.
+7. **Ten players a sample**, of the character's specialisation and from ten different keys. Five, the core's sample, would
+   cost half as much, and let one unusual player weigh more.
+
+## 3. What was measured
+
+Live, on 2026-12-30, with the project's client: about 200 points. The boards' behaviour is recorded in the `wcl-api`
+skill, `references/mythic-plus.md`.
+
+**How deep a board goes.** `characterRankings` answers 100 rows a page and 20 pages at most: 2,000 rows for one dungeon,
+key level and specialisation, at about 1 point a page. That is not enough worldwide:
+
+| Board, one tank specialisation, +19 | Score of its last reachable row | Reaches the owner's best there |
+| --- | --- | --- |
+| World, first dungeon | 474.9 | no, by a few tenths |
+| Europe, first dungeon | 470.2 | yes |
+| Europe, second dungeon | 319.0, among the untimed keys | yes |
+
+A board can be cut by region, and not by realm: "Zone does not support server rankings". Between 56 and 89 rows in a
+hundred carry a public log.
+
+**One draw, on the second dungeon.** Finding the page of the player's score and reading its neighbours, with the first
+page of the world board, took 6 requests and 5 to 6 points. The ten nearest rows with a log sat within 0.01 of the
+player's score; the probe did not take the player's own row out.
+
+**Two samples that differ.** Three keys of each were read whole:
+
+| | Nearest our score | Best of the board |
+| --- | --- | --- |
+| Length of the key, ten rows | 27.6 min | 20.3 to 21.5 min |
+| Item level of the player | 327, 330, 331 | 334, 335, 338 |
+| Deaths in the party of five | 3, 6, 9 | 1, 2, 2 |
+| Points to read it whole | 31.8, 33.3, 25.0 | 24.6, 24.4, 26.7 |
+
+The mean is 27.6 points a key, of which 3.8 are the healing windows before each death.
+
+**Room on disk.** 11.7 MB a key as JSON, 0.7 MB under gzip.
+
+**Speed is not the reason for a base.** 18 keys replay from the cache in 2.8 s, and two questions asked of them in SQL
+and in Python gave the same answers, in milliseconds either way. The base is for keeping a history and for asking what
+nobody wrote a command for.
+
+**Not measured:** a board of a specialisation few people play, a region other than Europe, how many old reports are
+archived and refuse to be read, and the price of the damage table of section 5.
+
+## 4. Where it goes
+
+A component, `src/wowperf/keys/`, run as `wowperf keys`, beside the lab. **Neither imports the other**, and the core
+imports neither, `cli.py` apart.
+
+What both need moves out of the lab into `src/wowperf/storage/`, with no change of behaviour:
+
+| Part | Today | What moves |
+| --- | --- | --- |
+| Tables, rows and views declared by name | `lab/database.py` | whole: it already names no table |
+| Opening a base, waiting for the file, refusing another version | `lab/store.py` | the mechanism; each component gives its tables and its version |
+| The raw store | `lab/raw_store.py` | the files, gzip and replay; "ours" and "others" stay the lab's |
+| The reserve, the ceiling in points, `--ask` | `lab/provision.py`, `lab/ceiling.py` | the mechanism; each component gives its own estimates |
+| One `SELECT`, shut off from the disk and the network | `lab/query.py` | the mechanism |
+
+The bucket's code stays in the lab until slice 4 needs it.
+
+**One seam in the core.** A raid fight is assembled by `assemble_encounter`, a function that takes any source of answers;
+a key is assembled inside `WclRunRepository._load`. That assembly becomes `assemble_run`, on the same pattern. The
+repository passes the API behind its cache, `keys` passes its raw store, and both get the same `LoadedRun`.
+
+**Python judges one key, SQL reads across keys**, as in the lab. The findings and the measures of a key come from the
+core's analysers and comparisons, unchanged. None is written again in SQL.
+
+Rejected:
+- **The lab's own base.** Its schema has one version for everything: 11 in ten days, each a reload
+  of every pull kept, 411 today. On Windows a load shuts every other program out of the file. The base
+  is shared with the raid's officers, who have no use for one player's keys. And a "pull" is a boss fight there, a pack of a dungeon here.
+- **A folder inside the lab.** The lab is about a raid: its sides, its bosses and its pages. Keys would bend each of them.
+- **`analyze` reading a base in place of its cache.** It would gain nothing a reader sees.
+
+## 5. What is kept
+
+Everything sits under `keys-data/`, which git ignores: the raw answers, the base, and the file of people.
+
+**The raw store**, `raw/<report>/<fight>/<stream>.json.gz`. A key is stored **once**, whoever it is there for: it says
+nothing of who. Two guests in one party, or a guest who is also a reference, cost one key.
+
+**People**, `people.toml`, written by the commands and readable by hand: each character followed, by region, realm and
+name, `mine` or `guest`, with the day they were added.
+
+**Draws**, `raw/boards/`: each board page read for a draw, with its date. They say why a key is a reference: for whom,
+for which dungeon and level, in which sample.
+
+**The base**, `keys.duckdb`, rebuilt from those three without the network:
+
+| Tables | Hold |
+| --- | --- |
+| `keys` | dungeon, zone, level, affixes, time, chests, forces, absolute start |
+| `packs` | each pull of the key: its enemies, its bounds, its place, whether it is a boss |
+| `players` | name and realm, class, specialisation, role, item level, talents, stats |
+| Event tables | casts, hits taken, deaths, resurrections, enemies' casts and deaths, interrupts |
+| `buff_bands`, `debuff_bands` | who had what, and who put it on which enemy |
+| `damage_by_ability` | each player's damage by ability, from the key's damage table |
+| `findings`, `measures` | what the core judged of the key, and each compared figure with its median and range |
+| `people`, `reference_keys` | who is followed; which key stands in which sample, for which draw |
+
+The damage of a key is kept by ability and not hit by hit: hit by hit is 36 of the lab's 52 million rows.
+
+**When a query's text changes.** The lab asks such a stream again. That is not enough here, since a guest's or a
+stranger's report may be archived or gone. So an answer already stored is replaced only once the new one is in hand, and
+a query may name the earlier texts its reader still accepts. A key left without a stream is loaded without it and named,
+unless the stream is one the key cannot be read without.
+
+**When a report grows.** A report's fight list can gain fights, or see one's bounds move, while its log is still being
+uploaded. Pull request #203, open as this is written, settles when the core asks for the list again. The base follows the same rule and does not
+copy it: a key whose bounds moved since it was stored is fetched again, and the command says so.
+
+## 6. The commands
+
+| Command | Does | Spends |
+| --- | --- | --- |
+| `wowperf keys add <character-url> [--guest] [--level N]... [--ask] [--max-points N]` | Keeps a character's ranked keys that have a public log | yes |
+| `wowperf keys references <character-url> [--count N] [--ask] [--max-points N]` | Draws and keeps the two samples for that character | yes |
+| `wowperf keys page <character-url>` | Writes the character's page | no |
+| `wowperf keys query [<sql>]` | Answers one `SELECT` over the base | no |
+| `wowperf keys load` | Rebuilds the base from the raw store | no |
+| `wowperf keys purge [--references] [--character <character-url>] [--yes]` | Removes references, or one guest; only counts without `--yes` | no |
+
+- **`keys add` keeps the highest level the character finished in each dungeon and the one below**, newest first, the rule
+  `wowperf character` already follows. The owner has 172 ranked keys this season, of which 23 are at +18 or +19: all of
+  them would cost close to 5,000 points. `--level` names others.
+- **A key already there is not paid for again**, unless its bounds moved (section 5). A command stopped
+  partway goes on from there when it is run again.
+- **Both spending commands leave the hourly reserve** the lab leaves, 720 points of 3,600, and print what they spent by
+  operation. `--ask` says what it would cost and stops.
+- `analyze` and `character` stay as they are, and read nothing here.
+
+## 7. The two samples
+
+For each dungeon, the point of departure is the character's best key with a public log. Both samples are drawn at **that
+dungeon, that key level and that specialisation**, ten players each.
+
+**A sample is not a party.** A Mythic+ party is five people. A sample is ten players of the character's own
+specialisation, each taken from a different key, with four other people around them who are not compared.
+
+**At their level.** The board of the character's region, searched for the page that holds their score by halving, then
+read on either side. Rows are taken by distance in score, rounded to a tenth. Ties are many, so they go to the key played
+nearest in time to the character's, which keeps the patch and the gear close.
+
+**The best.** The first rows of the world board.
+
+In both:
+- one key per player, and never the character themself, nor a key they were in;
+- a row with no public log, or whose report cannot be read, is passed over and counted;
+- where the region's board stops above the character's score, the nearest reachable rows are not passed off as equals:
+  the sample is said to be missing, and why.
+
+**A sample is redrawn when the character's best key in a dungeon changes level**, and not each week, so that two pages
+written a month apart are read against the same players. The page says when each sample was drawn.
+
+**What an equal score means.** `playerscore` says how high and how fast the party's key was. It does not say that two
+players play equally well. The page says so, and shows the item level of each sample beside the character's: it is on no
+board, and is known only once a key is loaded.
+
+**What it costs.** Eight dungeons, two samples of ten: 160 keys. At the 27.6 points measured, about 4,400. A reference
+needs no healing windows, which only our own death cards read: about 3,800 without them. The reserve leaves 2,880 points
+an hour, so a full draw runs into a second hour of quota for one specialisation. `--count 5`
+halves it, and fits in one.
+
+## 8. The page
+
+One page for one character, for them to read. It names no teammate and no reference player.
+
+1. **Where their keys stand.** For each measure, the character's keys one by one, over the range and the median of each
+   sample. The measures are the core's: casts on bosses and on packs, buffs, debuffs, deaths, interrupts, stats and
+   talents, by the rules of `domain/comparison/`, each with its badge.
+2. **What changed.** The same measures in the order the keys were played.
+3. **What was not read**: samples missing or under three keys, dungeons without a public log.
+
+**The page gives no verdict on progress of its own accord.** The unit is the key, and a player has few. The owner's
+sixteen keys were cut at the day they received advice, six before and ten after: 5 abilities of 24 moved at one chance
+in ten, where luck alone gives 2.4. The lab measured the same on its nights (issue #91). So a change is judged only on
+the points **written in the note before the keys were played**. Everything else is drawn and not judged.
+
+A comparison between two key levels follows the core's rule: one level apart at most, and said.
+
+## 9. Other players' logs
+
+The project's reading of the RPGLogs terms (`wcl-api`, "Terms of service", read 2026-09-03) is that §5d prohibits building
+databases and keeping permanent copies, with no line between local and served use. They could not be read again on
+2026-12-30: the site refuses automated readers. **Keeping reference keys goes against that reading, by the owner's
+decision of 2026-12-30**, as the lab's kills do by theirs of 2026-12-19. What bounds it:
+
+- **The purge ships with the first reference**, in the same slice, and not at the end.
+- **It removes what is there for that reason alone.** A key that is also the owner's or a guest's stays, and is no longer
+  a reference.
+- **References serve one season.** When a character's keys move to another zone, `keys references` names those of the old
+  one and the command that removes them.
+- **A guest can be removed whole**: their name, their draws, and every key nobody else needs.
+- **Nothing leaves the machine by default.**
+- §2c still binds: one API client, never several credentials.
+
+The core's rule does not move: `analyze` and `character` still keep a reference for a day.
+
+## 10. The bucket, for whoever wants one
+
+With no bucket set, every command of section 6 works, and none mentions a bucket. That is the ordinary case.
+
+Slice 4 adds `wowperf keys export` for a user who names one, in a setting of its own: the raid's bucket is never taken by
+default, since its readers are the officers. It sends the user's own keys. Guests and references go only when asked for
+by name. It is built when somebody needs it.
+
+## 11. Slices
+
+Each has its plan, is built test first, and is done only once it has run on real keys.
+
+| # | Slice | Done when |
+| --- | --- | --- |
+| 1 | **The keys.** `storage/` taken out of the lab, `assemble_run`, the raw store, the base, `keys add`, `load` and `query`, and a guest's removal. | The owner's keys are kept, a guest's too, and a question over all of them is answered offline |
+| 2 | **The two samples.** `keys references` and its purge. | Both samples are drawn for one character, the purge removes them, and how often a sample came up short is reported |
+| 3 | **The page.** | The owner reads it on their own keys, and how often each state occurs is reported |
+| 4 | **The bucket.** | Built only on request |
+
+Slice 1 is two pull requests: the move out of the lab, where every file of the lab's pages keeps the same bytes; then the
+keys.
+
+## 12. Tests
+
+- **Boundaries:** `tests/test_boundaries.py` lets DuckDB into `lab`, `keys` and `storage`, forbids `lab` and `keys` to
+  import each other, and `storage` to import either.
+- **The seam:** `assemble_run` and the repository's `load` build the same `LoadedRun` from the same answers.
+- **The draw**, on hand-made boards: a score in the middle, above the first row, under the last; ties; rows with no log;
+  a player ranked twice; the character among the rows.
+- **The purge:** a key held for two reasons survives the removal of one.
+- **Every table** is read back from a small base built in the test. Test data uses the sanctioned names only.
+- **Live:** one key added, one sample of three drawn, both removed.
+
+## 13. Choices made while writing, accepted by the owner on 2026-12-30
+
+1. **`keys add` takes the top level and the one below**, and not the 172 keys.
+2. **A sample is kept until the character's level changes**, so that progress is read against the same players.
+3. **No verdict on progress outside the note's points.**
+4. **The page is in French**, as the lab's are, since the people who will ask are the owner's own circle. The language of
+   the core's pages stays open in issue #99.
+
+## 14. Left out
+
+- Keys abandoned before the end: the rankings do not list them, and the core refuses them.
+- Higher keys as a third sample (section 2, decision 4).
+- The party's route as a subject of its own: `analyze` reads it, against the fastest runs.
+- Class resources (issue #90), which would be new measures for both.
+- Following a character without being asked: a command is run by hand.

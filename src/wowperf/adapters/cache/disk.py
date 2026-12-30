@@ -44,9 +44,10 @@ class DiskCache:
     """One JSON file per key. Entries live forever unless a maximum age is given.
 
     Two policies, one class: report data for a finished fight never changes and
-    is kept indefinitely, while leaderboard rows and everything fetched for a
-    reference run expire, so that no standing store of other players' logs
-    accumulates. That is the core's rule: the raid lab keeps a raw store of its
+    is kept indefinitely, but for a report's own fight list, which its reader
+    judges by the moment `stored` gives with it, while leaderboard rows and
+    everything fetched for a reference run expire, so that no standing store of
+    other players' logs accumulates. That is the core's rule: the raid lab keeps a raw store of its
     own, apart from this cache, under the scope `CLAUDE.md` gives it. The age of
     an entry is its file's modification time, stamped from `now` at write time
     so a test can drive the clock.
@@ -64,6 +65,11 @@ class DiskCache:
         self._directory.mkdir(parents=True, exist_ok=True)
         if self._max_age is not None:
             self.purge_expired()
+
+    @property
+    def expires(self) -> bool:
+        """Whether an entry has a maximum age here."""
+        return self._max_age is not None
 
     def _expired(self, path: Path) -> bool:
         return self._max_age is not None and self._now() - path.stat().st_mtime > self._max_age
@@ -92,21 +98,37 @@ class DiskCache:
         A stored entry that `usable` refuses is a miss: it is fetched again and replaced.
         What `fetch` returns is stored as it is, so `fetch` raises on what must not be.
         """
+        held = self.stored(key)
+        if held is not None and (usable is None or usable(held[0])):
+            return held[0], True
+
+        value = fetch()
+        self.store(key, value)
+        return value, False
+
+    def stored(self, key: str) -> tuple[dict[str, Any], float] | None:
+        """The payload on disk for `key` and when it was written, or None without a live entry."""
         path = self._directory / f"{key}.json"
         try:
             if path.exists() and not self._expired(path):
-                stored = cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
-                if usable is None or usable(stored):
-                    return stored, True
+                # The moment before the payload: an entry replaced between the two
+                # then reads as older than it is, never as younger.
+                written_at = path.stat().st_mtime
+                payload = cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
+                return payload, written_at
         except OSError:
             # Another process sharing the directory may have removed the entry
             # between the check and the stat or read that follows it. A vanished
-            # entry is a miss, which is what the fetch below already handles.
+            # entry is a miss, which is what its caller already handles.
             pass
+        return None
 
-        value = fetch()
-        self._write_atomically(path, json.dumps(value))
-        return value, False
+    def store(self, key: str, value: dict[str, Any]) -> None:
+        self._write_atomically(self._directory / f"{key}.json", json.dumps(value))
+
+    def forget(self, key: str) -> None:
+        """Remove the entry for `key`, if there is one."""
+        (self._directory / f"{key}.json").unlink(missing_ok=True)
 
     def _write_atomically(self, path: Path, text: str) -> None:
         """Write atomically, then stamp the modification time from `now`.
