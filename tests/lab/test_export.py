@@ -213,6 +213,41 @@ def test_the_kills_of_two_bases_in_one_report_are_sent_as_one(
     assert manifest_of(bucket) == before
 
 
+def with_another_version_s_eggs(lab: Path) -> None:
+    """Give a base the eggs' table as another version of the mechanic made it, which waits for a
+    load."""
+    change(
+        lab, "DROP VIEW IF EXISTS egg_carriers", "DROP TABLE eggs",
+        "CREATE TABLE eggs (report_code VARCHAR, fight_id INTEGER, former INTEGER)",
+    )
+
+
+@pytest.mark.parametrize("adds", [False, True], ids=["nothing to add", "a pull to add"])
+def test_a_base_not_loaded_again_hides_no_mechanic_of_another_guild_s_kill(
+    owner: Path, officer: Path, bucket: Bucket, tmp_path: Path, adds: bool
+) -> None:
+    """The sender's own eggs are left out, and the bucket's have to stay readable."""
+    version = mechanics.named("eggs").version
+    change(owner, f"INSERT INTO eggs (report_code, fight_id) VALUES ('{BOTH}', 22)",
+           f"INSERT INTO mechanic_pulls VALUES ('{BOTH}', 22, 'eggs', {version})")
+    if adds:
+        without(owner, BOTH, 30)
+    sent(owner, bucket)
+    before = manifest_of(bucket)
+    with_another_version_s_eggs(officer)
+
+    exported = sent(officer, bucket)
+
+    if adds:
+        assert exported.others == 1
+    else:
+        assert exported[:3] == (0, 0, 0) and manifest_of(bucket) == before
+    mirror = tmp_path / "mirror"
+    assert asked(bucket, mirror, PULLS) == EVERY_PULL
+    eggs = "SELECT report_code, fight_id FROM eggs"
+    assert asked(bucket, mirror, eggs) == [(BOTH, 22)]
+
+
 def test_a_kill_comes_whole_from_the_side_that_read_more_of_it(
     owner: Path, officer: Path, bucket: Bucket, tmp_path: Path
 ) -> None:

@@ -338,13 +338,17 @@ class _Sending:
         return None if named.digest == there.digest else _Offer(named, both.rows)
 
     def _described(self, report: Shared, copy: Copy) -> Shared:
+        """A report as the manifest would name this copy of it, with the version of each mechanic
+        the copy gives, those of the bucket's own rows included: a reader is told by it which
+        tables to read, and leaves out one that has no version."""
         pulls, encounters = self._con.execute(
             "SELECT count(*), list_sort(list_distinct(list(encounter_id))) "
             f"FROM ({copy.rows['fights']})"
         ).fetchall()[0]
         return _shared(
             report.report_code, report.side, pulls, encounters,
-            _weighed(self._con, copy.rows), self._mechanics,
+            _weighed(self._con, copy.rows),
+            [each for each in mechanics.MECHANICS if each.name in copy.mechanics],
         )
 
     def _purged(self, report: Shared, manifest: Manifest) -> set[int]:

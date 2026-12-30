@@ -347,7 +347,8 @@ where each side has something the other lacks, the bucket's stays and the export
 bucket's copy is counted whole then, what another version of a mechanic read included (`read_parts`, `every`). A night
 filed as ours is kept over the same one filed as another guild's, even where that copy had more, so one filed by
 mistake as ours leaves the bucket by hand alone. The two copies of another guild's report are sent as one, pull by
-pull, and so are the kill boards. What a later wowperf wrote there, with a later version of a mechanic or a table this
+pull, and so are the kill boards; the manifest names each mechanic either copy gives, the ones the sender's own base
+waits for a load to read included, or the mirror would leave its rows out. What a later wowperf wrote there, with a later version of a mechanic or a table this
 code does not declare, is left alone, whichever side sends, the kill boards too, and the export says to update.
 
 An export ends by removing the files it sent and did not name, those its own replaced, and any other the manifest does
