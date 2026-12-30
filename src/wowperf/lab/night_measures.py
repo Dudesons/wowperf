@@ -67,20 +67,30 @@ def read_apart(measure: Measure, nights: Sequence[Night]) -> Reading:
     return read_measure(measure, ours, [pull for pull in pulls if pull not in own])
 
 
-def nights_up_to(
-    con: Connection, report_code: str, encounter_id: int, difficulty: int
-) -> tuple[NightFacts, ...]:
-    """Our nights at the boss and difficulty, in order, up to `report_code`'s own: a night
-    pulled later is no part of its page."""
+def nights_at(con: Connection, encounter_id: int, difficulty: int) -> tuple[NightFacts, ...]:
+    """Our nights holding a pull of the boss at the difficulty, in no order."""
     found = records(
         con,
         "SELECT report_code, max(report_start_ms) AS report_start_ms FROM fights "
         "WHERE side = 'ours' AND encounter_id = ? AND difficulty = ? GROUP BY report_code",
         [encounter_id, difficulty],
     )
-    nights = in_order([NightFacts(**row) for row in found])
-    own = next(index for index, night in enumerate(nights) if night.report_code == report_code)
-    return tuple(nights[: own + 1])
+    return tuple(NightFacts(**row) for row in found)
+
+
+def up_to(nights: Sequence[NightFacts], report_code: str) -> tuple[NightFacts, ...]:
+    """The nights in order, up to `report_code`'s own: a night pulled later is no part of its
+    page."""
+    ordered = in_order(nights)
+    own = next(index for index, night in enumerate(ordered) if night.report_code == report_code)
+    return tuple(ordered[: own + 1])
+
+
+def nights_up_to(
+    con: Connection, report_code: str, encounter_id: int, difficulty: int
+) -> tuple[NightFacts, ...]:
+    """Our nights at the boss and difficulty, in order, up to `report_code`'s own."""
+    return up_to(nights_at(con, encounter_id, difficulty), report_code)
 
 
 def _read_rows(

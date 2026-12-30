@@ -2,18 +2,33 @@
 # ABOUTME: And for what is refused on the first reading, or never paid for at all.
 
 from pathlib import Path
+from typing import Any
 
+import duckdb
 import pytest
 from obstore.store import LocalStore
 from typer.testing import CliRunner
 
+from tests.lab.built_once import copy_of
 from tests.lab.fixture import CODE, LabApi
+from tests.lab.folder_bucket import FolderBucket
 from tests.lab.shared_night import KILLS, build_kills_alone, build_shared_night
+from tests.lab.strat_files import BRIALA, EMBERKIN, write_strategy
 from tests.lab.test_lab_cli import wire
-from tests.lab.test_page_bases import PAGES, Away, a_lab, draw, share, written
-from tests.lab.two_sides import TWINS
+from tests.lab.test_page_bases import (
+    PAGES,
+    Away,
+    Revoked,
+    a_lab,
+    build_an_unrelated_kill,
+    draw,
+    share,
+    written,
+)
+from tests.lab.two_sides import TWINS, ULATEK, their_report
 from tests.test_cli import plain
 from wowperf.cli import app
+from wowperf.lab.raw_store import RawStore
 from wowperf.lab.store import connect
 
 runner = CliRunner()
@@ -151,13 +166,8 @@ def test_a_night_none_of_ours_is_in_is_refused(
 ) -> None:
     """Another night of ours is held, played by `known` alone."""
     here = a_lab(tmp_path / "here", build_shared_night)
+    as_an_earlier_night(here / "lab.duckdb")
     con = connect(here / "lab.duckdb")
-    for (table,) in con.execute(
-        "SELECT table_name FROM information_schema.columns WHERE table_schema = 'main' "
-        "AND column_name = 'report_code' AND table_name IN "
-        "(SELECT table_name FROM information_schema.tables WHERE table_type = 'BASE TABLE')"
-    ).fetchall():
-        con.execute(f"UPDATE {table} SET report_code = 'earlier' WHERE report_code = ?", [CODE])
     con.execute("UPDATE players SET name = ? WHERE report_code = 'earlier'", [known[0]])
     con.close()
     lab_api.calls.clear()
@@ -255,3 +265,223 @@ def test_without_credentials_a_missing_night_says_which_to_set(
 
     assert result.exit_code == 2
     assert "WCL_CLIENT_ID" in plain(result.stderr)
+
+
+def as_an_earlier_night(database: Path) -> None:
+    """Call our night in `database` 'earlier', so that the report asked for is in no base."""
+    con = connect(database)
+    for (table,) in con.execute(
+        "SELECT table_name FROM information_schema.columns WHERE table_schema = 'main' "
+        "AND column_name = 'report_code' AND table_name IN "
+        "(SELECT table_name FROM information_schema.tables WHERE table_type = 'BASE TABLE')"
+    ).fetchall():
+        con.execute(f"UPDATE {table} SET report_code = 'earlier' WHERE report_code = ?", [CODE])
+    con.close()
+
+
+LATER = 1_800_000_000_000
+"""A start of the report asked for, after the earlier night's, which is at zero."""
+
+
+def after_an_earlier_night(tmp_path: Path) -> Path:
+    """A lab with an earlier night of ours at both bosses, and nothing of the report asked for.
+    Built before the test wires its own API, which would answer for the build too."""
+    source = a_lab(tmp_path / "source", build_shared_night)
+    as_an_earlier_night(source / "lab.duckdb")
+    here = a_lab(tmp_path / "here", None)
+    (source / "lab.duckdb").rename(here / "lab.duckdb")
+    return here
+
+
+def a_plan(here: Path, status: str) -> None:
+    (here / "plans").mkdir()
+    (here / "plans" / f"earlier-{TWINS}.toml").write_text(
+        f'status = "{status}"\n', encoding="utf-8"
+    )
+
+
+def a_strategy(here: Path, **changes: Any) -> None:
+    write_strategy(here / "strats", encounter=TWINS, difficulty=4, **changes)
+
+
+NO_COOLDOWN = [{"player": BRIALA, "at_s": 66, "from": "pull", "text": "SORS"}]
+DIVINE_HYMN = 64843
+A_COOLDOWN = [
+    {"player": EMBERKIN, "spell": DIVINE_HYMN, "at_s": 50, "from": "pull", "text": "HYMN"}
+]
+
+
+def loaded_pulls(here: Path) -> list[tuple[object, ...]]:
+    con = connect(here / "lab.duckdb")
+    try:
+        return con.execute("SELECT * FROM fights WHERE report_code = ?", [CODE]).fetchall()
+    finally:
+        con.close()
+
+
+@pytest.mark.parametrize(("held_to", "why"), [
+    ("plan", "The night was held to the plan at"),
+    ("strategy", "held to the raid cooldowns of the strategy at"),
+])
+def test_a_night_held_to_a_plan_is_not_paid_for_to_be_refused_a_draft(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, held_to: str, why: str
+) -> None:
+    here = after_an_earlier_night(tmp_path)
+    api = wire(monkeypatch, LabApi(starts={CODE: LATER}))
+    if held_to == "plan":
+        a_plan(here, "validated")
+    else:
+        a_strategy(here, reminders=A_COOLDOWN)
+
+    result = draw(here, "plan")
+
+    assert result.exit_code == 1 and why in plain(result.stderr)
+    assert api.operations() == FIRST_READING
+    assert not (here / "raw").exists() and loaded_pulls(here) == []
+
+
+@pytest.mark.parametrize("beside", ["a draft", "a strategy without a raid cooldown", "nothing"])
+def test_a_night_held_to_no_plan_is_fetched_and_drafted(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, beside: str
+) -> None:
+    here = after_an_earlier_night(tmp_path)
+    wire(monkeypatch, LabApi(starts={CODE: LATER}))
+    if beside == "a draft":
+        a_plan(here, "draft")
+    elif beside != "nothing":
+        a_strategy(here, reminders=NO_COOLDOWN)
+
+    result = draw(here, "plan")
+
+    assert result.exit_code == 0, result.stderr
+    assert (here / "plans" / f"{CODE}-{TWINS}.toml").is_file()
+
+
+def test_a_report_the_raw_store_holds_as_another_guild_s_is_not_read_as_ours(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    """Nothing of it is in the database: the raw store alone says whose it is."""
+    here = a_lab(tmp_path / "here", None)
+    their_report(RawStore(here / "raw"), CODE, (22,))
+    lab_api.calls.clear()
+
+    result = draw(here, "night")
+
+    assert result.exit_code == 1 and lab_api.calls == []
+    assert "another guild's in the raw store at" in plain(result.stderr)
+    assert not (here / "raw" / "ours").exists()
+
+
+def test_a_fetched_night_says_that_a_later_pull_is_not_looked_for(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    result = draw(a_lab(tmp_path / "here", None), "night")
+
+    said = plain(result.stderr)
+    assert f"A pull logged since is not looked for again by a page: `wowperf lab provision " \
+        f"{CODE}` reads it" in said
+    assert "a fetch stopped partway goes on from there when the same command is run again" in said
+    assert "A pull logged since" not in plain(draw(tmp_path / "here", "night").stderr)
+
+
+def test_strangers_are_not_listed_by_name(lab_api: LabApi, tmp_path: Path) -> None:
+    here = a_lab(tmp_path / "here", build_shared_night)
+    as_an_earlier_night(here / "lab.duckdb")
+    con = connect(here / "lab.duckdb")
+    con.execute("UPDATE players SET name = 'Кириллица' WHERE report_code = 'earlier'")
+    con.close()
+    lab_api.calls.clear()
+
+    result = runner.invoke(app, [
+        "lab", "player", "Bríala", "--night", CODE, "--data-dir", str(here),
+        "--out", str(here / "out"),
+    ])
+
+    said = plain(result.stderr)
+    assert result.exit_code == 1 and "None of the players" in said
+    assert "Emberkin" not in said and "Stonewake" not in said
+    assert lab_api.operations() == FIRST_READING
+
+
+@pytest.mark.parametrize(("boss", "difficulty"), [(TWINS, None), (ULATEK, None)])
+def test_a_boss_fight_without_a_difficulty_is_refused_on_the_first_reading(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, boss: int, difficulty: None
+) -> None:
+    """Fight 30 has none: the boss of the page or another, the fetch would stop on it."""
+    api = wire(monkeypatch, LabApi(ulatek_difficulty=difficulty))
+
+    result = draw(a_lab(tmp_path / "here", None), "night", "--boss", str(boss))
+
+    assert result.exit_code == 1
+    assert "Fight 30 is a boss fight but carries no difficulty" in plain(result.stderr)
+    assert api.operations() == FIRST_READING
+
+
+def test_a_raider_s_night_of_several_bosses_is_fetched_without_a_boss_named(
+    monkeypatch: pytest.MonkeyPatch, lab_api: LabApi, tmp_path: Path
+) -> None:
+    monkeypatch.setitem(PAGES, "player", ("player", "Emberkin"))
+
+    result = draw(a_lab(tmp_path / "here", None), "player", "--night", CODE)
+
+    assert result.exit_code == 0, result.stderr
+
+
+def test_a_raider_in_no_boss_pull_of_the_night_costs_the_fight_list_alone(
+    monkeypatch: pytest.MonkeyPatch, lab_api: LabApi, tmp_path: Path
+) -> None:
+    monkeypatch.setitem(PAGES, "player", ("player", "Nobody"))
+
+    result = draw(a_lab(tmp_path / "here", None), "player", "--night", CODE)
+
+    assert result.exit_code == 1
+    assert f"Nobody in {CODE} is named Nobody; it holds:" in plain(result.stderr)
+    assert lab_api.operations() == FIRST_READING
+
+
+def test_a_night_neither_base_holds_is_fetched_with_both_there(
+    monkeypatch: pytest.MonkeyPatch, lab_api: LabApi, tmp_path: Path
+) -> None:
+    share(monkeypatch, tmp_path, build_kills_alone)
+    here = a_lab(tmp_path / "here", build_an_unrelated_kill)
+
+    result = draw(here, "night")
+
+    assert result.exit_code == 0, result.stderr
+    assert "Rate limit:" in plain(result.stderr) and written(here)
+
+
+@pytest.mark.parametrize("bucket", ["refuses", "does not answer", "holds nothing"])
+def test_a_bucket_that_cannot_say_what_it_holds_has_no_night_paid_for(
+    monkeypatch: pytest.MonkeyPatch, lab_api: LabApi, tmp_path: Path, bucket: str
+) -> None:
+    if bucket == "holds nothing":
+        empty = LocalStore(str(tmp_path / "bucket"), mkdir=True)
+        monkeypatch.setattr("wowperf.cli.shared_bucket", lambda: FolderBucket(empty))
+    else:
+        share(
+            monkeypatch, tmp_path, build_kills_alone,
+            Revoked if bucket == "refuses" else Away,
+        )
+    lab_api.calls.clear()
+
+    result = draw(a_lab(tmp_path / "here", None), "night")
+
+    assert result.exit_code == 1 and lab_api.calls == []
+
+
+def test_a_local_base_damaged_where_only_the_fetch_reads_stops_in_a_sentence(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    here = a_lab(tmp_path / "here", None)
+    copy_of(build_an_unrelated_kill, here)
+    con = duckdb.connect(str(here / "lab.duckdb"))
+    con.execute("DROP TABLE players")
+    con.close()
+    lab_api.calls.clear()
+
+    result = draw(here, "night")
+
+    assert result.exit_code == 1 and isinstance(result.exception, SystemExit)
+    assert f"Reading {here / 'lab.duckdb'} failed" in result.stderr
+    assert lab_api.calls == []

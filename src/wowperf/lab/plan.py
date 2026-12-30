@@ -1,6 +1,7 @@
 # ABOUTME: Writes a first plan of raid cooldowns for one of our nights, from the lab's database.
 # ABOUTME: It writes over no file: a plan already there, or in force, is the raid leader's.
 
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
@@ -13,10 +14,10 @@ from wowperf.lab.database import Connection
 from wowperf.lab.measures import NightMeasures
 from wowperf.lab.night import bosses_in, choose_boss, read_phases
 from wowperf.lab.night_measures import nights_up_to
-from wowperf.lab.nights import name_nights
+from wowperf.lab.nights import NightFacts, name_nights
 from wowperf.lab.plan_draft import draft_text, habits_of
-from wowperf.lab.plan_rows import read_difficulties, read_night_plans, read_rosters
-from wowperf.lab.raid_cooldowns import load_raid_cooldowns
+from wowperf.lab.plan_rows import night_plans_of, read_difficulties, read_rosters
+from wowperf.lab.raid_cooldowns import RaidCooldowns, load_raid_cooldowns
 from wowperf.lab.store import StoreError, open_base
 from wowperf.lab.strat_plan import strategy_asking
 
@@ -29,13 +30,35 @@ class PlanDraft(NamedTuple):
     left_out: int
 
 
-def path_of_draft(directory: Path, report_code: str, encounter_id: int) -> Path:
-    """Where the draft goes, refused where a plan is there already."""
-    path = plan_path(directory, report_code, encounter_id)
+def path_of_draft(
+    lab: Path, encounter_id: int, difficulty: int, nights: Sequence[NightFacts],
+    difficulties: Mapping[str, int], listed: RaidCooldowns,
+) -> Path:
+    """Where the draft of the last of `nights` goes, refused where a plan is there already, where
+    the night was held to one, or where a strategy's reminders are the plan. `lab` is the folder
+    of the database; `nights` and `difficulties` are what `night_plans_of` takes."""
+    own = nights[-1]
+    directory = lab / PLANS
+    path = plan_path(directory, own.report_code, encounter_id)
     if path.exists():
         raise ValueError(
             f'There is a plan at {path} already: change that one, with status = "draft" until '
             "it is agreed to"
+        )
+    in_force = night_plans_of(
+        directory, encounter_id, difficulty, nights, difficulties, listed.names
+    ).in_force
+    if in_force is not None:
+        raise ValueError(
+            f"The night was held to the plan at "
+            f"{plan_path(directory, in_force.night, encounter_id)}: copy it to {path}, "
+            'set status = "draft" in the copy, and change that one'
+        )
+    strategy = strategy_asking(lab, own, encounter_id, difficulty, listed)
+    if strategy is not None:
+        raise ValueError(
+            f"The night was held to the raid cooldowns of the strategy at {strategy.source}: "
+            "change the reminders in raid-strats and export them again"
         )
     return path
 
@@ -59,26 +82,13 @@ def write_plan_draft(
     con = open_base(database) if base is None else base
     try:
         chosen = choose_boss(report_code, bosses_in(con, report_code), boss)
-        path = path_of_draft(directory, report_code, chosen.encounter_id)
-        difficulty = read_difficulties(con, chosen.encounter_id)[report_code]
-        in_force = read_night_plans(
-            con, directory, report_code, chosen.encounter_id, difficulty, listed.names
-        ).in_force
-        if in_force is not None:
-            raise ValueError(
-                f"The night was held to the plan at "
-                f"{plan_path(directory, in_force.night, chosen.encounter_id)}: copy it to {path}, "
-                'set status = "draft" in the copy, and change that one'
-            )
-        [*_, own] = nights_up_to(con, report_code, chosen.encounter_id, difficulty)
-        strategy = strategy_asking(
-            database.parent, own, chosen.encounter_id, difficulty, listed
+        difficulties = read_difficulties(con, chosen.encounter_id)
+        difficulty = difficulties[report_code]
+        nights = nights_up_to(con, report_code, chosen.encounter_id, difficulty)
+        path = path_of_draft(
+            database.parent, chosen.encounter_id, difficulty, nights, difficulties, listed
         )
-        if strategy is not None:
-            raise ValueError(
-                f"The night was held to the raid cooldowns of the strategy at {strategy.source}: "
-                "change the reminders in raid-strats and export them again"
-            )
+        own = nights[-1]
         measures = NightMeasures(
             encounter_id=chosen.encounter_id, boss=chosen.boss_name, difficulty=difficulty,
             nights=name_nights([own]), kills=0, readings=(), is_record=False, unread=(),

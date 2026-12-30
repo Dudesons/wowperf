@@ -306,12 +306,16 @@ the rows come from. The same rows give the same file whichever base they come fr
 sort key: rows that tie come in another order from the mirror (`docs/plans/2026-12-30-lab-pages-from-bases-design.md`).
 
 A night a page is asked for by its report, and that neither base holds, is fetched (`missing_night.py`), by the code of
-`lab provision` and with its reserve: `lab night`, `lab plan`, `lab strat`, and `lab player` with `--night`. The
-report's fight list is read first, and refuses for its price alone what could not be drawn: no boss fight, a boss that
-is not there or not named among several, a raider who is not there, no strategy, a plan already there, and a report
-none of whose players is in a night of ours held here, which `lab provision` still takes. Nothing else is fetched
-unasked: not the kills, nor the nights before, nor the pulls a night held in part lacks. Nor is a night where a source
-is named, or where a bucket is named and did not answer, an older mirror kept or not, since it may well be in there.
+`lab provision` and with its reserve: `lab night`, `lab plan`, `lab strat`, and `lab player` with `--night`. A report
+the raw store holds as another guild's is refused before any request. The report's fight list is read first, and refuses
+for its price alone what could not be drawn: no boss fight, a boss fight with no difficulty, a boss that is not there or
+not named among several, a report none of whose players is in a night of ours held here, which `lab provision` still
+takes, a raider who is not there, checked after that so that no stranger is named, no strategy, and for `lab plan` a plan
+already there or a night held to an earlier validated plan or to a strategy's raid cooldowns. `lab player` with no
+`--boss` looks for its raider in every boss pull. Nothing else is fetched unasked: not the kills, nor the nights before,
+nor the pulls a night held in part lacks, nor a pull logged since the fetch, and a line says that `lab provision` reads
+it. Nor is a night where a source is named, or where a bucket is named and did not answer, an older mirror kept or not,
+since it may well be in there.
 
 ## Asking the base a question
 

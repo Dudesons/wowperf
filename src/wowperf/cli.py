@@ -169,7 +169,6 @@ from wowperf.lab.ceiling import IN_HAND, Capped, CeilingReached
 from wowperf.lab.character_kills import fetch_character
 from wowperf.lab.comparable import DEFAULT_COUNT
 from wowperf.lab.compress import FilesDiffer, PlainFile, compress, plain_files
-from wowperf.lab.cooldown_plan import PLANS
 from wowperf.lab.database import Connection
 from wowperf.lab.enemies import fetch_enemies, read_asked
 from wowperf.lab.export import Exported, export
@@ -186,8 +185,9 @@ from wowperf.lab.mirror import (
     reading_mirror,
     theirs_in,
 )
-from wowperf.lab.missing_night import NOTHING_KNOWN, Known, Wanted, read_known, read_missing
+from wowperf.lab.missing_night import Known, Wanted, known_here, read_known, read_missing
 from wowperf.lab.night import write_night_page
+from wowperf.lab.nights import NightFacts, day_of
 from wowperf.lab.notes import NoteStatus
 from wowperf.lab.plan import path_of_draft, write_plan_draft
 from wowperf.lab.player import write_player_page
@@ -201,6 +201,7 @@ from wowperf.lab.query import (
     relations,
     write_answer,
 )
+from wowperf.lab.raid_cooldowns import load_raid_cooldowns
 from wowperf.lab.raw_store import SIDES, DamagedRawFile, NotInRawStore, RawStore, Side
 from wowperf.lab.records import (
     Noted,
@@ -3653,19 +3654,17 @@ def _bucket_is_named() -> bool:
         return True
 
 
-def _known_here(database: Path, report_code: str) -> Known:
-    if not database.is_file():
-        return NOTHING_KNOWN
-    with closing(open_reading(database)) as con:
-        return read_known(con, report_code)
-
-
 def _fetch_night(data_dir: Path, wanted: Wanted, known: Known) -> None:
     """Fetch one of our nights that no base holds, and load it into the local one, as
     `lab provision` does, once its fight list has said that a page can be drawn from it."""
     code, database = wanted.report_code, data_dir / LAB_DATABASE
-    typer.echo(f"{code} is in no base here: it is read from Warcraft Logs", err=True)
     store = RawStore(data_dir / LAB_RAW_SUBDIR)
+    if store.directory("others", code).is_dir():
+        raise ValueError(
+            f"Report {code} is held as another guild's in the raw store at {store.root}, so it is "
+            "not read as ours"
+        )
+    typer.echo(f"{code} is in no base here: it is read from Warcraft Logs", err=True)
     # Both for their refusal alone, before anything is paid for (see `lab_provision`).
     load_catalogue()
     windows_held(database, code)
@@ -3674,7 +3673,8 @@ def _fetch_night(data_dir: Path, wanted: Wanted, known: Known) -> None:
     missing = read_missing(client, store, wanted, known)
     typer.echo(
         f"{missing.pulls} boss pull{'' if missing.pulls == 1 else 's'}, {missing.here} already on "
-        f"the disk: the rest should cost about {missing.points:.0f} points",
+        f"the disk: the rest should cost about {missing.points:.0f} points; a fetch stopped "
+        "partway goes on from there when the same command is run again",
         err=True,
     )
     provision_report(client, store, code, say=functools.partial(typer.echo, err=True))
@@ -3686,6 +3686,11 @@ def _fetch_night(data_dir: Path, wanted: Wanted, known: Known) -> None:
     _echo_cost_breakdown(client.costs)
     if not summary.loaded:
         raise ValueError(f"No pull of {code} could be loaded, so no page is written")
+    typer.echo(
+        f"A pull logged since is not looked for again by a page: `wowperf lab provision {code}` "
+        "reads it",
+        err=True,
+    )
 
 
 @contextmanager
@@ -3698,7 +3703,7 @@ def _base_for_page(
     if wanted is not None and source is None:
         with _opened_for_page(data_dir, source, asks) as opened:
             known = (
-                _known_here(data_dir / LAB_DATABASE, wanted.report_code) if opened.con is None
+                known_here(data_dir / LAB_DATABASE, wanted.report_code) if opened.con is None
                 else read_known(opened.con, wanted.report_code)
             )
             if known.side is not None:
@@ -3838,10 +3843,14 @@ def lab_plan(
 
     try:
         code, _ = parse_report_url(report)
-        wanted = Wanted(
-            code, boss,
-            refuse=lambda encounter, _, __: path_of_draft(data_dir / PLANS, code, encounter),
-        )
+        def no_draft(encounter: int, difficulty: int, night: NightFacts, known: Known) -> None:
+            path_of_draft(
+                data_dir, encounter, difficulty, known.nights_with(encounter, difficulty, night),
+                {**known.difficulties.get(encounter, {}), code: difficulty},
+                load_raid_cooldowns(load_externals(), load_throughput_cooldowns(), load_roles()),
+            )
+
+        wanted = Wanted(code, boss, refuse=no_draft)
         with _base_for_page(data_dir, source, asks_night(code, boss), wanted) as con:
             written = write_plan_draft(data_dir / LAB_DATABASE, code, boss, base=con)
     except PAGE_ERRORS as error:
@@ -3881,9 +3890,11 @@ def lab_strat(
 
     try:
         code, _ = parse_report_url(report)
-        wanted = Wanted(
-            code, boss, refuse=functools.partial(strategy_for, data_dir / STRATS, strat)
-        )
+        def no_strategy(encounter: int, difficulty: int, night: NightFacts, _: Known) -> None:
+            day = day_of(night.report_start_ms)
+            strategy_for(data_dir / STRATS, strat, encounter, difficulty, day)
+
+        wanted = Wanted(code, boss, refuse=no_strategy)
         asks = asks_night(code, boss, kills=False)
         with _base_for_page(data_dir, source, asks, wanted) as con:
             written = write_strat_page(data_dir / LAB_DATABASE, code, boss, strat, out, base=con)

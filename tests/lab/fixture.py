@@ -335,7 +335,7 @@ class LabApi:
         debuffs: list[dict[str, Any]] | None = None,
         casts: list[dict[str, Any]] | None = None,
         hits: list[dict[str, Any]] | None = None,
-        ulatek_difficulty: int = 4,
+        ulatek_difficulty: int | None = 4,
         ends: dict[int, int] | None = None,
         enemy_debuffs: list[dict[str, Any]] | None = None,
         buffs: list[dict[str, Any]] | None = None,
