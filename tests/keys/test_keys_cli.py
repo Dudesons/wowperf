@@ -2,6 +2,7 @@
 # ABOUTME: What each prints, what each refuses before spending, and what it leaves on disk.
 
 import re
+import shutil
 import time
 from pathlib import Path
 from typing import Any
@@ -15,8 +16,10 @@ from tests.keys.fixture import (
     CODE,
     FIRST,
     GUEST_URL,
+    HOUR_MS,
     SECOND,
     KeysApi,
+    fight,
     files_under,
 )
 from wowperf.adapters.wcl.client import RateLimit, WclClient
@@ -25,6 +28,7 @@ from wowperf.cli import app
 from wowperf.keys.alone import alone
 from wowperf.keys.fetch import fetch_keys
 from wowperf.keys.people import KeyId, read_people, with_key, write_people
+from wowperf.keys.raw import COMPLETED_BY
 from wowperf.keys.tables import open_base
 
 runner = CliRunner()
@@ -100,6 +104,22 @@ def test_a_key_with_no_public_log_is_counted(api: KeysApi) -> None:
     assert "1 more have no public log" in keys("add", CHARACTER_URL, "--ask").output
 
 
+def test_a_key_left_behind_by_a_climb_is_completed_by_naming_its_level(api: KeysApi) -> None:
+    api.fights.append(fight(44, 2 * HOUR_MS, 17))
+    api.outages[("Deaths", SECOND)] = 1
+    keys("add", CHARACTER_URL)
+    api.ranks.append(api.rank(44, 17, 2 * HOUR_MS))
+
+    climbed = keys("add", CHARACTER_URL)
+
+    assert f"{CODE}/{SECOND}  " not in climbed.output
+    assert f"{CODE}/{SECOND} was left out of the base" in climbed.output
+    assert COMPLETED_BY in climbed.output and "--level N" in COMPLETED_BY
+    assert "1 key loaded" in keys("add", CHARACTER_URL, "--level", "15").output
+    held = keys("query", "SELECT fight_id FROM keys ORDER BY 1")
+    assert held.stdout == f"fight_id\n{FIRST}\n{SECOND}\n44\n"
+
+
 def test_nothing_to_keep_is_an_error_that_writes_nothing(api: KeysApi) -> None:
     api.ranks = []
 
@@ -117,7 +137,72 @@ def test_a_key_that_fails_is_named_and_the_other_is_kept(api: KeysApi) -> None:
 
     assert added.exit_code == 0, added.output
     assert "1 key loaded" in added.output
-    assert f"{CODE}/{FIRST} was not fetched: the query failed" in added.output
+    assert f"{CODE}/{FIRST} was not fetched whole: the query failed" in added.output
+    assert f"{CODE}/{FIRST} was left out of the base: Deaths" in added.output
+    assert "2 keys loaded" in keys("add", CHARACTER_URL).output
+
+
+def test_a_key_refused_a_stream_it_can_do_without_is_loaded_and_its_gap_named(
+    api: KeysApi,
+) -> None:
+    api.outages[("DamageByAbility", FIRST)] = 2
+
+    for loaded, exit_code in (("1 key loaded", 0), ("0 keys loaded", 1)):
+        added = keys("add", CHARACTER_URL, "--level", "16")
+
+        assert added.exit_code == exit_code, added.output
+        assert loaded in added.output
+        assert f"{CODE}/{FIRST} was not fetched whole: the query failed" in added.output
+        # In the base by the second run, which brings it nothing: it is not read again.
+        assert ("was loaded without DamageByAbility" in added.output) == (exit_code == 0)
+        held = keys("query", "SELECT k.fight_id, stream FROM keys k JOIN missing_streams USING "
+                    "(report_code, fight_id)")
+        assert held.stdout == f"fight_id,stream\n{FIRST},DamageByAbility\n"
+
+
+@pytest.mark.parametrize("in_base", [True, False])
+def test_a_key_whose_bounds_moved_and_that_fails_keeps_what_the_base_holds_of_it(
+    api: KeysApi, in_base: bool
+) -> None:
+    api.started = int(time.time() * 1000) - 3 * HOUR_MS  # the report can still grow
+    keys("add", CHARACTER_URL, "--level", "16")
+    if not in_base:
+        Path("keys-data/keys.duckdb").unlink()
+    api.fights[0]["endTime"] += 60_000
+    api.outages[("Deaths", FIRST)] = 1
+
+    moved = keys("add", CHARACTER_URL, "--level", "16")
+
+    assert moved.exit_code == 1, moved.output
+    assert f"{CODE}/{FIRST} was not fetched whole: the query failed" in moved.output
+    assert (f"{CODE}/{FIRST} was left out of the base" in moved.output) == (not in_base)
+    held = keys("query", "SELECT end_ms FROM keys")
+    assert held.stdout == ("end_ms\n1920000\n" if in_base else "end_ms\n")
+
+
+def test_a_key_whose_answer_breaks_its_reader_says_once_what_would_put_it_right(
+    api: KeysApi,
+) -> None:
+    whole = api.answer
+
+    def broken(name: str, variables: dict[str, Any]) -> dict[str, Any]:
+        data = whole(name, variables)
+        if name == "DamageByAbility" and variables["fightId"] == FIRST:
+            del data["reportData"]["report"]["byAbility"]["data"]["entries"][0]["sources"]
+        return data
+
+    api.answer = broken  # type: ignore[method-assign]
+    folder = Path(f"keys-data/raw/{CODE}/{FIRST}")
+
+    added = keys("add", CHARACTER_URL)
+
+    assert "1 key loaded" in added.output
+    assert added.output.count("KeyError: 'sources'") == 1
+    assert f"if the answers in {folder} are at fault" in added.output
+    assert "about 30 points" in added.output
+    assert folder.is_dir()
+    api.answer = whole  # type: ignore[method-assign]
+    shutil.rmtree(folder)
     assert "2 keys loaded" in keys("add", CHARACTER_URL).output
 
 
@@ -128,7 +213,7 @@ def test_under_a_ceiling_what_does_not_fit_is_left_for_another_run(api: KeysApi)
         assert left.exit_code == 1
         assert "2 keys left" in left.output
         assert "no key fits under --max-points 20 after what the run spends first" in left.output
-        assert "--max-points 52 would fetch one" in left.output
+        assert "about 52 would fetch one" in left.output
         assert "goes on from here" not in left.output
 
 
@@ -150,7 +235,7 @@ def test_the_figure_given_fetches_a_key(api: KeysApi, reports: int) -> None:
     ]
 
     left = keys("add", CHARACTER_URL, "--max-points", "30")
-    figure = re.search(r"--max-points (\d+) would fetch one", left.output)
+    figure = re.search(r"about (\d+) would fetch one", left.output)
 
     assert figure is not None, left.output
     assert reports == 1 or int(figure[1]) > 52
@@ -170,7 +255,7 @@ def test_a_damaged_key_is_named_and_the_others_go_on(api: KeysApi) -> None:
 
     assert again.exit_code == 0, again.output
     assert "1 key loaded" in again.output
-    assert f"{CODE}/{FIRST} was not fetched" in again.output
+    assert f"{CODE}/{FIRST} was not fetched whole" in again.output
 
 
 def test_a_damaged_key_does_not_stop_ask(api: KeysApi) -> None:
@@ -333,7 +418,7 @@ def test_a_load_says_what_completes_a_key_partly_fetched(api: KeysApi) -> None:
     loaded = keys("load")
 
     assert f"{CODE}/{FIRST} was left out of the base" in loaded.output
-    assert "`wowperf keys add` for its character fetches what is missing" in loaded.output
+    assert COMPLETED_BY in loaded.output
 
 
 @pytest.mark.parametrize(

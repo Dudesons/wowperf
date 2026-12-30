@@ -50,6 +50,24 @@ def test_the_change_takes_the_place_of_the_database(tmp_path: Path) -> None:
     assert [path.name for path in tmp_path.iterdir()] == ["base.duckdb"]
 
 
+def test_the_log_a_change_leaves_beside_the_working_copy_goes_with_it(tmp_path: Path) -> None:
+    database = a_base(tmp_path)
+
+    def drop_without_checkpoint(working: Path) -> None:
+        con = duckdb.connect(str(working))
+        try:
+            con.execute("PRAGMA disable_checkpoint_on_shutdown")
+            con.execute("DELETE FROM kept WHERE name = 'Stonewake'")
+        finally:
+            con.close()
+        assert working.with_name(f"{working.name}.wal").exists()
+
+    rewrite(database, drop_without_checkpoint)
+
+    assert names(database) == [("Emberkin",)]
+    assert [path.name for path in tmp_path.iterdir()] == ["base.duckdb"]
+
+
 def test_a_change_that_stops_leaves_the_database_as_it_was(tmp_path: Path) -> None:
     database = a_base(tmp_path)
 

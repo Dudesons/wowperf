@@ -45,10 +45,14 @@ it and `missing_streams` names it, so that an empty table is not read as nothing
 game's affixes names its own by their ids. Any other missing stream leaves the key out, named.
 
 An answer that breaks its reader leaves its key out too, at the fetch and at the load, named with the error, and the
-others go on (`UNREADABLE`, `streams.py`).
+others go on (`UNREADABLE`, `streams.py`). It stays stored, so it does so on every run: the message names the folder of
+the key's answers and what deleting it costs, as a possibility, since the fault may be in our own code (`why`). Nothing
+is deleted by the program.
 
-`keys add` loads the keys it has fetched, and every key on disk the base does not hold, as one a stopped run paid for,
-but for those it left or failed, and for one nobody in `people.toml` holds (`keys_to_load`, `load.py`).
+`keys add` loads the keys it has fetched, and every key on disk the base does not hold, as one a stopped run paid for or
+one that failed, which is loaded if it can be read and named if not. It leaves out those left under a ceiling, and one
+nobody in `people.toml` holds (`keys_to_load`, `load.py`). A key that failed and is in the base already stays there as
+it was.
 
 **A query whose text changes** is asked again, and what was stored under the older text goes only once the whole key is
 in hand (`Recording.commit`): a guest's report may be archived by then. A reader that still accepts an older text names
@@ -59,6 +63,10 @@ A list that cannot be asked for, as of a report archived or gone, is the one kep
 moved, whoever it is kept for, is fetched whole again, and said. A key asks for its resurrections first: that request
 says over which window the key is fetched, so that one stopped partway goes on from there. The new answers of a key
 fetched whole again replace the old ones as soon as any is committed.
+
+`keys add` goes back only to the keys it chooses, below, and to those of their reports whose bounds moved. A key stopped
+partway that is no longer among its character's highest is completed by `--level N`, as every message that names one
+says (`COMPLETED_BY`, `raw.py`).
 
 ## What is chosen
 
@@ -77,10 +85,9 @@ through `keys query` is exploratory.
 About 30 points a key (`KEY_POINTS`), and 10 for the opening quota read, the zone and the rankings, asked for afresh at
 every `keys add`, `--ask` included. Under `--max-points` a key that does not fit in what is left is left for another run.
 8 points are kept in hand there, so a new key needs about 38 left: a ceiling of about 52 for a first key
-(`FIRST_KEY_CEILING`), more where several reports are recent. Where a run under a ceiling fetches nothing, it says which
-ceiling would fetch a key. A low ceiling is not refused, since it can finish a key stopped partway. In what `--ask`
-says, a key stopped partway counts as here, and so does one whose log has grown since it was fetched, which is fetched
-whole: neither is in the price.
+(`FIRST_KEY_CEILING`). Where a run under a ceiling fetches nothing, it says about which ceiling would fetch a key. A low
+ceiling is not refused, since it can finish a key stopped partway. In what `--ask` says, a key stopped partway counts as
+here, and so does one whose log has grown since it was fetched, which is fetched whole: neither is in the price.
 
 ## What a removal takes
 

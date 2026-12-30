@@ -344,10 +344,11 @@ def provision_pull(
 
     A pull the API refuses, after the client's own waits, waits for the reset and is asked for
     once more, fetching only what had not yet arrived. One that stops partway, refused again or
-    failing any other way, has what it fetched committed before the error goes on: it is not
-    done, and the loader names it incomplete, or loads it without its mechanic or its bands
-    where those are all it lacks. The next run fetches only what it still lacks, or the whole
-    pull where it stopped before any answer said over which window it was fetched.
+    failing any other way, has what it fetched committed before the error goes on, but for an
+    answer that would replace one kept under an older query text: it is not done, and the loader
+    names it incomplete, or loads it without its mechanic or its bands where those are all it
+    lacks. The next run fetches only what it still lacks, or the whole pull where it stopped
+    before any answer said over which window it was fetched.
     A malformed answer is not part of what it fetched, so that the next run asks for it again.
     """
     fight_id = int(fight["id"])

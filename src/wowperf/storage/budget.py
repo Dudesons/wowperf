@@ -177,7 +177,8 @@ def record_fight(
             ask()
         finished = True
     finally:
-        # Committed even when the fight failed: what arrived was paid for. The
+        # Committed even when the fight failed: what arrived was paid for. Only an answer that
+        # would replace one kept under an older query text is not, until the fight is whole. The
         # loader says what such a fight lacks, and the next run completes it.
         count = source.commit(finished=finished)
     say(f"Fight {fight_id}: {count} responses fetched.")

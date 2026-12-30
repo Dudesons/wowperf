@@ -1,6 +1,7 @@
 # ABOUTME: Fetching keys into the raw store: whole, once, again when a log grew, or under a ceiling.
 # ABOUTME: Over the fixture's API, through the project's own client.
 
+import copy
 from datetime import datetime
 from pathlib import Path
 
@@ -10,13 +11,18 @@ import pytest
 from tests.keys.fixture import CODE, FIRST, SECOND, WHEN, KeysApi, files_under, no_wait
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.adapters.wcl.errors import WclError
-from wowperf.adapters.wcl.queries import AURA_TABLE_QUERY, DEATHS_QUERY, FIGHTS_QUERY
+from wowperf.adapters.wcl.queries import (
+    AURA_TABLE_QUERY,
+    DEATHS_QUERY,
+    FIGHTS_QUERY,
+    RESURRECTS_QUERY,
+)
 from wowperf.keys import streams
-from wowperf.keys.fetch import KEY_POINTS, Fetched, fetch_keys
+from wowperf.keys.fetch import Fetched, fetch_keys
 from wowperf.keys.people import KeyId
-from wowperf.keys.streams import read_key
+from wowperf.keys.streams import KEY_POINTS, read_key
 from wowperf.storage.budget import Capped, Client
-from wowperf.storage.files import RawFiles, Replay
+from wowperf.storage.files import RawEntry, RawFiles, Replay
 
 ONE, TWO = KeyId(CODE, FIRST), KeyId(CODE, SECOND)
 
@@ -111,7 +117,24 @@ def test_a_malformed_answer_fails_its_key_by_name_and_the_next_is_fetched(
 
     fetched = fetch(api.client(), files, ONE, TWO)
 
-    assert fetched == Fetched((TWO,), (), ((ONE, "KeyError: 'sources'"),))
+    assert (fetched.here, fetched.left) == ((TWO,), ())
+    ((key, reason),) = fetched.failed
+    assert key == ONE and reason.startswith("KeyError: 'sources'")
+    assert f"if the answers in {files.directory(CODE, FIRST)} are at fault" in reason
+
+
+def test_a_key_that_fails_with_no_answer_on_disk_names_no_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    listed = copy.deepcopy(api.answer("Fights", {"code": CODE}))
+    del listed["reportData"]["report"]["fights"][0]["startTime"]
+    answering(monkeypatch, api, "Fights", listed)
+
+    fetched = fetch(api.client(), files, ONE)
+
+    assert fetched.failed == ((ONE, "KeyError: 'startTime'"),)
+    assert "Resurrects" not in names(api)
 
 
 def test_a_stream_missing_from_a_key_is_the_only_one_asked_for(tmp_path: Path) -> None:
@@ -482,6 +505,19 @@ def test_a_damaged_file_is_named_under_its_own_key_and_the_next_is_fetched(
         assert f"{name}.json.gz" in fetched.failed[0][1]
     else:
         assert fetched.failed == ()
+
+
+def test_an_answer_that_does_not_say_its_window_fails_its_own_key_alone(tmp_path: Path) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    growing(api)
+    fetch(api.client(), files, ONE)
+    files.replace(RawEntry(RESURRECTS_QUERY, {"code": CODE, "fightId": FIRST}, {}, "2026-12-30"))
+
+    fetched = fetch(api.client(), files, TWO)
+
+    assert fetched.here == (TWO,)
+    ((key, reason),) = fetched.failed
+    assert key == ONE and reason.startswith("KeyError: 'startTime'")
 
 
 def test_the_names_and_the_actors_are_written_before_the_list(tmp_path: Path) -> None:

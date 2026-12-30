@@ -10,7 +10,7 @@ import duckdb
 
 from wowperf.keys.judge import load_catalogue
 from wowperf.keys.people import KeyId, Person
-from wowperf.keys.raw import keys_held
+from wowperf.keys.raw import COMPLETED_BY, keys_held
 from wowperf.keys.rows import key_rows
 from wowperf.keys.streams import UNREADABLE, read_key, why
 from wowperf.keys.tables import KEY_TABLES, PEOPLE_TABLES, open_base, open_question
@@ -87,12 +87,10 @@ def _fill(
             streams = read_key(source, *key)
             tables = key_rows(streams, catalogue, zones.get(key))
         except NotInRawStore as error:
-            left_out.append(
-                (key, f"{why(error)}; `wowperf keys add` for its character fetches what is missing")
-            )
+            left_out.append((key, f"{error}; {COMPLETED_BY}"))
             continue
         except UNREADABLE as error:
-            left_out.append((key, why(error)))
+            left_out.append((key, why(error, files, key)))
             continue
         for table, rows in tables.items():
             insert(con, table, KEY_TABLES[table], rows)
@@ -149,15 +147,17 @@ def _keys_in_base(database: Path) -> frozenset[KeyId]:
 
 def keys_to_load(
     database: Path, files: RawFiles, people: Sequence[Person],
-    fetched: Collection[KeyId], unfetched: Collection[KeyId],
+    fetched: Collection[KeyId], left: Collection[KeyId],
 ) -> frozenset[KeyId]:
     """What a load after a fetch reads: the keys fetched, and every key on disk the base does not
-    hold, as one a stopped run paid for; but for those this fetch left or failed, and for one
-    that neither the base nor anybody of `people` holds."""
+    hold, as one a stopped run paid for or one this fetch failed, which may be readable without
+    what it lacks; but for those left under a ceiling, and for one that neither the base nor
+    anybody of `people` holds. A failed key the base holds stays there as it is: read again, one
+    whose bounds moved would lose its rows until it is fetched whole."""
     followed = frozenset(key for one in people for key in one.held)
     in_base = _keys_in_base(database)
     found = frozenset(fetched) | (frozenset(keys_held(files)) - in_base)
-    return (found & (followed | in_base)) - frozenset(unfetched)
+    return (found & (followed | in_base)) - frozenset(left)
 
 
 def forget_keys(database: Path, people: Sequence[Person], keys: Collection[KeyId]) -> None:

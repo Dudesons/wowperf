@@ -744,7 +744,7 @@ class WclRunRepository:
         `select_raid_fight` and `build_encounter` standing in for their keystone
         counterparts. Two Mythic+-only steps are skipped rather than adapted:
         `_affix_names`, because an `Encounter` carries no affix vocabulary to
-        resolve at all, and the enemy-deaths forces splice (`_actor_game_ids` and
+        resolve at all, and the enemy-deaths forces splice (`read_actors` and
         `ENEMY_DEATHS_QUERY`), because `LoadedEncounter` deliberately carries no
         `enemy_deaths` field -- that stream exists to price a keystone's
         enemy-forces requirement, which a boss fight has none of.

@@ -159,13 +159,14 @@ from wowperf.domain.season import Consumables, Defensives, Externals, Roles, Thr
 from wowperf.domain.zones import ZoneEntry, matching_zones
 from wowperf.keys.alone import alone
 from wowperf.keys.chosen import choose_keys
-from wowperf.keys.fetch import FIRST_KEY_CEILING, KEY_POINTS, fetch_keys
+from wowperf.keys.fetch import FIRST_KEY_CEILING, fetch_keys
 from wowperf.keys.load import LoadSummary as KeysLoaded
 from wowperf.keys.load import keys_to_load, load_keys
 from wowperf.keys.people import Kind, Person, keep, read_people, with_key, write_people
 from wowperf.keys.purge import leaving, on_disk, remove_guest
-from wowperf.keys.raw import is_fetched, key_files
+from wowperf.keys.raw import COMPLETED_BY, is_fetched, key_files
 from wowperf.keys.raw import keys_held as keys_in
+from wowperf.keys.streams import KEY_POINTS
 from wowperf.keys.tables import open_question as open_keys
 from wowperf.keys.tables import relations as key_relations
 from wowperf.lab.ask import ask_for_character, ask_for_kills, ask_for_pulls
@@ -5543,15 +5544,13 @@ def _echo_loaded(summary: KeysLoaded) -> None:
         typer.secho(f"{key} was left out of the base: {why}", err=True, fg="yellow")
     for key, streams in summary.lacking:
         typer.secho(
-            f"{key} was loaded without {', '.join(streams)}: `wowperf keys add` for its character "
-            "fetches what is missing",
-            err=True, fg="yellow",
+            f"{key} was loaded without {', '.join(streams)}: {COMPLETED_BY}", err=True, fg="yellow"
         )
 
 
 def _echo_left(left: int, max_points: float | None, further: bool, run_spent: float) -> None:
     """Say what a ceiling left out, and whether the same command would get any further. Where it
-    would not, name a ceiling that would: what this run spent, and room for one key."""
+    would not, name about what ceiling would: what this run spent, and room for one key."""
     if not left:
         return
     keys = quantity(left, "key", "keys")
@@ -5560,7 +5559,7 @@ def _echo_left(left: int, max_points: float | None, further: bool, run_spent: fl
         "on from here"
         if further else
         f"{keys} left: no key fits under --max-points {max_points:g} after what the run spends "
-        "first; --max-points "
+        "first; about "
         f"{math.ceil(max(FIRST_KEY_CEILING, run_spent + KEY_POINTS + IN_HAND))} would fetch one",
         err=True, fg="yellow",
     )
@@ -5594,7 +5593,7 @@ def keys_add(
     max_points: float | None = typer.Option(
         None, "--max-points", help="Points this run may spend at most, whatever the hour: "
         f"{IN_HAND:g} are kept in hand, a new key takes about {KEY_POINTS:.0f}, and about "
-        f"{FIRST_KEY_CEILING:.0f} fetch a first one, more where several reports are recent"
+        f"{FIRST_KEY_CEILING:.0f} fetch a first one"
     ),
     reserve: float = typer.Option(
         DEFAULT_RESERVE,
@@ -5681,8 +5680,7 @@ def keys_add(
             capped, kept.files, [one.key for one in chosen.keys], reserve=reserve, say=say,
             answered=lambda: answers.append(None),
         )
-        unfetched = [*fetched.left, *(key for key, _ in fetched.failed)]
-        loading = keys_to_load(kept.database, kept.files, people, fetched.here, unfetched)
+        loading = keys_to_load(kept.database, kept.files, people, fetched.here, fetched.left)
         summary = load_keys(kept.database, kept.files, people, loading)
     except (ValueError, WclError, httpx.HTTPError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
@@ -5690,7 +5688,9 @@ def keys_add(
 
     _echo_loaded(summary)
     for key, why in fetched.failed:
-        typer.secho(f"{key} was not fetched: {why}", err=True, fg="yellow")
+        # An answer that breaks its reader does so at the load too, and is said once.
+        if (key, why) not in summary.left_out:
+            typer.secho(f"{key} was not fetched whole: {why}", err=True, fg="yellow")
     _echo_left(len(fetched.left), max_points, bool(answers), spent(client))
     _echo_spent(client)
     if not summary.loaded:

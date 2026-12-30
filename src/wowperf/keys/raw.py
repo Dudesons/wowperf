@@ -6,13 +6,17 @@ from pathlib import Path
 from wowperf.keys.people import KeyId
 from wowperf.storage.files import DamagedRawFile, RawFiles
 
+COMPLETED_BY = (
+    "`wowperf keys add` for its character, with `--level N` where the key is no longer among their "
+    "highest, asks Warcraft Logs for what is missing"
+)
+"""What completes a key the raw store holds in part, for every message that names one. Without
+`--level`, `keys add` goes back to the highest keys alone (`choose_keys`)."""
+
 
 def key_files(root: Path) -> RawFiles:
     """The raw answers of every key, each stream under gzip."""
-    return RawFiles(
-        root, compressed=lambda _: True,
-        remedy="run `wowperf keys add` for its character again, which fetches it and spends quota",
-    )
+    return RawFiles(root, compressed=lambda _: True, remedy=COMPLETED_BY)
 
 
 def is_fetched(files: RawFiles, key: KeyId) -> bool:

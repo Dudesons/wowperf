@@ -296,6 +296,7 @@ def test_a_malformed_answer_leaves_out_its_key_alone(
     ((key, reason),) = summary.left_out
     assert key == ONE
     assert reason.startswith(error)
+    assert f"if the answers in {files.directory(CODE, FIRST)} are at fault" in reason
 
 
 def test_the_view_reads_each_character_s_keys_with_who_they_were(
@@ -366,6 +367,7 @@ def test_a_key_that_cannot_be_read_is_named_and_its_old_rows_go(
     assert summary.loaded == (TWO,)
     assert [key for key, _ in summary.left_out] == [ONE]
     assert "Casts" in summary.left_out[0][1]
+    assert "at fault" not in summary.left_out[0][1]
     assert ask(base, "SELECT DISTINCT fight_id FROM casts") == [(SECOND,)]
 
 

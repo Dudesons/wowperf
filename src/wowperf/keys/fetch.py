@@ -23,7 +23,7 @@ from wowperf.adapters.wcl.queries import (
 )
 from wowperf.adapters.wcl.repository import event_variables
 from wowperf.keys.people import KeyId
-from wowperf.keys.streams import UNREADABLE, read_key, why
+from wowperf.keys.streams import KEY_POINTS, UNREADABLE, read_key, why
 from wowperf.storage.budget import (
     DEFAULT_RESERVE,
     IN_HAND,
@@ -34,11 +34,7 @@ from wowperf.storage.budget import (
     record_fight,
     wait_for_reserve,
 )
-from wowperf.storage.files import DamagedRawFile, RawEntry, RawFiles, Recording, operation
-
-KEY_POINTS = 30.0
-"""What one whole key costs to fetch: 27.6 on average over six, from 24.4 to 33.3, and 2.17 for
-the damage by ability (2026-12-30, design section 3 and `references/damage.md`)."""
+from wowperf.storage.files import RawEntry, RawFiles, Recording, operation
 
 OPENING_POINTS = 10.0
 """What a run spends before its first key: the opening quota read, the zone, and the rankings of
@@ -227,7 +223,7 @@ def _moved(
     def holds(fight: Mapping[str, Any]) -> bool:
         try:
             return is_here(files, report_code, fight)
-        except DamagedRawFile:
+        except UNREADABLE:
             return False
 
     held = set(files.fight_ids(report_code))
@@ -335,7 +331,7 @@ def fetch_keys(
             failed.append((key, str(error)))
             continue
         except UNREADABLE as error:
-            failed.append((key, why(error)))
+            failed.append((key, why(error, files, key)))
             continue
         here.append(key)
     return Fetched(tuple(here), tuple(left), tuple(failed))

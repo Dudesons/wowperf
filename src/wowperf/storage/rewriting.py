@@ -43,7 +43,7 @@ def rewrite(database: Path, change: Callable[[Path], None]) -> None:
         _copy(database, working)
         change(working)
         _copy(working, fresh)
-        working.unlink()
+        _discard((working,))
         fresh.replace(database)
     except BaseException:
         _discard((working, fresh))

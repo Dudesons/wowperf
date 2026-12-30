@@ -20,7 +20,13 @@ from wowperf.adapters.wcl.repository import RunPart, assemble_run, read_debuff_l
 from wowperf.domain.auras import PlayerAuras
 from wowperf.domain.debuffs import DebuffLog
 from wowperf.domain.model import LoadedRun, Player
-from wowperf.storage.files import DamagedRawFile, NotInRawStore, operation
+from wowperf.keys.people import KeyId
+from wowperf.keys.raw import COMPLETED_BY
+from wowperf.storage.files import DamagedRawFile, NotInRawStore, RawFiles, operation
+
+KEY_POINTS = 30.0
+"""What one whole key costs to fetch: 27.6 on average over six, from 24.4 to 33.3, and 2.17 for
+the damage by ability (2026-12-30, design section 3 and `references/damage.md`)."""
 
 DONE_WITHOUT: dict[str, RunPart] = {
     "Talents": "talents",
@@ -43,12 +49,20 @@ store's and the core's own refusals, then what a malformed answer does to the co
 (pydantic's ValidationError is a ValueError). Each spoils its key and no other."""
 
 
-def why(error: Exception) -> str:
+def why(error: Exception, files: RawFiles, key: KeyId) -> str:
     """A key's error in words. Python's own say little without their type: a KeyError's message
-    is the missing name alone."""
+    is the missing name alone. Nor do they say what to do. Where the key has answers on disk, one
+    of them may be what broke its reader, and would break it on every run: they are named, with
+    what replaces them. Only as a possibility, since the fault may be in this program."""
     if isinstance(error, _SAID_WHOLE):
         return str(error)
-    return f"{type(error).__name__}: {error}"
+    said, folder = f"{type(error).__name__}: {error}", files.directory(*key)
+    if not folder.is_dir():
+        return said
+    return (
+        f"{said}; if the answers in {folder} are at fault, delete that folder, then "
+        f"{COMPLETED_BY}: the whole key, about {KEY_POINTS:.0f} points"
+    )
 
 
 class AbilityDamage(NamedTuple):
