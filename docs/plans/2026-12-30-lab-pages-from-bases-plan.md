@@ -1777,7 +1777,7 @@ On a branch cut from `main` once the first pull request is merged.
 **Files:**
 - Create: `src/wowperf/lab/missing_night.py`
 - Modify: `src/wowperf/cli.py`, `src/wowperf/lab/plan.py`, `src/wowperf/lab/strat_page.py`
-- Test: `tests/lab/test_missing_night.py` (new), `tests/lab/conftest.py`, `tests/lab/test_lab_cli.py`
+- Test: `tests/lab/test_missing_night.py` (new), `tests/lab/test_page_bases.py`, `tests/lab/conftest.py`, `tests/lab/test_lab_cli.py`
 
 **Interfaces:**
 - Consumes: `_opened_for_page`, `Opened`, `_base_for_page`, `_bring_up_to_date` (task 4); `read_report` (`adapters/wcl/repository.py`), `boss_fights` (`adapters/wcl/ingest.py`), `choose_boss`, `BossPulls` (`night.py`), `fetching`, `pull_here`, `provision_report` (`provision.py`), `OUR_PULL_POINTS`, `Client` (`ceiling.py`), `Raider` (`player_rows.py`), `load_into`, `windows_held` (`store.py`).
@@ -2113,6 +2113,42 @@ def test_without_credentials_a_missing_night_says_which_to_set(
     assert "WCL_CLIENT_ID" in plain(result.stderr)
 ```
 
+The help of the four pages of a night no longer says that they spend nothing, and the test that holds it changes with it:
+
+```diff
+--- a/tests/lab/test_page_bases.py
++++ b/tests/lab/test_page_bases.py
+@@ -482,15 +482,24 @@ def test_a_bucket_partly_named_stops_a_page_the_local_base_lacks_and_says_what_i
+     assert all(name in plain(result.stderr) for name in SETTINGS if name != BUCKET)
+ 
+ 
+-@pytest.mark.parametrize("page", PAGES)
+-def test_the_help_of_a_page_says_which_bases_it_reads(page: str) -> None:
++def help_of(page: str) -> str:
+     lab: Any = typer.main.get_command(app)
+-    said = " ".join(lab.commands["lab"].commands[page].help.split())
++    return " ".join(lab.commands["lab"].commands[page].help.split())
++
+ 
++def test_the_help_of_a_boss_s_page_says_that_it_spends_nothing() -> None:
+     assert (
+         "Spends nothing: reads the local base, and the shared one where that lacks something of "
+-        "the page." in said
++        "the page." in help_of("boss")
+     )
++
++
++@pytest.mark.parametrize("page", [each for each in PAGES if each != "boss"])
++def test_the_help_of_a_page_of_a_night_says_that_it_may_spend_quota(page: str) -> None:
++    said = help_of(page)
++
++    assert "Reads the local base, the shared one where that lacks something of the page," in said
++    assert "from Warcraft Logs, which spends quota; with --source, nothing is fetched." in said
+     assert "offline" not in said.lower()
+ 
+ 
+```
+
 - [ ] **Step 3: See them fail**
 
 Run: `uv run pytest -q -n auto tests/lab/test_missing_night.py`
@@ -2343,24 +2379,25 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
  PAGE_SOURCE = "Keep to one base: the local one, or the one shared in the bucket. By default the " \
      "local one where it holds what the page needs, or else both, where a bucket is named"
  
-@@ -3590,12 +3596,14 @@ WITHOUT_KILLS = (
- 
+@@ -3596,13 +3602,15 @@ SHARED_ALONE = (
  class Opened(NamedTuple):
      """The base a page is read from: the connection, None for the local base, which the page opens
--    itself; the line that says which answered, None where there was no other to ask; and how much
--    of the page it holds, None where the source was named and nobody looked."""
-+    itself; the line that says which answered, None where there was no other to ask; how much of
-+    the page it holds, None where the source was named and nobody looked; and whether it is read
-+    from a mirror the bucket did not answer for, so that the bucket may hold more."""
+     itself; the line that says which answered, None where there was no other to ask; how much of
+-    the page it holds, None where the source was named and nobody looked; and whether it is the
+-    two bases read as one."""
++    the page it holds, None where the source was named and nobody looked; whether it is the two
++    bases read as one; and whether it is read from a mirror the bucket did not answer for, so that
++    the bucket may hold more."""
  
      con: Connection | None
      answered: str | None = None
      covers: Coverage | None = None
+     both: bool = False
 +    is_old: bool = False
  
  
  def _echo_opened(opened: Opened) -> None:
-@@ -3613,21 +3621,76 @@ def _bucket_is_named() -> bool:
+@@ -3623,21 +3631,76 @@ def _bucket_is_named() -> bool:
          return True
  
  
@@ -2444,7 +2481,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
      if database is None:
          con = open_mirror(root, manifest)
      else:
-@@ -3638,7 +3701,7 @@ def _ask_shared(root: Path, database: Path | None, asks: Asks) -> tuple[Connecti
+@@ -3648,7 +3711,7 @@ def _ask_shared(root: Path, database: Path | None, asks: Asks) -> tuple[Connecti
      except BaseException:
          con.close()
          raise
@@ -2453,7 +2490,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
  
  
  @contextmanager
-@@ -3661,7 +3724,7 @@ def _opened_for_page(data_dir: Path, source: Source | None, asks: Asks) -> Itera
+@@ -3671,7 +3734,7 @@ def _opened_for_page(data_dir: Path, source: Source | None, asks: Asks) -> Itera
          return
      beside = source is None and database.is_file()
      try:
@@ -2462,16 +2499,16 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
      except StoreError as error:
          if covers is Coverage.NOTHING:
              raise
-@@ -3669,7 +3732,7 @@ def _opened_for_page(data_dir: Path, source: Source | None, asks: Asks) -> Itera
+@@ -3679,7 +3742,7 @@ def _opened_for_page(data_dir: Path, source: Source | None, asks: Asks) -> Itera
      else:
          with closing(con), drawing_from_mirror(con, root):
              answered = "the local base and the shared one" if beside else "the shared base"
--            yield Opened(con, f"{answered} answered", held)
-+            yield Opened(con, f"{answered} answered", held, is_old)
+-            yield Opened(con, f"{answered} answered", held, both=beside)
++            yield Opened(con, f"{answered} answered", held, both=beside, is_old=is_old)
          return
      yield Opened(None, alone, covers)
  
-@@ -3688,8 +3751,9 @@ def lab_night(
+@@ -3698,8 +3761,9 @@ def lab_night(
      out: Path = typer.Option(DEFAULT_LAB_OUT, help="Where to write the page"),
  ) -> None:
      """Write one boss's night page, in French, from the lab's database, and its measures as
@@ -2483,7 +2520,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
      if hasattr(sys.stdout, "reconfigure"):
          sys.stdout.reconfigure(encoding="utf-8")
      # A note or a plan refused is quoted on stderr, in its own French.
-@@ -3698,9 +3762,10 @@ def lab_night(
+@@ -3708,9 +3772,10 @@ def lab_night(
  
      try:
          code, _ = parse_report_url(report)
@@ -2496,7 +2533,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
          typer.echo(str(error), err=True)
          raise typer.Exit(1) from error
  
-@@ -3730,8 +3795,9 @@ def lab_plan(
+@@ -3740,8 +3805,9 @@ def lab_plan(
      ),
  ) -> None:
      """Draft a plan of raid cooldowns from what one of our nights did, for the raid leader to
@@ -2508,7 +2545,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
      if hasattr(sys.stdout, "reconfigure"):
          sys.stdout.reconfigure(encoding="utf-8")
      # A plan refused is quoted on stderr, with the names it holds.
-@@ -3740,9 +3806,13 @@ def lab_plan(
+@@ -3750,9 +3816,13 @@ def lab_plan(
  
      try:
          code, _ = parse_report_url(report)
@@ -2524,7 +2561,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
          typer.echo(str(error), err=True)
          raise typer.Exit(1) from error
  
-@@ -3768,8 +3838,9 @@ def lab_strat(
+@@ -3778,8 +3848,9 @@ def lab_strat(
      out: Path = typer.Option(DEFAULT_LAB_OUT, help="Where to write the page"),
  ) -> None:
      """Set one of our nights at a boss against the strategy raid-strats exported, in French and for
@@ -2536,7 +2573,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
      if hasattr(sys.stdout, "reconfigure"):
          sys.stdout.reconfigure(encoding="utf-8")
      # A strategy refused is quoted on stderr, with the names it holds.
-@@ -3778,10 +3849,13 @@ def lab_strat(
+@@ -3788,10 +3859,13 @@ def lab_strat(
  
      try:
          code, _ = parse_report_url(report)
@@ -2552,7 +2589,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
          typer.echo(str(error), err=True)
          raise typer.Exit(1) from error
  
-@@ -3863,8 +3937,10 @@ def lab_player(
+@@ -3873,8 +3947,10 @@ def lab_player(
      """Write one raider's page at a boss, in French, from the lab's database, and its measures
      as JSON beside it: what others gave them, their damage, their cycle and their survival,
      beside the players of their specialisation in the kills near the night, and what moved
@@ -2565,7 +2602,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
      if hasattr(sys.stdout, "reconfigure"):
          sys.stdout.reconfigure(encoding="utf-8")
      # A refusal lists our raiders, whose names the console's own encoding may not hold.
-@@ -3873,9 +3949,10 @@ def lab_player(
+@@ -3883,9 +3959,10 @@ def lab_player(
  
      try:
          code = None if night is None else parse_report_url(night)[0]
@@ -2583,12 +2620,12 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
 - [ ] **Step 7: See them pass**
 
 Run: `uv run pytest -q -n auto tests/lab/test_missing_night.py tests/lab/test_page_bases.py tests/lab/test_lab_cli.py`
-Expected: `375 passed`. Then `uv run ruff check .` and `uv run mypy`.
+Expected: `379 passed`. Then `uv run ruff check .` and `uv run mypy`.
 
 - [ ] **Step 8: Commit**
 
 ```bash
-git add src/wowperf/lab/missing_night.py src/wowperf/cli.py src/wowperf/lab/plan.py src/wowperf/lab/strat_page.py tests/lab/test_missing_night.py tests/lab/conftest.py tests/lab/test_lab_cli.py
+git add src/wowperf/lab/missing_night.py src/wowperf/cli.py src/wowperf/lab/plan.py src/wowperf/lab/strat_page.py tests/lab/test_missing_night.py tests/lab/test_page_bases.py tests/lab/conftest.py tests/lab/test_lab_cli.py
 git commit -m "Fetch the night a page of the lab is asked for where no base holds it" -m "Its fight list is read first, and refuses for its price alone a page that could not be drawn or a report that is not ours."
 ```
 
@@ -2618,8 +2655,8 @@ def edit(path, *pairs):
         t = t.replace(a, b)
     p.write_text(t, encoding="utf-8", newline="\n")
 edit("CLAUDE.md",
- ("The others\nare offline, but for the shared base, which those with `--source` can read.\n",
-  "A page\nmay read the shared base, and fetch a night no base holds unless given `--source`; the others\nare offline.\n"))
+ ("The others\nare offline, but for the raid's bucket.\n",
+  "A page\nmay fetch a night no base holds, unless given `--source`. The others are offline, but for the\nraid's bucket.\n"))
 edit("tests/test_skills.py",
  ('assert set(FLAG.findall(text)) == {"--boss"} <= offered_flags("lab night")',
   'assert set(FLAG.findall(text)) == {"--boss", "--source"} <= offered_flags("lab night")'))
@@ -2654,7 +2691,7 @@ print("CLAUDE.md", len(pathlib.Path("CLAUDE.md").read_text(encoding="utf-8").enc
 ```
 
 Run: `uv run pytest -q tests/test_claude_md.py tests/test_skills.py`
-Expected: `CLAUDE.md 23989`, then `109 passed`.
+Expected: `CLAUDE.md 23991`, then `109 passed`.
 
 - [ ] **Step 2: Write the end-to-end test**
 
@@ -2751,7 +2788,7 @@ Run: `uv run python -m tests.design_index docs/plans`. Expected: `the index and 
 
 - [ ] **Step 6: Run everything, commit, open the pull request**
 
-Run: `uv run ruff check .`, `uv run mypy`, `uv run pytest -q -n auto --dist worksteal`. Expected: all clean, `9760 passed`.
+Run: `uv run ruff check .`, `uv run mypy`, `uv run pytest -q -n auto --dist worksteal`. Expected: all clean, `9765 passed`.
 
 ```bash
 git add CLAUDE.md .claude/rules/lab.md README.md .claude/skills/drafting-a-lab-note/SKILL.md .claude/skills/drafting-a-player-note/SKILL.md tests/test_skills.py .env.example tests/e2e/test_lab_missing_night_e2e.py docs/plans/README.md docs/plans/2026-12-30-lab-pages-from-bases-design.md
