@@ -40,7 +40,7 @@ from wowperf.lab.mirror import drop_theirs
 from wowperf.lab.player import file_name
 from wowperf.lab.provision import provision_report
 from wowperf.lab.purge import purge
-from wowperf.lab.raw_store import RawEntry, RawStore
+from wowperf.lab.raw_store import SIDES, RawEntry, RawStore
 from wowperf.lab.records import PurgeNotes, Records
 from wowperf.lab.share import (
     TRIES,
@@ -51,7 +51,14 @@ from wowperf.lab.share import (
     read_manifest,
     withdraw,
 )
-from wowperf.lab.store import SCHEMA_VERSION, connect, load_into, open_base, open_reading
+from wowperf.lab.store import (
+    SCHEMA_VERSION,
+    connect,
+    load_into,
+    open_base,
+    open_reading,
+    pull_tables,
+)
 
 runner = CliRunner()
 
@@ -1684,6 +1691,118 @@ def test_load_all_rebuilds_both_sides_offline_and_names_no_other_guild_s_report(
     assert "3 pulls loaded into" in result.stdout
     assert "report 3 of 3 read" in result.stderr
     assert "refkillA" not in result.stdout + result.stderr
+
+
+def filed_twice(root: Path, ours: tuple[int, ...], theirs: tuple[int, ...]) -> None:
+    """The fixture's report provisioned on both sides of the raw store, and nothing loaded."""
+    provisioned(root / "raw", fight_ids=ours)
+    provisioned(root / "raw", fight_ids=theirs, side="others")
+
+
+def pulls_by_side(database: Path) -> list[tuple[object, ...]]:
+    with closing(open_reading(database)) as con:
+        return con.execute(
+            "SELECT side, report_code, fight_id FROM fights ORDER BY ALL"
+        ).fetchall()
+
+
+def tables_naming(database: Path, report_code: str, fight_id: int) -> set[str]:
+    """The tables that hold a row of this pull."""
+    with closing(open_reading(database)) as con:
+        return {
+            table for table in pull_tables()
+            if con.execute(
+                f"SELECT 1 FROM {table} WHERE report_code = ? AND fight_id = ? LIMIT 1",
+                [report_code, fight_id],
+            ).fetchall()
+        }
+
+
+@pytest.mark.parametrize("sides", [("ours", "others"), ("others", "ours")])
+def test_load_all_loads_a_report_filed_on_both_sides_as_ours_whole(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, sides: tuple[str, ...]
+) -> None:
+    copy_of(filed_twice, tmp_path, (22, 30), (22,))
+    monkeypatch.setattr("wowperf.cli.SIDES", sides)
+    before = raw_files(tmp_path)
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert pulls_by_side(tmp_path / "lab.duckdb") == [("ours", CODE, 22), ("ours", CODE, 30)]
+    assert (
+        "1 report is on both sides of the raw store: it is read as ours alone"
+        in result.stderr.splitlines()
+    )
+    assert "report 1 of 1 read" in result.stderr
+    assert "left out" not in result.stderr
+    assert raw_files(tmp_path) == before
+
+
+def two_filed_twice(root: Path) -> None:
+    """Two reports on both sides, the first with a kill our side lacks, and a kill of another
+    guild's alone. The database holds that first kill as another guild's, as a draw left it."""
+    filed_twice(root, (30,), (22, 30))
+    store = RawStore(root / "raw")
+    load_into(root / "lab.duckdb", store, "others", CODE)
+    for side in SIDES:
+        provision_report(
+            LabApi().client(), store, SECOND, fight_ids=(30,), side=side, sleep=lambda _: None
+        )
+    reference_kill(root)
+
+
+def test_load_all_leaves_out_a_pull_only_their_side_holds_of_a_report_of_ours(
+    tmp_path: Path,
+) -> None:
+    """Our own kill is no other guild's: the base keeps no row of it under their side, those an
+    earlier load made included, and the command says how to file it as ours."""
+    copy_of(two_filed_twice, tmp_path)
+    assert {"fights", "players", "casts"} <= tables_naming(tmp_path / "lab.duckdb", CODE, 22)
+    before = raw_files(tmp_path)
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert pulls_by_side(tmp_path / "lab.duckdb") == [
+        ("others", "refkillA", 22), ("ours", CODE, 30), ("ours", SECOND, 30)
+    ]
+    assert tables_naming(tmp_path / "lab.duckdb", CODE, 22) == set()
+    lines = result.stderr.splitlines()
+    assert "2 reports are on both sides of the raw store: they are read as ours alone" in lines
+    assert [line for line in lines if "left out" in line] == [
+        f"fight 22 of {CODE} left out: the raw store holds it as another guild's alone; "
+        f"`wowperf lab provision {CODE} --fight 22` fetches it as ours, and spends quota"
+    ]
+    assert "refkillA" not in result.stdout + result.stderr
+    assert raw_files(tmp_path) == before
+
+
+def test_load_all_does_not_fall_back_on_their_copy_of_a_report_of_ours(tmp_path: Path) -> None:
+    copy_of(filed_twice, tmp_path, (22, 30), (22,))
+    (tmp_path / "raw" / "ours" / CODE / "22" / "Deaths.json").unlink()
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert "fight 22 left out: Deaths" in result.stderr
+    assert pulls_by_side(tmp_path / "lab.duckdb") == [("ours", CODE, 30)]
+
+
+def test_load_all_names_every_pull_a_report_of_ours_without_one_lacks(tmp_path: Path) -> None:
+    """What a provision stopped before its first pull leaves: our fight list, and no pull."""
+    copy_of(filed_twice, tmp_path, (22,), (22, 30))
+    shutil.rmtree(tmp_path / "raw" / "ours" / CODE / "22")
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert (
+        f"fights 22 and 30 of {CODE} left out: the raw store holds them as another guild's "
+        f"alone; `wowperf lab provision {CODE} --fight 22 --fight 30` fetches them as ours, and "
+        "spends quota"
+    ) in result.stderr.splitlines()
+    assert pulls_by_side(tmp_path / "lab.duckdb") == []
 
 
 def load_two_bosses_of_theirs(root: Path) -> None:
