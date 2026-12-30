@@ -19,7 +19,7 @@ files it binds:
 | `.claude/rules/code.md` | `src/`, `tests/` | how code is written here, and what a test must be |
 | `.claude/rules/core.md` | the domain, the adapters, `cli.py`, their tests, `data/*.toml` | what the ingest, the analysers, the comparison and the pages each do |
 | `.claude/rules/ci.md` | `.github/workflows/`, `tests/parts.py`, `tests/conftest.py` | the jobs of the gate, and what to do when it is slow or red |
-| `.claude/rules/lab.md` | `src/wowperf/lab/`, `tests/lab/`, `data/lab/` | what each part of the raid lab reads and decides, and its commands in full |
+| `.claude/rules/lab.md` | `src/wowperf/lab/`, `src/wowperf/storage/`, `tests/lab/`, `data/lab/` | what each part of the raid lab reads and decides, and its commands in full |
 
 ---
 
@@ -99,8 +99,10 @@ table says otherwise:
 | The page's script | shows, hides and highlights, and shows, hides and positions pre-rendered tooltips, which start hidden; the page hides nothing else before it runs | what `.claude/rules/lab.md` lists under "What a page's script may do"; `tests/lab/page_rules.py` holds the lab's pages to the rest |
 
 The core never imports the lab. `src/wowperf/cli.py`, the composition root, is the one module
-outside `src/wowperf/lab/` that may, to register its commands. DuckDB and `obstore`
-are imported under `src/wowperf/lab/` alone. `tests/test_boundaries.py` enforces both.
+outside `src/wowperf/lab/` that may, to register its commands. What keeping a base takes, whatever it
+holds, is in `src/wowperf/storage/`: opening one, its raw answers, the point budget, one question. It
+knows no component, and the core never imports it. DuckDB is imported there and in the lab alone,
+`obstore` in the lab alone. `tests/test_boundaries.py` enforces all of it.
 
 Every page starts from the **common base**, `src/wowperf/adapters/render/base/`: `base.css`,
 the palette and the parts any page draws, and `tips.js`, the tooltip engine. It is the one folder
@@ -110,13 +112,8 @@ stays in its own `theme.css`, and what only the core draws in `report.css.j2`
 (`docs/plans/2026-12-25-common-page-base-design.md`). Every panel of a page sits in one box,
 which the engine places, and a host names one panel or several, shown in the order named.
 
-The lab reads any boss with no file and no code of its own. What only one boss has is a mechanic: a
-table of its own in the boss's file, and a folder under `src/wowperf/lab/mechanics/` that provides
-its rule, its requests, its database tables, its judgement of a pull and its sections of the two
-pages (`mechanics/base.py`). Only `mechanics/__init__.py` imports that folder, and a mechanic
-never imports another; the same boundary tests hold it. A mechanic whose tables or judgement change
-raises its own `version`, not the lab's schema's: the pages then say how many pulls the earlier
-version read, until `lab load` reads them again (`docs/plans/2026-12-22-lab-any-boss-design.md` §5).
+The lab reads any boss with no file and no code of its own. What only one boss has is a mechanic, in
+a folder of its own under `src/wowperf/lab/mechanics/`, and a mechanic never imports another.
 
 What each part of the lab reads and decides, and each of its commands in full, is in
 `.claude/rules/lab.md`.

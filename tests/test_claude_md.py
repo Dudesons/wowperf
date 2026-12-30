@@ -23,7 +23,9 @@ RULE_PATHS = {
         "src/wowperf/cli.py", "src/wowperf/domain/**/*", "src/wowperf/adapters/**/*",
         "tests/domain/**/*", "tests/adapters/**/*", "data/*.toml",
     ),
-    "lab.md": ("src/wowperf/lab/**/*", "tests/lab/**/*", "data/lab/**/*"),
+    "lab.md": (
+        "src/wowperf/lab/**/*", "src/wowperf/storage/**/*", "tests/lab/**/*", "data/lab/**/*",
+    ),
 }
 
 # A row of a table of commands: `uv run wowperf <command> ...` in its first cell.
