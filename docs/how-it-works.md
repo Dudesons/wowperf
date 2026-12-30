@@ -424,7 +424,8 @@ src/wowperf/
     ├── store.py           the DuckDB schema, and the loader that fills it from the raw store — `lab load`
     ├── views.py           the stored judgements counted and joined, never re-judged
     ├── query.py           one read-only question to the database, and what it holds — `lab query`
-    ├── bucket.py · share.py · mirror.py    the database shared as files, and an officer's copy of them — `lab export`
+    ├── bucket.py · share.py · mirror.py    the database shared as files, and an officer's copy of them
+    ├── export.py · copies.py    sends what the bucket lacks, beside others who send — `lab export`
     ├── records.py         what this machine sent to the bucket, one file per schema version
     ├── night.py · boss.py · player.py · plan.py · compress.py · purge.py    the command each is named after
     ├── *_rows.py          what one block of a page reads from the database

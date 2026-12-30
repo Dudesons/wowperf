@@ -12,8 +12,10 @@ from tests.lab.two_sides import build_two_sides
 from wowperf.adapters.config.dotenv import apply_dotenv
 from wowperf.cli import app
 from wowperf.lab.bucket import BUCKET, SETTINGS, Bucket, BucketError, open_bucket
+from wowperf.lab.export import export
 from wowperf.lab.mirror import bring_up_to_date, open_mirror
-from wowperf.lab.share import export, read_theirs, version_folder, withdraw
+from wowperf.lab.raw_store import RawStore
+from wowperf.lab.share import read_manifest, read_theirs, version_folder, withdraw
 from wowperf.lab.store import BOARD_TABLES, SCHEMA_VERSION, open_reading
 
 OWN = "WOWPERF_E2E_R2_BUCKET"
@@ -65,7 +67,7 @@ def test_a_base_goes_through_the_bucket_and_its_kills_come_back_out(
 
     base = open_reading(root / "lab.duckdb")
     try:
-        again, _ = export(base, bucket, root / ".sending")
+        again, _ = export(base, bucket, root / ".sending", RawStore(root / "raw"))
         assert (again.ours, again.others, again.size) == (0, 0, 0)
 
         mirrored = bring_up_to_date(bucket, tmp_path / "mirror")
@@ -94,5 +96,25 @@ def test_a_base_goes_through_the_bucket_and_its_kills_come_back_out(
     theirs = read_theirs(bucket)
     assert theirs.unreadable is None and theirs.kills() == 0 and not theirs.unnamed
     assert not [name for name in bucket.names(TOP) if "/others/" in name or "/board/" in name]
+    remembered = read_manifest(bucket, SCHEMA_VERSION)
+    assert remembered is not None and remembered.withdrawn
     bucket.remove(bucket.names(TOP))
     assert bucket.names("") == []
+
+
+@pytest.mark.e2e
+def test_the_bucket_takes_a_write_only_over_what_was_read(bucket: Bucket) -> None:
+    """What the memory of the other tests is trusted to do as the bucket does."""
+    name = f"{TOP}/condition.json"
+
+    assert bucket.write_over(name, b"1", None)
+    assert not bucket.write_over(name, b"2", None)
+    first = bucket.read_tagged(name)
+    assert first is not None and first[0] == b"1"
+    assert bucket.write_over(name, b"3", first[1])
+    assert not bucket.write_over(name, b"4", first[1])
+    second = bucket.read_tagged(name)
+    assert second is not None and second[0] == b"3"
+    bucket.remove([name])
+    assert not bucket.write_over(name, b"5", second[1])
+    assert bucket.read(name) is None
