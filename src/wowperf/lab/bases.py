@@ -197,7 +197,7 @@ def _read_added(
     )
 
 
-def _board_view(table: str, both: str) -> str:
+def board_view(table: str, both: str) -> str:
     """A kill board's table over the rows of the two, `priority` 0 for the shared one's: each
     guild's oldest kill, and one name for each partition."""
     if table == "guild_first_kills":
@@ -250,7 +250,7 @@ def _table_over_both(
         return shared
     names = ", ".join(name for name, _ in columns)
     if table in BOARD_TABLES:
-        return _board_view(
+        return board_view(
             table,
             f"SELECT *, 0 AS priority FROM ({shared}) "
             f"UNION ALL SELECT {names}, 1 FROM {LOCAL}.main.{table}",

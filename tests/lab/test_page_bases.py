@@ -15,6 +15,7 @@ from typer.testing import CliRunner
 
 from tests.lab.built_once import copy_of
 from tests.lab.fixture import CODE, LabApi
+from tests.lab.folder_bucket import FolderBucket
 from tests.lab.shared_night import (
     build_kills_alone,
     build_night_alone,
@@ -57,19 +58,19 @@ def lab_api(monkeypatch: pytest.MonkeyPatch) -> LabApi:
     return wire(monkeypatch, LabApi())
 
 
-class Refusing(Bucket):
+class Refusing(FolderBucket):
     """A bucket that fails when it is asked anything."""
 
     def read(self, name: str) -> bytes | None:
         raise AssertionError(f"the shared base was asked for {name}")
 
 
-class Away(Bucket):
+class Away(FolderBucket):
     def read(self, name: str) -> bytes | None:
         raise BucketUnreachable("The bucket did not answer")
 
 
-class Revoked(Bucket):
+class Revoked(FolderBucket):
     def read(self, name: str) -> bytes | None:
         raise BucketError("The bucket refused the key")
 
@@ -83,7 +84,7 @@ def share(
     root.mkdir()
     copy_of(build, root)
     folder = str(tmp_path / "bucket")
-    send(root / "lab.duckdb", Bucket(LocalStore(folder, mkdir=True)))
+    send(root / "lab.duckdb", FolderBucket(LocalStore(folder, mkdir=True)))
     monkeypatch.setattr("wowperf.cli.shared_bucket", lambda: kind(LocalStore(folder)))
 
 

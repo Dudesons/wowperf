@@ -3,9 +3,11 @@
 
 import itertools
 import json
+import os
 import re
 import shutil
 from collections.abc import Callable, Mapping, Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -13,15 +15,15 @@ import pytest
 from obstore.store import LocalStore
 
 from tests.lab.fixture import CODE
+from tests.lab.folder_bucket import FolderBucket
 from tests.lab.links import linked
 from tests.lab.two_sides import BOTH, ONE, TWINS, ULATEK, build_two_sides
 from wowperf.lab.bucket import Bucket, BucketError, BucketUnreachable
+from wowperf.lab.export import Exported, export
+from wowperf.lab.raw_store import RawStore
 from wowperf.lab.share import (
-    Exported,
     Manifest,
-    SendingStopped,
     Withdrawn,
-    export,
     finish_withdrawal,
     is_link,
     left_unsent,
@@ -33,6 +35,7 @@ from wowperf.lab.share import (
 from wowperf.lab.store import SCHEMA_VERSION, StoreError, connect, open_reading
 
 TOP = f"v{SCHEMA_VERSION}"
+RAW = RawStore(Path("no raw store"))
 
 
 @pytest.fixture(scope="module")
@@ -54,13 +57,13 @@ def folder(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def bucket(folder: Path) -> Bucket:
-    return Bucket(LocalStore(str(folder), mkdir=True))
+    return FolderBucket(LocalStore(str(folder), mkdir=True))
 
 
 def sent(database: Path, bucket: Bucket, *only: str, ours_only: bool = False) -> Exported:
     con = open_reading(database)
     try:
-        return export(con, bucket, sending(database), only=only, ours_only=ours_only)[0]
+        return export(con, bucket, sending(database), RAW, only=only, ours_only=ours_only)[0]
     finally:
         con.close()
 
@@ -76,6 +79,13 @@ def files(folder: Path) -> dict[str, int]:
         path.relative_to(folder).as_posix(): path.stat().st_mtime_ns
         for path in folder.rglob("*") if path.is_file()
     }
+
+
+def aged(folder: Path, name: str, days: float) -> None:
+    """Make a file of the bucket this much older than it is."""
+    path = folder / name
+    then = path.stat().st_mtime - days * 86_400
+    os.utime(path, (then, then))
 
 
 def reports(folder: Path) -> set[str]:
@@ -97,7 +107,7 @@ def test_an_export_sends_every_report_on_its_side_and_the_boards(
 ) -> None:
     exported = sent(database, bucket)
 
-    assert (exported.ours, exported.others, exported.withdrawn) == (1, 2, 0)
+    assert (exported.ours, exported.others) == (1, 2)
     assert exported.size == sum(
         path.stat().st_size for path in folder.rglob("*.parquet")
     )
@@ -133,7 +143,7 @@ def test_an_export_run_twice_writes_nothing_the_second_time(
 
     again = sent(database, bucket)
 
-    assert again == Exported(0, 0, 0, 0)
+    assert again == Exported(0, 0, 0)
     assert files(folder) == before
 
 
@@ -210,16 +220,15 @@ def test_ours_only_sends_no_file_of_another_guild(
     assert not any(code in (folder / TOP / "manifest.json").read_text() for code in (BOTH, ONE))
 
 
-def test_ours_only_takes_back_what_an_earlier_export_sent_of_them(
+def test_ours_only_leaves_what_the_bucket_holds_of_other_guilds(
     database: Path, bucket: Bucket, folder: Path
 ) -> None:
     sent(database, bucket)
+    before = files(folder)
 
-    exported = sent(database, bucket, ours_only=True)
+    assert sent(database, bucket, ours_only=True) == Exported(0, 0, 0)
 
-    assert exported == Exported(0, 0, 0, 3, board_withdrawn=True)
-    assert {name.split("/")[1] for name in files(folder)} == {"ours", "manifest.json"}
-    assert read_theirs(bucket).kills() == 0
+    assert files(folder) == before
 
 
 def test_a_report_only_the_bucket_holds_is_left_there(
@@ -239,11 +248,16 @@ def test_a_report_only_the_bucket_holds_is_left_there(
 def test_files_an_export_stopped_partway_had_sent_go_with_the_next(
     database: Path, bucket: Bucket, folder: Path
 ) -> None:
-    bucket.write(f"{TOP}/ours/{CODE}/abandoned/deaths.parquet", b"half a night")
+    young, old = (f"{TOP}/ours/{CODE}/{name}/deaths.parquet" for name in ("young", "old"))
+    for name in (young, old):
+        bucket.write(name, b"half a night")
+    aged(folder, young, 0.9)
+    aged(folder, old, 1.1)
 
     sent(database, bucket)
 
-    assert not [name for name in files(folder) if "abandoned" in name]
+    # The younger one may be somebody's, on its way.
+    assert [name in files(folder) for name in (young, old)] == [True, False]
 
 
 def test_an_export_over_a_lost_manifest_keeps_the_reports_of_ours_this_base_lacks(
@@ -254,6 +268,7 @@ def test_an_export_over_a_lost_manifest_keeps_the_reports_of_ours_this_base_lack
     names = [f"{TOP}/{where}/abc/deaths.parquet" for where in ("ours/nightZ", "others/refkillZ")]
     for name in names:
         bucket.write(name, b"another base's")
+        aged(folder, name, 2)
 
     # The second export finds the manifest the first one made, which names neither.
     for _ in range(2):
@@ -262,17 +277,35 @@ def test_an_export_over_a_lost_manifest_keeps_the_reports_of_ours_this_base_lack
         assert [name in files(folder) for name in names] == [True, False]
 
 
-def test_a_report_that_turns_out_to_be_another_guild_s_leaves_nothing_among_ours(
+def test_a_night_filed_here_as_another_guild_s_leaves_ours_in_the_bucket(
     database: Path, bucket: Bucket, folder: Path
 ) -> None:
+    """An officer who drew our own kill has it as another guild's."""
     sent(database, bucket)
+    before = files(folder)
     con = connect(database)
     con.execute("UPDATE fights SET side = 'others' WHERE report_code = ?", [CODE])
     con.close()
 
-    sent(database, bucket)
+    assert sent(database, bucket) == Exported(0, 0, 0, held_as_ours=1)
 
-    assert reports(folder) == {f"others/{CODE}", f"others/{BOTH}", f"others/{ONE}"}
+    assert files(folder) == before
+
+
+def test_a_night_of_ours_takes_the_place_of_the_same_one_filed_as_another_guild_s(
+    database: Path, bucket: Bucket, folder: Path
+) -> None:
+    con = connect(database)
+    con.execute("UPDATE fights SET side = 'others' WHERE report_code = ?", [CODE])
+    con.close()
+    sent(database, bucket)
+    con = connect(database)
+    con.execute("UPDATE fights SET side = 'ours' WHERE report_code = ?", [CODE])
+    con.close()
+
+    assert (sent(database, bucket).ours, len(manifest_of(bucket).reports)) == (1, 3)
+
+    assert reports(folder) == {f"ours/{CODE}", f"others/{BOTH}", f"others/{ONE}"}
 
 
 def test_an_export_stopped_between_two_reports_goes_on_from_there(
@@ -286,8 +319,8 @@ def test_an_export_stopped_between_two_reports_goes_on_from_there(
 
     con = open_reading(database)
     try:
-        with pytest.raises(Stopped, match="report 1 of 3 sent"):
-            export(con, bucket, sending(database), say=stop)
+        with pytest.raises(Stopped, match="report 1 of 3 done"):
+            export(con, bucket, sending(database), RAW, say=stop)
     finally:
         con.close()
     assert [report.report_code for report in manifest_of(bucket).reports] == [CODE]
@@ -314,7 +347,7 @@ def test_an_export_tells_of_a_report_before_any_of_its_files_goes(
 
     try:
         with pytest.raises(Stopped):
-            export(con, bucket, sending(database), before_sending=note)
+            export(con, bucket, sending(database), RAW, before_sending=note)
     finally:
         con.close()
 
@@ -337,7 +370,7 @@ def test_an_export_tells_of_a_report_s_former_rows_too_until_they_are_swept(
     told: list[Manifest] = []
     con = open_reading(database)
     try:
-        _, manifest = export(con, bucket, sending(database), before_sending=told.append)
+        _, manifest = export(con, bucket, sending(database), RAW, before_sending=told.append)
     finally:
         con.close()
 
@@ -371,12 +404,12 @@ def test_an_export_tells_of_the_boards_and_nothing_where_nothing_goes(
     told: list[Manifest] = []
     con = open_reading(database)
     try:
-        _, manifest = export(con, bucket, sending(database), before_sending=told.append)
+        _, manifest = export(con, bucket, sending(database), RAW, before_sending=told.append)
         assert len(told) == 4
         assert told[-1].board == manifest.board is not None
         assert told[-1].reports == manifest.reports
 
-        export(con, bucket, sending(database), before_sending=told.append)
+        export(con, bucket, sending(database), RAW, before_sending=told.append)
         assert len(told) == 4
     finally:
         con.close()
@@ -480,7 +513,7 @@ def test_files_no_manifest_ever_named_go_with_a_withdrawal(bucket: Bucket, folde
 
     assert withdraw(bucket).kills == 0
 
-    assert files(folder) == {}
+    assert set(files(folder)) == {f"{TOP}/manifest.json"}
 
 
 def test_a_mechanic_whose_tables_another_version_made_is_left_out(
@@ -596,14 +629,11 @@ def test_ours_only_sends_our_reports_beside_an_unreadable_version(
     con = connect(database)
     con.execute("UPDATE deaths SET killer_id = 4242 WHERE report_code = ?", [CODE])
     con.close()
-    before = manifest_of(bucket).reports[0]
+    before = under(folder, OLDER)
 
-    with pytest.raises(BucketError, match=f"{OLDER}/manifest.json"):
-        sent(database, bucket, ours_only=True)
+    assert sent(database, bucket, ours_only=True).ours == 1
 
-    [ours] = manifest_of(bucket).reports
-    assert ours.report_code == CODE and ours.digest != before.digest
-    assert not of_others(folder, TOP)
+    assert under(folder, OLDER) == before
 
 
 def test_ours_only_sends_nothing_over_an_unreadable_current_version(
@@ -614,7 +644,7 @@ def test_ours_only_sends_nothing_over_an_unreadable_current_version(
     (folder / TOP / "manifest.json").write_bytes(UNREADABLE)
     before = under(folder, TOP)
 
-    with pytest.raises(BucketError, match=f"v1/manifest.json.*{TOP}/manifest.json"):
+    with pytest.raises(BucketError, match=f"{TOP}/manifest.json"):
         sent(database, bucket, ours_only=True)
 
     assert under(folder, TOP) == before
@@ -623,11 +653,11 @@ def test_ours_only_sends_nothing_over_an_unreadable_current_version(
 def test_a_bucket_that_does_not_answer_stops_a_withdrawal_at_once(
     database: Path, bucket: Bucket, folder: Path
 ) -> None:
-    class Silent(Bucket):
-        def read(self, name: str) -> bytes | None:
+    class Silent(FolderBucket):
+        def read_tagged(self, name: str) -> tuple[bytes, str] | None:
             if name.startswith(f"{OLDER}/"):
                 raise BucketUnreachable("The bucket did not answer")
-            return super().read(name)
+            return super().read_tagged(name)
 
     sent(database, bucket)
     copied_to(folder, OLDER)
@@ -748,19 +778,6 @@ def test_a_version_s_folder_written_otherwise_is_named_and_left(
     assert not of_others(folder, TOP)
 
 
-def test_ours_only_sends_our_reports_beside_a_folder_written_otherwise(
-    database: Path, bucket: Bucket, folder: Path
-) -> None:
-    sent(database, bucket)
-    copied_to(folder, f"v0{SCHEMA_VERSION}")
-    (folder / TOP / "manifest.json").unlink()
-
-    with pytest.raises(BucketError, match=f"v0{SCHEMA_VERSION}/"):
-        sent(database, bucket, ours_only=True)
-
-    assert [report.report_code for report in manifest_of(bucket).reports] == [CODE]
-
-
 def test_a_kill_held_at_two_versions_counts_once_at_its_larger_count(
     database: Path, bucket: Bucket, folder: Path
 ) -> None:
@@ -821,34 +838,7 @@ def test_a_version_that_lost_its_manifest_keeps_our_files(
 
     act(bucket)
 
-    assert set(files(folder)) == ours
-
-
-@pytest.mark.parametrize("stopped", ["read", "remove"])
-def test_an_ours_only_the_bucket_stops_beside_its_sending_tells_the_kills_are_out(
-    database: Path, bucket: Bucket, folder: Path, stopped: str
-) -> None:
-    """At the manifest read again once the kills are out, and at the sweep that ends it."""
-    sent(database, bucket)
-
-    class StoppedOnceOut(Bucket):
-        def _met(self, call: str) -> None:
-            if call == stopped and not of_others(folder, TOP):
-                raise BucketUnreachable("The bucket did not answer")
-
-        def read(self, name: str) -> bytes | None:
-            self._met("read")
-            return super().read(name)
-
-        def remove(self, names: Sequence[str]) -> None:
-            self._met("remove")
-            super().remove(names)
-
-    with pytest.raises(SendingStopped, match="did not answer") as raised:
-        sent(database, StoppedOnceOut(LocalStore(str(folder))), ours_only=True)
-
-    assert raised.value.what == "the export of our reports did not end"
-    assert raised.value.left is None
+    assert set(files(folder)) == {*ours, f"{TOP}/manifest.json"}
 
 
 def test_ours_only_refuses_a_named_report_of_another_guild_without_repeating_it(
@@ -889,7 +879,7 @@ def test_what_an_export_writes_before_it_goes_is_in_its_own_folder(
     """An export that is killed leaves there what it was sending, and nowhere else."""
     beside: list[Path] = []
 
-    class Watched(Bucket):
+    class Watched(FolderBucket):
         def send(self, files: Mapping[str, Path]) -> None:
             beside.extend(files.values())
             assert left_unsent(sending(database))
@@ -909,7 +899,7 @@ def test_an_export_starts_by_emptying_its_folder_even_with_nothing_to_send(
     left.parent.mkdir(parents=True)
     left.write_bytes(b"a kill")
 
-    assert sent(database, bucket) == Exported(0, 0, 0, 0)
+    assert sent(database, bucket) == Exported(0, 0, 0)
 
     assert not left.exists()
 
@@ -940,7 +930,7 @@ def test_a_board_whose_rows_changed_is_sent_again(
     former = manifest_of(bucket).board
     assert former is not None
     con = connect(database)
-    con.execute("UPDATE partitions SET name = 'renamed'")
+    con.execute("UPDATE guild_first_kills SET kill_start_ms = kill_start_ms - 1")
     con.close()
 
     exported = sent(database, bucket)
@@ -956,7 +946,7 @@ class Stopped(Exception):
     """A run cut at one of its calls to the bucket."""
 
 
-class Stopping(Bucket):
+class Stopping(FolderBucket):
     """Counts the calls, and stops at the n-th: before it, or halfway through what takes files."""
 
     def __init__(self, folder: Path, stop_at: int = 0) -> None:
@@ -977,9 +967,21 @@ class Stopping(Bucket):
         self._called()
         return super().read(name)
 
-    def write(self, name: str, content: bytes) -> None:
+    def read_tagged(self, name: str) -> tuple[bytes, str] | None:
+        self._called()
+        return super().read_tagged(name)
+
+    def write_over(self, name: str, content: bytes, tag: str | None) -> bool:
         self._called(call="write")
-        super().write(name, content)
+        return super().write_over(name, content, tag)
+
+    def fetch(self, files: Mapping[str, Path]) -> None:
+        self._called()
+        super().fetch(files)
+
+    def dates(self, folder: str) -> dict[str, datetime]:
+        self._called()
+        return super().dates(folder)
 
     def send(self, files: Mapping[str, Path]) -> None:
         some = dict(list(files.items())[: len(files) // 2])
@@ -1010,15 +1012,17 @@ def every_named_file_is_there(folder: Path) -> None:
                 assert (path.parent / where / f"{table}.parquet").is_file(), (where, table)
 
 
-def state(folder: Path) -> tuple[set[str], object]:
-    """The files and what the manifests name, their dates aside."""
+def state(folder: Path) -> tuple[set[tuple[str, str]], object]:
+    """The files, each by its report and its table, and what the manifests name, their dates and
+    the folders' random parts aside."""
     manifests = {}
     for path in folder.glob("v*/manifest.json"):
         manifest = Manifest.model_validate_json(path.read_bytes())
         manifests[path.parent.name] = (
-            {(report.report_code, report.folder) for report in manifest.reports}, manifest.board,
+            {(report.report_code, report.digest) for report in manifest.reports},
+            manifest.board and manifest.board.digest,
         )
-    return set(files(folder)), manifests
+    return {(name.rpartition("/")[0][:-8], Path(name).name) for name in files(folder)}, manifests
 
 
 @pytest.mark.parametrize("run", ["first", "changed", "ours_only", "withdraw"])
@@ -1035,7 +1039,7 @@ def test_a_run_stopped_at_any_call_names_no_missing_file_and_the_next_one_finish
         sent(database, Stopping(start))
         con = connect(database)
         con.execute("UPDATE deaths SET killer_id = 4242 WHERE report_code IN (?, ?)", [CODE, ONE])
-        con.execute("UPDATE partitions SET name = 'renamed'")
+        con.execute("UPDATE guild_first_kills SET kill_start_ms = kill_start_ms - 1")
         con.close()
     con = open_reading(database)
 
@@ -1043,7 +1047,7 @@ def test_a_run_stopped_at_any_call_names_no_missing_file_and_the_next_one_finish
         if run == "withdraw":
             withdraw(bucket)
         else:
-            export(con, bucket, sending(database), ours_only=run == "ours_only")
+            export(con, bucket, sending(database), RAW, ours_only=run == "ours_only")
 
     try:
         shutil.copytree(start, wanted)
@@ -1056,6 +1060,10 @@ def test_a_run_stopped_at_any_call_names_no_missing_file_and_the_next_one_finish
                 break
             except Stopped:
                 every_named_file_is_there(cut)
+            # A day later, what it had sent is nobody's.
+            for name in files(cut):
+                if "manifest" not in name:
+                    aged(cut, name, 2)
             act(Stopping(cut))
             assert state(cut) == state(wanted), stop_at
     finally:
