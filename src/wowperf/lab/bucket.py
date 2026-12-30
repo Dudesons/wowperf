@@ -1,6 +1,7 @@
 # ABOUTME: The private bucket the lab's base is shared through: its settings, and files in and out.
 # ABOUTME: It knows no table and no report: what goes in it, and where, is `share.py`'s to say.
 
+import hashlib
 import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -112,6 +113,12 @@ def _asked(what: str) -> Iterator[None]:
         raise _said(what, error) from error
 
 
+def _tag_of(content: bytes) -> str:
+    """The tag of one file's content: the MD5 of its bytes, quoted as S3 and R2 quote the tag of a
+    single put. The tag is judged on the content, never on a store's own tag alone."""
+    return f'"{hashlib.md5(content, usedforsecurity=False).hexdigest()}"'
+
+
 class Bucket:
     """Files under names, in a bucket or, in the tests, in a folder: the same calls reach both.
     `files` is the client `send` and `fetch` ask, where theirs is not the one of all the rest."""
@@ -130,16 +137,13 @@ class Bucket:
                 return None
 
     def read_tagged(self, name: str) -> tuple[bytes, str] | None:
-        """One file's content with the tag of that very version of it, None where there is none."""
+        """One file's content with the tag of that very content, None where there is none."""
         with _asked(f"read {name}"):
             try:
-                answer = obstore.get(self._store, name)
+                content = bytes(obstore.get(self._store, name).bytes())
             except FileNotFoundError:
                 return None
-            tag = answer.meta["e_tag"]
-            if tag is None:
-                raise BucketError(f"The bucket gave no tag for {name}, so it cannot be changed")
-            return bytes(answer.bytes()), tag
+            return content, _tag_of(content)
 
     def write(self, name: str, content: bytes) -> None:
         with _asked(f"write {name}"):
@@ -163,7 +167,16 @@ class Bucket:
         return True
 
     def _put_over(self, name: str, content: bytes, tag: str | None) -> None:
-        obstore.put(self._store, name, content, mode="create" if tag is None else {"e_tag": tag})
+        if tag is None:
+            obstore.put(self._store, name, content, mode="create")
+            return
+        # The store's own tag holds the write to the version read at the moment of the write; the
+        # content must also be the one `tag` names, since a store's own tag can be shared by two
+        # writes of one size (a local folder's is its date and size).
+        answer = obstore.get(self._store, name)
+        if _tag_of(bytes(answer.bytes())) != tag:
+            raise PreconditionError("it is another version")
+        obstore.put(self._store, name, content, mode={"e_tag": answer.meta["e_tag"]})
 
     def send(self, files: Mapping[str, Path]) -> None:
         """Write each local file under its name; the first refusal stops the lot.
@@ -196,8 +209,7 @@ class Bucket:
 
     def names(self, folder: str) -> list[str]:
         """Every file under a folder, at any depth."""
-        with _asked(f"list {folder}"):
-            return [entry["path"] for page in obstore.list(self._store, folder) for entry in page]
+        return list(self.dates(folder))
 
     def dates(self, folder: str) -> dict[str, datetime]:
         """Every file under a folder, at any depth, with when it was written, by the bucket's own
