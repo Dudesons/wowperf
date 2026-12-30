@@ -1419,6 +1419,18 @@ def open_reading(database: Path) -> Connection:
     raise SchemaOutdated(_outdated(database, found))
 
 
+def attach_base(con: Connection, database: Path, name: str) -> None:
+    """Attach the database to one in memory, to read it alone under `name`, once no other process
+    is writing it. The caller has read it with `open_reading`, which checks its version."""
+    quoted = database.resolve().as_posix().replace("'", "''")
+    try:
+        _patiently(database, lambda: con.execute(f"ATTACH '{quoted}' AS {name} (READ_ONLY)"))
+    except duckdb.Error as error:
+        raise DatabaseUnavailable(
+            f"The lab database at {database} could not be read beside the shared one: {error}"
+        ) from error
+
+
 def open_question(database: Path) -> Connection:
     """`open_reading`, with this code's own views and macros, and a table it declares and the
     database lacks, empty, as `connect` would have made them.

@@ -2,7 +2,7 @@
 # ABOUTME: It fetches what it lacks, drops what the manifest no longer names, and adds no row.
 
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
@@ -298,7 +298,7 @@ def drop_theirs(root: Path) -> None:
         ) from refused[0]
 
 
-def _files(root: Path, manifest: Manifest, table: str) -> list[str]:
+def table_files(root: Path, manifest: Manifest, table: str) -> list[str]:
     """The files that hold a table's rows. A mechanic's files another version of it wrote are left
     out: their columns may differ."""
     top = root / version_folder(manifest.schema_version)
@@ -317,7 +317,7 @@ def _files(root: Path, manifest: Manifest, table: str) -> list[str]:
     ]
 
 
-def _table_view(columns: tuple[Column, ...], files: list[str]) -> str:
+def rows_in_files(columns: tuple[Column, ...], files: list[str]) -> str:
     """A table's rows over its files, or no row of the same columns where there is no file."""
     if not files:
         empty = ", ".join(f"CAST(NULL AS {kind}) AS {name}" for name, kind in columns)
@@ -379,21 +379,30 @@ def reading_mirror(con: Connection, root: Path) -> Iterator[None]:
         raise
 
 
-def open_mirror(root: Path, manifest: Manifest) -> Connection:
-    """A database in memory with every table of the lab, read from the mirror's files, and every
-    view of it, made as `connect` makes them."""
-    con = duckdb.connect(config=OFFLINE)
+def views_over(con: Connection, root: Path, tables: Mapping[str, str]) -> None:
+    """Give a database in memory every table of the lab, each a view whose text `tables` holds and
+    reads the files of the mirror at `root`, and over them every view of the lab, made as `connect`
+    makes them."""
     try:
-        create_views(con, {
-            table: _table_view(columns, _files(root, manifest, table))
-            for table, columns in declared_tables().items()
-        })
+        create_views(con, tables)
         make_views(con)
         # The views open the mirror's files at each question, so they have to answer still where
         # whoever asks it turns `enable_external_access` off. Nothing changes until then, and
         # DuckDB refuses to add a folder once it is off.
         con.execute("SET allowed_directories = $1", [[root.as_posix()]])
     except (duckdb.Error, UnicodeDecodeError) as error:
-        con.close()
         raise _damaged(root) from error
+
+
+def open_mirror(root: Path, manifest: Manifest) -> Connection:
+    """The lab read from the mirror's files alone."""
+    con = duckdb.connect(config=OFFLINE)
+    try:
+        views_over(con, root, {
+            table: rows_in_files(columns, table_files(root, manifest, table))
+            for table, columns in declared_tables().items()
+        })
+    except BaseException:
+        con.close()
+        raise
     return con

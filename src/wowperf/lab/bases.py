@@ -1,0 +1,122 @@
+# ABOUTME: The local base and the shared one, read as one base for a page of the lab.
+# ABOUTME: Each report comes whole from one of the two; neither is changed.
+
+from collections.abc import Collection, Mapping
+from pathlib import Path
+from typing import NamedTuple
+
+import duckdb
+
+from wowperf.lab import mechanics
+from wowperf.lab.database import Connection, holds
+from wowperf.lab.mirror import rows_in_files, table_files, views_over
+from wowperf.lab.share import Manifest
+from wowperf.lab.store import (
+    BOARD_TABLES,
+    OFFLINE,
+    TABLES,
+    attach_base,
+    declared_tables,
+    open_reading,
+)
+
+LOCAL = "held"
+"""The name the local base is attached under, beside the mirror's files."""
+
+
+class _Local(NamedTuple):
+    """The local base as it is about to be read beside the mirror: the pulls of each of its
+    reports, whether the report is ours, and the tables that hold the columns declared."""
+
+    reports: Mapping[str, tuple[bool, int]]
+    tables: frozenset[str]
+
+
+def _read_local(database: Path) -> _Local:
+    con = open_reading(database)
+    try:
+        reports = {
+            str(code): (bool(ours), int(pulls)) for code, ours, pulls in con.execute(
+                "SELECT report_code, bool_or(side = 'ours'), count(*) FROM fights "
+                "GROUP BY report_code"
+            ).fetchall()
+        }
+        tables = [table for table, columns in TABLES.items() if holds(con, {table: columns})]
+        for mechanic in mechanics.MECHANICS:
+            # Those another version of the mechanic made are left out, as the mirror's are.
+            if holds(con, mechanic.tables):
+                tables += mechanic.tables
+        return _Local(reports, frozenset(tables))
+    finally:
+        con.close()
+
+
+def from_local(
+    local: Mapping[str, tuple[bool, int]], manifest: Manifest
+) -> frozenset[str]:
+    """The reports read from the local base: those it alone holds, and of those held on both
+    sides, each that is ours where the other's is not, or else that has as many pulls or more."""
+    shared = {
+        report.report_code: (report.side == "ours", report.pulls) for report in manifest.reports
+    }
+    return frozenset(
+        code for code, held in local.items() if code not in shared or held >= shared[code]
+    )
+
+
+def _board_view(table: str, both: str) -> str:
+    """A kill board's table over the rows of the two, `priority` 0 for the shared one's: each
+    guild's oldest kill, and one name for each partition."""
+    if table == "guild_first_kills":
+        return (
+            "SELECT encounter_id, difficulty, wcl_partition, size, guild_id, "
+            f"min(kill_start_ms) AS kill_start_ms FROM ({both}) GROUP BY ALL"
+        )
+    return (
+        "SELECT encounter_id, wcl_partition, arg_min(name, priority) AS name "
+        f"FROM ({both}) GROUP BY ALL"
+    )
+
+
+def _table_over_both(
+    table: str, root: Path, manifest: Manifest, codes: Collection[str], in_local: bool
+) -> str:
+    """The rows of a table, `manifest` naming the reports the mirror is read for and `codes` those
+    the local base is."""
+    columns = declared_tables()[table]
+    shared = rows_in_files(columns, table_files(root, manifest, table))
+    if not in_local:
+        return shared
+    names = ", ".join(name for name, _ in columns)
+    if table in BOARD_TABLES:
+        return _board_view(
+            table,
+            f"SELECT *, 0 AS priority FROM ({shared}) "
+            f"UNION ALL SELECT {names}, 1 FROM {LOCAL}.main.{table}",
+        )
+    kept = ", ".join("'" + code.replace("'", "''") + "'" for code in sorted(codes))
+    return (
+        f"{shared} UNION ALL SELECT {names} FROM {LOCAL}.main.{table} "
+        f"WHERE report_code IN ({kept})"
+    ) if kept else shared
+
+
+def open_both(root: Path, manifest: Manifest, database: Path) -> Connection:
+    """The local base and the mirror at `root` read as one, in memory: every table of the lab, each
+    report whole from one of the two, and this code's views over them. Neither is changed."""
+    local = _read_local(database)
+    codes = from_local(local.reports, manifest)
+    rest = manifest.model_copy(update={
+        "reports": tuple(each for each in manifest.reports if each.report_code not in codes)
+    })
+    con = duckdb.connect(config=OFFLINE)
+    try:
+        attach_base(con, database, LOCAL)
+        views_over(con, root, {
+            table: _table_over_both(table, root, rest, codes, table in local.tables)
+            for table in declared_tables()
+        })
+    except BaseException:
+        con.close()
+        raise
+    return con
