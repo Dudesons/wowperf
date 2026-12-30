@@ -30,7 +30,12 @@ healing done depends on how much damage the group took.
 Everything that touches the network lives in `src/wowperf/adapters/wcl/`: OAuth client
 credentials, the GraphQL client, event pagination, and the ingest that turns a response into
 the domain model. Responses are cached to disk in two tiers — the analysed run is kept for
-good, leaderboard rows and reference runs expire after a day. An events page, or a report's
+good, leaderboard rows and reference runs expire after a day. The analysed report's fight list is
+kept for good only once it was read a week after the report's last event: until then each command
+asks for it once, because a group can log its next night into the same report. A list that changed
+has the names and actors of the report forgotten, and every answer kept by a fight's id alone where
+that fight's window moved (`growing_report.py`); a request that names a fight and not its window
+belongs in that file's list. An events page, or a report's
 list of fights, actors or abilities, that comes back null is never cached, and one found in the
 cache is asked for again (`answers.py`). Every query records what it cost from the API's own
 quota reading, so every command that touches the network closes by printing where the run's
