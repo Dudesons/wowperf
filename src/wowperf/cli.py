@@ -166,6 +166,7 @@ from wowperf.keys.people import Kind, Person, keep, read_people, with_key, write
 from wowperf.keys.purge import leaving, on_disk, remove_guest
 from wowperf.keys.raw import COMPLETED_BY, is_fetched, key_files
 from wowperf.keys.raw import keys_held as keys_in
+from wowperf.keys.samples import Sample, read_samples
 from wowperf.keys.streams import KEY_POINTS
 from wowperf.keys.tables import open_question as open_keys
 from wowperf.keys.tables import relations as key_relations
@@ -294,6 +295,7 @@ DEFAULT_KEYS_DIR = Path("keys-data")
 KEYS_DATABASE = "keys.duckdb"
 KEYS_RAW_SUBDIR = "raw"
 KEYS_PEOPLE = "people.toml"
+KEYS_SAMPLES = "samples.json"
 
 REFERENCE_CACHE_SUBDIR = "references"
 REFERENCE_CACHE_SECONDS = 24 * 3600.0
@@ -5521,19 +5523,22 @@ def _purge_bucket(
 
 
 class _KeysHeld(NamedTuple):
-    """Where the keys are kept, and who they are kept for."""
+    """Where the keys are kept, who they are kept for, and the samples they are in."""
 
     people_file: Path
+    samples_file: Path
     database: Path
     files: RawFiles
     people: tuple[Person, ...]
+    samples: tuple[Sample, ...]
 
 
 def _keys_held(data_dir: Path) -> _KeysHeld:
-    people_file = data_dir / KEYS_PEOPLE
+    people_file, samples_file = data_dir / KEYS_PEOPLE, data_dir / KEYS_SAMPLES
     return _KeysHeld(
-        people_file, data_dir / KEYS_DATABASE, key_files(data_dir / KEYS_RAW_SUBDIR),
-        read_people(people_file),
+        people_file, samples_file, data_dir / KEYS_DATABASE,
+        key_files(data_dir / KEYS_RAW_SUBDIR), read_people(people_file),
+        read_samples(samples_file),
     )
 
 
@@ -5680,8 +5685,10 @@ def keys_add(
             capped, kept.files, [one.key for one in chosen.keys], reserve=reserve, say=say,
             answered=lambda: answers.append(None),
         )
-        loading = keys_to_load(kept.database, kept.files, people, fetched.here, fetched.left)
-        summary = load_keys(kept.database, kept.files, people, loading)
+        loading = keys_to_load(
+            kept.database, kept.files, people, kept.samples, fetched.here, fetched.left
+        )
+        summary = load_keys(kept.database, kept.files, people, kept.samples, loading)
     except (ValueError, WclError, httpx.HTTPError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
@@ -5702,7 +5709,7 @@ def keys_load(
     ctx: typer.Context,
     data_dir: Path = typer.Option(DEFAULT_KEYS_DIR, help="Where the keys and the base live"),
 ) -> None:
-    """Rebuild the base from the raw answers and the file of people. Offline."""
+    """Rebuild the base from the raw answers and the files of people and of samples. Offline."""
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
@@ -5714,7 +5721,7 @@ def keys_load(
             raise ValueError(
                 f"No key is kept under {data_dir}: `wowperf keys add <character-url>` keeps some"
             )
-        summary = load_keys(kept.database, kept.files, kept.people)
+        summary = load_keys(kept.database, kept.files, kept.people, kept.samples)
     except (ValueError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error

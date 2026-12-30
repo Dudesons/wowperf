@@ -1,5 +1,5 @@
-# ABOUTME: What the base of Mythic+ keys holds: its tables, its view, and how it is opened.
-# ABOUTME: Every row comes from the raw answers and the file of people, so it can be rebuilt.
+# ABOUTME: What the base of Mythic+ keys holds: its tables, its views, and how it is opened.
+# ABOUTME: Every row comes from the raw answers and the files beside them, so it can be rebuilt.
 
 from collections.abc import Mapping
 from pathlib import Path
@@ -10,7 +10,7 @@ from wowperf.storage.findings import FINDINGS
 from wowperf.storage.opening import Blueprint
 from wowperf.storage.question import Relation
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 """Raised when a table's columns or what fills them change: a base of another version is refused,
 with how to rebuild it."""
 
@@ -20,7 +20,7 @@ _PACK: tuple[Column, ...] = (("pack", "INTEGER"),)
 KEY_TABLES: dict[str, tuple[Column, ...]] = {
     # A time ending in `_ms` or named `ts` counts from the report's start, as the log does.
     # `started_at` is the key's own start on the clock, in UTC. `chests` is 0 on a key over time.
-    # `zone_id` is NULL for a key nobody of `people.toml` holds.
+    # `zone_id` is NULL for a key neither `people.toml` nor `samples.json` holds.
     "keys": (
         *FIGHT_KEY,
         ("zone_id", "INTEGER"),
@@ -194,31 +194,94 @@ PEOPLE_TABLES: dict[str, tuple[Column, ...]] = {
 }
 """The tables `people.toml` fills."""
 
-TABLES: Mapping[str, tuple[Column, ...]] = {**KEY_TABLES, **PEOPLE_TABLES}
+_SAMPLE: tuple[Column, ...] = (
+    ("region", "VARCHAR"),
+    ("realm", "VARCHAR"),
+    ("name", "VARCHAR"),
+    ("encounter_id", "INTEGER"),
+    ("spec", "VARCHAR"),
+    ("kind", "VARCHAR"),
+)
+"""Which sample a row is of: whose, at which dungeon, for which specialisation, and `level`, the
+players nearest their score in their region, or `best`, the first of the world's board."""
 
-VIEWS = {
-    "runs": """
-        SELECT p.name AS character, p.realm, p.region, p.kind, k.*, a.actor_id, a.class_name,
-               a.spec, a.role, a.item_level,
-               CASE WHEN pk.actor_id IS NOT NULL THEN
+SAMPLE_TABLES: dict[str, tuple[Column, ...]] = {
+    # `score` is the character's own when the sample was first drawn. `held` under `wanted` is a
+    # sample that came up short, and `missing` says why one could not be drawn, NULL otherwise.
+    # `unreadable` counts the players drawn whose key could not be read.
+    "samples": (
+        *_SAMPLE,
+        ("zone_id", "INTEGER"),
+        ("dungeon", "VARCHAR"),
+        ("keystone_level", "INTEGER"),
+        ("class_name", "VARCHAR"),
+        ("score", "DOUBLE"),
+        ("wanted", "INTEGER"),
+        ("held", "INTEGER"),
+        ("unreadable", "INTEGER"),
+        ("missing", "VARCHAR"),
+    ),
+    # `actor_id` is who the player drawn is in the key, NULL where its party holds no one of
+    # their name, and for a key the base holds no rows of, which `reference_runs` leaves out.
+    "reference_keys": (
+        *FIGHT_KEY,
+        *_SAMPLE,
+        ("player_name", "VARCHAR"),
+        ("player_server", "VARCHAR"),
+        ("player_region", "VARCHAR"),
+        ("score", "DOUBLE"),
+        ("drawn", "DATE"),
+        ("actor_id", "INTEGER"),
+    ),
+}
+"""The tables `samples.json` fills."""
+
+TABLES: Mapping[str, tuple[Column, ...]] = {**KEY_TABLES, **PEOPLE_TABLES, **SAMPLE_TABLES}
+
+_KEY_AND_PLAYER = """
+               k.*, a.actor_id, a.class_name, a.spec, a.role, a.item_level,
+               CASE WHEN held.actor_id IS NOT NULL THEN
                    (SELECT count(*) FROM deaths d
                     WHERE d.report_code = k.report_code AND d.fight_id = k.fight_id
-                      AND d.actor_id = pk.actor_id)
+                      AND d.actor_id = held.actor_id)
                END AS own_deaths,
                (SELECT count(*) FROM deaths d
                 WHERE d.report_code = k.report_code AND d.fight_id = k.fight_id) AS party_deaths
-        FROM people_keys pk
-        JOIN people p USING (region, realm, name)
+"""
+_ITS_PLAYER = """
         JOIN keys k USING (report_code, fight_id)
-        LEFT JOIN players a ON a.report_code = pk.report_code AND a.fight_id = pk.fight_id
-                           AND a.actor_id = pk.actor_id
+        LEFT JOIN players a ON a.report_code = held.report_code AND a.fight_id = held.fight_id
+                           AND a.actor_id = held.actor_id
+"""
+
+VIEWS = {
+    "runs": f"""
+        SELECT p.name AS character, p.realm, p.region, p.kind, {_KEY_AND_PLAYER}
+        FROM people_keys held
+        JOIN people p USING (region, realm, name)
+        {_ITS_PLAYER}
+    """,
+    "reference_runs": f"""
+        SELECT held.name AS character, held.realm, held.region, held.kind AS sample,
+               held.spec AS sample_spec, held.player_name, held.player_server,
+               held.player_region, held.score, held.drawn, {_KEY_AND_PLAYER}
+        FROM reference_keys held
+        {_ITS_PLAYER}
     """,
 }
 
-VIEW_NOTES = {
+NOTES = {
+    "keys": "`keystone_time_ms` is the key's official time, what its deaths added included, and "
+    "not the dungeon's time limit, which the log does not give",
+    "samples": "one row for each sample drawn for a character: `held` under `wanted` is one that "
+    "came up short, and `missing` says why one could not be drawn",
     "runs": "one row for each key of each character followed: the key, who they were in it, "
     "and the deaths, their own and the party's; `actor_id` and `own_deaths` are NULL where the "
     "party holds no one of their name",
+    "reference_runs": "one row for each player of each sample drawn for a character: the key they "
+    "were drawn for, who they were in it, and the deaths, their own and the party's; `sample` is "
+    "`level`, the players nearest the character's score in their region, or `best`, the first of "
+    "the world's board",
 }
 
 
@@ -257,10 +320,10 @@ def open_base(database: Path) -> Connection:
 
 
 def open_question(database: Path) -> Connection:
-    """The base open to read alone, with this code's view (`opening.open_question`)."""
+    """The base open to read alone, with this code's views (`opening.open_question`)."""
     return opening.open_question(database, KEYS)
 
 
 def relations(con: Connection) -> tuple[Relation, ...]:
-    """Every table of the base, then its view, by name (`question.relations`)."""
-    return question.relations(con, VIEW_NOTES, TABLES)
+    """Every table of the base, then its views, by name (`question.relations`)."""
+    return question.relations(con, NOTES, TABLES)

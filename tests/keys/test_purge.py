@@ -52,7 +52,7 @@ def kept(tmp_path: Path, people: tuple[Person, ...]) -> tuple[RawFiles, Path, Pa
     keys = sorted({key for one in people for key in one.held})
     fetch_keys(KeysApi().client(), files, keys, sleep=no_wait, now=lambda: WHEN)
     write_people(path, people)
-    load_keys(base, files, people)
+    load_keys(base, files, people, ())
     return files, path, base
 
 

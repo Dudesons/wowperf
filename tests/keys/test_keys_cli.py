@@ -1,4 +1,4 @@
-# ABOUTME: The four commands of `wowperf keys`, through the real wiring over the fixture's API.
+# ABOUTME: `keys add`, `load`, `query` and `purge`, through the real wiring over the fixture's API.
 # ABOUTME: What each prints, what each refuses before spending, and what it leaves on disk.
 
 import re
@@ -512,13 +512,15 @@ def test_one_s_own_keys_are_not_purged(api: KeysApi) -> None:
     assert refused.exit_code == 1 and "kept as yours" in refused.output
 
 
-def test_the_schema_names_every_table_and_the_view(api: KeysApi) -> None:
+def test_the_schema_names_every_table_and_every_view(api: KeysApi) -> None:
     keys("add", CHARACTER_URL)
 
     schema = keys("query", "--schema")
 
     assert "table damage_by_ability" in schema.output
+    assert "not the dungeon's time limit" in schema.output
     assert "view runs\n  one row for each key" in schema.output
+    assert "view reference_runs\n  one row for each player" in schema.output
 
 
 @pytest.mark.parametrize(

@@ -63,7 +63,7 @@ def remove_guest(
         # Refused here by its own path, under another version or held, before anything goes.
         open_base(database).close()
         try:
-            rewrite(database, lambda working: forget_keys(working, staying, gone.keys))
+            rewrite(database, lambda working: forget_keys(working, staying, (), gone.keys))
         except (duckdb.Error, StoreError, OSError) as error:
             # What failed inside was working on a copy, gone by now: the reader is told of
             # the base alone.
