@@ -39,5 +39,9 @@ def test_a_key_ranked_twice_is_kept_once() -> None:
     assert [one.key for one in choose_keys([RUNS[0], RUNS[0]]).keys] == [KeyId("a", 1)]
 
 
+def test_a_run_without_a_log_ranked_twice_is_counted_once() -> None:
+    assert choose_keys([RUNS[3], RUNS[3]]).without_log == 1
+
+
 def test_nothing_ranked_is_nothing_to_keep() -> None:
     assert choose_keys([]) == ((), 0)

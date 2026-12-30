@@ -56,7 +56,28 @@ def _key(value: object) -> KeyId:
     return KeyId(match[1], int(match[2]))
 
 
+def _text(row: Mapping[str, object], field: str) -> str:
+    value = row[field]
+    if not isinstance(value, str):
+        raise ValueError(f"{field} is {value!r}, and must be text")
+    return value
+
+
+def _zone(zone: str, listed: object) -> tuple[int, tuple[KeyId, ...]]:
+    if not zone.isdecimal():
+        raise ValueError(f"{zone!r} is not a zone's id")
+    if not isinstance(listed, list):
+        raise ValueError(f"zone {zone} must list its keys")
+    return int(zone), tuple(_key(one) for one in listed)
+
+
 def _person(row: Mapping[str, object]) -> Person:
+    for field in row:
+        if field not in Person._fields:
+            raise ValueError(f"{field!r} is not a field of a character")
+    for field in ("region", "realm", "name", "kind", "added"):
+        if field not in row:
+            raise ValueError(f"lacks its {field!r}")
     kind, added, keys = row["kind"], row["added"], row.get("keys", {})
     if kind not in get_args(Kind):
         raise ValueError(f"kind is {kind!r}, and must be mine or guest")
@@ -65,22 +86,43 @@ def _person(row: Mapping[str, object]) -> Person:
     if not isinstance(keys, dict):
         raise ValueError("keys must name the keys of each zone")
     return Person(
-        str(row["region"]), str(row["realm"]), str(row["name"]),
+        _text(row, "region").lower(), _text(row, "realm").lower(), _text(row, "name"),
         "mine" if kind == "mine" else "guest", added,
-        {int(zone): tuple(_key(one) for one in listed) for zone, listed in keys.items()},
+        dict(_zone(zone, listed) for zone, listed in keys.items()),
     )
 
 
+def _people(document: Mapping[str, object]) -> tuple[Person, ...]:
+    for name in document:
+        if name != "character":
+            raise ValueError(f"{name!r} is not something this file holds")
+    rows = document.get("character", [])
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        raise ValueError("each character is written under [[character]]")
+    people: list[Person] = []
+    for number, row in enumerate(rows, start=1):
+        name = row.get("name")
+        who = name if isinstance(name, str) and name else f"character {number}"
+        try:
+            person = _person(row)
+        except ValueError as error:
+            raise ValueError(f"{who}: {error}") from error
+        ref = CharacterRef(person.region, person.realm, person.name, None)
+        if any(one.is_at(ref) for one in people):
+            raise ValueError(f"{who} ({person.region}, {person.realm}) is there twice")
+        people.append(person)
+    return tuple(people)
+
+
 def read_people(path: Path) -> tuple[Person, ...]:
-    """Everybody followed, in the file's order; nobody where there is no file."""
+    """Everybody followed, in the file's order; nobody where there is no file.
+
+    Whatever is not understood is refused: the next write would erase it."""
     if not path.exists():
         return ()
     try:
-        document = tomllib.loads(path.read_text(encoding="utf-8-sig"))
-        return tuple(_person(row) for row in document.get("character", ()))
-    except KeyError as error:
-        raise PeopleFileError(f"{path}: a character lacks its {error}") from error
-    except (ValueError, TypeError, AttributeError) as error:
+        return _people(tomllib.loads(path.read_text(encoding="utf-8-sig")))
+    except ValueError as error:
         # TOMLDecodeError and UnicodeDecodeError both subclass ValueError.
         raise PeopleFileError(f"{path} cannot be read: {error}") from error
 

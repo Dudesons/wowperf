@@ -45,7 +45,12 @@ def choose_keys(runs: Sequence[RankedRun], levels: Collection[int] = ()) -> Chos
         ChosenKey(key, run.encounter_id, run.keystone_level, run.start_time_ms)
         for key, run in found.items()
     ]
+    without_log = {
+        (run.encounter_id, run.keystone_level, run.start_time_ms)
+        for run in wanted
+        if run.report_code is None or run.fight_id is None
+    }
     return Chosen(
         tuple(sorted(keys, key=lambda one: one.start_time_ms, reverse=True)),
-        sum(1 for run in wanted if run.report_code is None or run.fight_id is None),
+        len(without_log),
     )
