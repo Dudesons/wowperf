@@ -1,18 +1,22 @@
 # ABOUTME: Behaviour tests for the lab's local base and its shared one, read as one.
 # ABOUTME: Our night is on one side and the kills on the other, or a report is on both.
 
-from collections.abc import Callable
+import subprocess
+import sys
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import pytest
 from obstore.store import LocalStore
 
 from tests.lab.built_once import copy_of
+from tests.lab.fixture import CODE
 from tests.lab.holding import held
+from tests.lab.rows import put
 from tests.lab.shared_night import build_kills_alone, build_night_alone, build_shared_night
 from tests.lab.test_mirror import content, send
 from tests.lab.two_sides import TWINS
-from wowperf.lab import mechanics
+from wowperf.lab import bases, mechanics
 from wowperf.lab.bases import from_local, open_both
 from wowperf.lab.bucket import Bucket
 from wowperf.lab.database import Connection
@@ -114,18 +118,76 @@ def test_the_boards_keep_each_guild_s_oldest_kill_and_one_name_a_partition(tmp_p
         con.close()
 
 
+def refused_while_held(database: Path) -> bool:
+    """Whether another process is refused to open `database` to write, at this moment."""
+    probe = subprocess.run(
+        [sys.executable, "-c", "import sys, duckdb; duckdb.connect(sys.argv[1])", str(database)],
+        capture_output=True,
+    )
+    return probe.returncode != 0
+
+
+def test_the_local_base_is_held_from_the_decision_to_the_end(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    here = a_lab(tmp_path / "here", build_night_alone)
+    there = a_lab(tmp_path / "there", build_kills_alone)
+    refused: list[bool] = []
+    decide = bases.from_local
+
+    def deciding(local: Mapping[str, tuple[bool, int]], manifest: Manifest) -> frozenset[str]:
+        refused.append(refused_while_held(here))
+        return decide(local, manifest)
+
+    monkeypatch.setattr(bases, "from_local", deciding)
+    con = both(here, there, tmp_path)
+    try:
+        refused.append(refused_while_held(here))
+    finally:
+        con.close()
+
+    assert refused == [True, True]
+
+
 def test_a_mechanic_s_tables_of_another_shape_here_are_left_out(tmp_path: Path) -> None:
     eggs = next(mechanic for mechanic in mechanics.MECHANICS if "eggs" in mechanic.tables)
     here = a_lab(tmp_path / "here", build_night_alone)
+    there = a_lab(tmp_path / "there", build_kills_alone)
+    rows = {
+        "debuffs": {
+            "report_code": CODE, "fight_id": 1, "seq": 1, "ts": 1_000,
+            "event_type": "applydebuff", "ability_id": 900, "source_id": 701, "target_id": 11,
+        },
+        "eggs": {
+            "report_code": CODE, "fight_id": 1, "series": 1, "carrier_id": 11,
+            "applied_ms": 10_000, "end_ms": 20_000, "outcome": "hatched",
+        },
+        "eggs_hatched_after_stage_one": {
+            "report_code": CODE, "fight_id": 1, "carrier_id": 11, "applied_ms": 10_000,
+        },
+    }
+    assert set(rows) == set(eggs.tables)
+    con = connect(here)
+    for table, row in rows.items():
+        put(con, table, row)
+    con.close()
+
+    con = both(here, there, tmp_path)
+    try:
+        for table in eggs.tables:
+            assert con.execute(f"SELECT count(*) FROM {table}").fetchone() == (1,), table
+    finally:
+        con.close()
+
     con = connect(here)
     con.execute("DROP VIEW IF EXISTS egg_outcomes CASCADE")
     con.execute("ALTER TABLE eggs ADD COLUMN another INTEGER")
     con.close()
 
-    con = both(here, a_lab(tmp_path / "there", build_kills_alone), tmp_path)
+    con = both(here, there, tmp_path)
     try:
         for table in eggs.tables:
-            assert con.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
+            assert con.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,), table
         assert con.execute("SELECT count(*) FROM fights").fetchone() == (5,)
     finally:
         con.close()

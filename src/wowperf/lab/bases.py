@@ -17,7 +17,6 @@ from wowperf.lab.store import (
     TABLES,
     attach_base,
     declared_tables,
-    open_reading,
 )
 
 LOCAL = "held"
@@ -32,8 +31,12 @@ class _Local(NamedTuple):
     tables: frozenset[str]
 
 
-def _read_local(database: Path) -> _Local:
-    con = open_reading(database)
+def _read_local(con: Connection) -> _Local:
+    """What the local base attached to `con` as `LOCAL` holds, read through `con`. It is the
+    current database while it is read, and `con` is put back on its own database whatever
+    happens; nothing is opened or closed here."""
+    home = con.execute("SELECT current_database()").fetchall()[0][0]
+    con.execute(f"USE {LOCAL}")
     try:
         reports = {
             str(code): (bool(ours), int(pulls)) for code, ours, pulls in con.execute(
@@ -48,7 +51,7 @@ def _read_local(database: Path) -> _Local:
                 tables += mechanic.tables
         return _Local(reports, frozenset(tables))
     finally:
-        con.close()
+        con.execute(f"USE {home}")
 
 
 def from_local(
@@ -103,15 +106,17 @@ def _table_over_both(
 
 def open_both(root: Path, manifest: Manifest, database: Path) -> Connection:
     """The local base and the mirror at `root` read as one, in memory: every table of the lab, each
-    report whole from one of the two, and this code's views over them. Neither is changed."""
-    local = _read_local(database)
-    codes = from_local(local.reports, manifest)
-    rest = manifest.model_copy(update={
-        "reports": tuple(each for each in manifest.reports if each.report_code not in codes)
-    })
+    report whole from one of the two, and this code's views over them. Neither is changed. The
+    local base is attached before anything is read from it and held until the connection closes,
+    so the decision and the views are made on the same base."""
     con = duckdb.connect(config=OFFLINE)
     try:
         attach_base(con, database, LOCAL)
+        local = _read_local(con)
+        codes = from_local(local.reports, manifest)
+        rest = manifest.model_copy(update={
+            "reports": tuple(each for each in manifest.reports if each.report_code not in codes)
+        })
         views_over(con, root, {
             table: _table_over_both(table, root, rest, codes, table in local.tables)
             for table in declared_tables()
