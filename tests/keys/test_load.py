@@ -1,8 +1,13 @@
 # ABOUTME: The base filled from the raw answers: every table read back, and what is left out named.
 # ABOUTME: Rebuilt whole or key by key, and as it was when a load fails.
 
+import copy
+import gzip
+import json
+from collections.abc import Callable
 from datetime import date, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -17,12 +22,17 @@ from tests.keys.fixture import (
     files_under,
     no_wait,
 )
+from wowperf.adapters.cache.disk import DiskCache
+from wowperf.adapters.wcl.repository import WclRunRepository
+from wowperf.cli import analyse_run
 from wowperf.keys import load
 from wowperf.keys.fetch import fetch_keys
 from wowperf.keys.load import LoadSummary, actor_of, forget_keys, load_keys
 from wowperf.keys.people import KeyId, Person
 from wowperf.keys.tables import KEY_TABLES, SCHEMA_VERSION, open_base, open_question
+from wowperf.storage.database import records
 from wowperf.storage.files import RawFiles
+from wowperf.storage.findings import finding_rows
 from wowperf.storage.opening import SchemaOutdated, StoreError
 
 ONE, TWO = KeyId(CODE, FIRST), KeyId(CODE, SECOND)
@@ -55,7 +65,27 @@ def ask(base: Path, sql: str) -> list[tuple[object, ...]]:
         con.close()
 
 
+def acting_again(data: dict[str, Any]) -> None:
+    """The Mage acts on the enemy two seconds after their death."""
+    data["report"]["events"]["data"].append(
+        {"type": "cast", "sourceID": MAGE, "abilityGameID": 100, "timestamp": 6_800,
+         "targetID": 699}
+    )
+
+
+def an_unnamed_debuff(data: dict[str, Any]) -> None:
+    """A debuff the report's abilities do not name."""
+    data["report"]["events"]["data"] += [
+        {"type": kind, "abilityGameID": 55079, "sourceID": WARRIOR, "targetID": 702,
+         "timestamp": at}
+        for kind, at in (("applydebuff", 11_000), ("removedebuff", 12_000))
+    ]
+
+
 def test_every_table_is_filled_from_the_raw_answers(files: RawFiles, base: Path) -> None:
+    rewrite(files, FIRST, "Casts", acting_again)
+    rewrite(files, FIRST, "EnemyDebuffs", an_unnamed_debuff)
+
     summary = load_keys(base, files, [OURS, GUEST])
 
     assert summary == LoadSummary((ONE, TWO), (), ())
@@ -71,17 +101,18 @@ def test_every_table_is_filled_from_the_raw_answers(files: RawFiles, base: Path)
             "crit, haste, mastery, versatility",
             "casts": "seq, ts, pack, actor_id, ability_id, ability_name, target_id",
             "damage_taken": "seq, ts, pack, actor_id, source_id, ability_id, ability_name, "
-            "amount, health_damage, absorbed, mitigated, buff_ids",
-            "deaths": "seq, ts, pack, actor_id, killing_ability_id, killing_ability",
+            "amount, health_damage, absorbed, mitigated, overkill, is_area, is_tick, buff_ids",
+            "deaths": "seq, ts, pack, actor_id, killing_ability_id, killing_ability, "
+            "seconds_until_next_action",
             "resurrections": "seq, ts, actor_id, caster_id, ability_id",
             "healing": "ts, actor_id, source_id, ability_id, amount, absorbed",
-            "enemy_casts": "seq, ts, pack, source_id, ability_id, is_start",
+            "enemy_casts": "seq, ts, pack, source_id, source_instance, ability_id, is_start",
             "enemy_deaths": "seq, ts, pack, actor_id, game_id, forces",
             "interrupts": "seq, ts, pack, actor_id, interrupted_ability_id, target_id, "
             "target_instance",
             "buff_bands": "actor_id, ability_id, ability_name, start_ms, end_ms",
-            "debuff_bands": "actor_id, ability_id, ability_name, target_game_id, start_ms, "
-            "end_ms",
+            "debuff_bands": "actor_id, ability_id, ability_name, target_game_id, "
+            "target_instance, start_ms, end_ms",
             "damage_by_ability": "actor_id, player_name, ability_id, ability_name, amount",
             "missing_streams": "stream",
         }.items()
@@ -98,18 +129,20 @@ def test_every_table_is_filled_from_the_raw_answers(files: RawFiles, base: Path)
              None, None, None, None),
         ],
         "casts": [(0, 2_000, 0, MAGE, 100, "Arcane Blast", 699),
-                  (1, 2_500, 0, WARRIOR, 101, "Unknown ability 101", None)],
+                  (1, 2_500, 0, WARRIOR, 101, "Unknown ability 101", None),
+                  (2, 6_800, None, MAGE, 100, "Arcane Blast", 699)],
         "damage_taken": [(0, 4_000, 0, MAGE, 699, 500, "Shadow Crash", 1_000, 700, 100, 200,
-                          [774, 100])],
-        "deaths": [(0, 4_800, 0, MAGE, 500, "Shadow Crash")],
+                          50, True, True, [774, 100])],
+        "deaths": [(0, 4_800, 0, MAGE, 500, "Shadow Crash", 2.0)],
         "resurrections": [(0, 9_000, MAGE, WARRIOR, 61999)],
         "healing": [(4_500, MAGE, WARRIOR, 774, 300, False)],
-        "enemy_casts": [(0, 3_000, 0, 699, 200, True)],
+        "enemy_casts": [(0, 3_000, 0, 699, 2, 200, True)],
         "enemy_deaths": [(0, 15_000, 1, 702, 244889, 35)],
         "interrupts": [(0, 3_500, 0, WARRIOR, 200, 699, 1)],
         "buff_bands": [(MAGE, 774, "Rejuvenation", 1_000, 4_000),
                        (WARRIOR, 774, "Rejuvenation", 1_000, 4_000)],
-        "debuff_bands": [(WARRIOR, 55078, "Rend", 244889, 10_000, 15_000)],
+        "debuff_bands": [(WARRIOR, 55078, "Rend", 244889, 3, 10_000, 15_000),
+                         (WARRIOR, 55079, "Unknown ability 55079", 244889, 0, 11_000, 12_000)],
         "damage_by_ability": [(MAGE, "Emberkin", 1, "Melee", 10),
                               (MAGE, "Emberkin", 100, "Arcane Blast", 900),
                               (WARRIOR, "Stonewake", 1, "Melee", 50)],
@@ -118,12 +151,151 @@ def test_every_table_is_filled_from_the_raw_answers(files: RawFiles, base: Path)
     assert set(found) | {"findings"} == set(KEY_TABLES)
 
 
-def test_the_findings_are_the_core_s_each_with_its_badge(files: RawFiles, base: Path) -> None:
+class RestorationApi(KeysApi):
+    """The fixture's key with Emberkin a Restoration Druid: Ironbark, which they can cast on
+    themself, pressed early; Tranquility; a heavy moment; and a death long after all three."""
+
+    def answer(self, name: str, variables: dict[str, Any]) -> dict[str, Any]:
+        data = copy.deepcopy(super().answer(name, variables))
+        if name not in ("Fights", "Casts", "Deaths", "DamageTaken"):
+            return data
+        report = data["reportData"]["report"]
+        if name == "Fights":
+            for one in report["fights"]:
+                one["friendlySpecs"] = ["Restoration", "Protection"]
+            report["masterData"]["actors"][0]["subType"] = "Druid"
+            return data
+        start = next(
+            one["startTime"] for one in self.fights if one["id"] == variables["fightId"]
+        )
+        rows = report["events"]["data"]
+        if name == "Casts":
+            rows += [
+                {"type": "cast", "sourceID": MAGE, "abilityGameID": ability,
+                 "timestamp": start + at, "targetID": MAGE}
+                for ability, at in ((102342, 2_600), (740, 2_700))
+            ]
+        elif name == "Deaths":
+            rows[0]["timestamp"] = start + 200_000
+        else:
+            rows[0]["timestamp"] = start + 19_000
+        return data
+
+
+def test_the_findings_are_those_analyze_gives_for_the_key_each_with_its_badge(
+    tmp_path: Path, base: Path
+) -> None:
+    files = files_under(tmp_path)
+    fetch_keys(RestorationApi().client(), files, [ONE], sleep=no_wait, now=lambda: WHEN)
+    cache = tmp_path / "cache"
+    analysed = analyse_run(
+        WclRunRepository(RestorationApi().client(), DiskCache(cache)), cache, CODE, FIRST,
+        players=["Emberkin"], no_compare=True,
+    )
+
     load_keys(base, files, [OURS])
 
-    badges = ask(base, "SELECT DISTINCT confidence FROM findings ORDER BY 1")
-    assert badges and {one for (one,) in badges} <= {"measured", "derived", "inferred"}
-    assert ask(base, "SELECT count(DISTINCT fight_id) FROM findings") == [(2,)]
+    con = open_question(base)
+    try:
+        stored = records(con, "SELECT * FROM findings ORDER BY seq", [])
+    finally:
+        con.close()
+    assert stored == finding_rows(analysed.findings, {"report_code": CODE, "fight_id": FIRST})
+    by_id = {row["finding_id"]: row for row in stored}
+    assert "Ironbark" in by_id["defensives.unused.emberkin"]["evidence"]
+    assert "Tranquility" in by_id["healing.spikes"]["evidence"]
+    assert {row["confidence"] for row in stored} <= {"measured", "derived", "inferred"}
+
+
+def test_a_specialisation_or_item_level_the_log_does_not_give_is_stored_as_nothing(
+    tmp_path: Path, base: Path
+) -> None:
+    class Silent(KeysApi):
+        def answer(self, name: str, variables: dict[str, Any]) -> dict[str, Any]:
+            data = copy.deepcopy(super().answer(name, variables))
+            if name == "Fights":
+                for one in data["reportData"]["report"]["fights"]:
+                    one["friendlySpecs"] = ["", "Protection"]
+                    one["friendlyItemLevels"] = [0, 321]
+            return data
+
+    files = files_under(tmp_path)
+    fetch_keys(Silent().client(), files, [ONE], sleep=no_wait, now=lambda: WHEN)
+
+    load_keys(base, files, [OURS])
+
+    assert ask(base, "SELECT spec, role, item_level FROM players ORDER BY actor_id") == [
+        (None, None, None),
+        ("Protection", "tank", 321),
+    ]
+
+
+def rewrite(
+    files: RawFiles, fight_id: int, stream: str, change: Callable[[dict[str, Any]], None]
+) -> None:
+    """Change the report of one stream's first answer, as it lies on disk."""
+    path = files.directory(CODE, fight_id) / f"{stream}.json.gz"
+    document = json.loads(gzip.decompress(path.read_bytes()))
+    change(document["responses"][0]["payload"]["reportData"])
+    path.write_bytes(gzip.compress(json.dumps(document).encode("utf-8")))
+
+
+def test_a_death_with_no_killing_ability_names_none(files: RawFiles, base: Path) -> None:
+    def unnamed(data: dict[str, Any]) -> None:
+        del data["report"]["events"]["data"][0]["killingAbilityGameID"]
+
+    rewrite(files, FIRST, "Deaths", unnamed)
+
+    load_keys(base, files, [OURS])
+
+    assert ask(
+        base,
+        f"SELECT killing_ability_id, killing_ability FROM deaths WHERE fight_id = {FIRST}",
+    ) == [(None, None)]
+
+
+def no_guid(data: dict[str, Any]) -> None:
+    del data["report"]["onSelf"]["data"]["auras"][0]["guid"]
+
+
+def null_event(data: dict[str, Any]) -> None:
+    data["report"]["events"]["data"].append(None)
+
+
+def null_report(data: dict[str, Any]) -> None:
+    data["report"] = None
+
+
+def no_sources(data: dict[str, Any]) -> None:
+    del data["report"]["byAbility"]["data"]["entries"][0]["sources"]
+
+
+def null_killing_ability(data: dict[str, Any]) -> None:
+    data["report"]["events"]["data"][0]["killingAbilityGameID"] = None
+
+
+@pytest.mark.parametrize(
+    ("stream", "change", "error"),
+    [
+        ("AuraTable", no_guid, "KeyError: 'guid'"),
+        ("Casts", null_event, "AttributeError: "),
+        ("Talents", null_report, "TypeError: "),
+        ("DamageByAbility", no_sources, "KeyError: 'sources'"),
+        ("Deaths", null_killing_ability, "ValidationError: "),
+    ],
+)
+def test_a_malformed_answer_leaves_out_its_key_alone(
+    files: RawFiles, base: Path, stream: str,
+    change: Callable[[dict[str, Any]], None], error: str,
+) -> None:
+    rewrite(files, FIRST, stream, change)
+
+    summary = load_keys(base, files, [OURS])
+
+    assert summary.loaded == (TWO,)
+    ((key, reason),) = summary.left_out
+    assert key == ONE
+    assert reason.startswith(error)
 
 
 def test_the_view_reads_each_character_s_keys_with_who_they_were(
@@ -140,6 +312,18 @@ def test_the_view_reads_each_character_s_keys_with_who_they_were(
         ("Emberkin", "mine", SECOND, 15, "Arcane", 1, 1),
         ("Stonewake", "guest", FIRST, 16, "Protection", 0, 1),
     ]
+
+
+def test_a_character_the_party_does_not_hold_has_their_key_and_no_figure_of_their_own(
+    files: RawFiles, base: Path
+) -> None:
+    renamed = Person("eu", "hyjal", "Bríala", "mine", DAY, {47: (ONE,)})
+
+    load_keys(base, files, [renamed])
+
+    assert ask(
+        base, "SELECT character, actor_id, spec, own_deaths, party_deaths FROM runs"
+    ) == [("Bríala", None, None, None, 1)]
 
 
 def test_a_key_loaded_twice_has_its_rows_once(files: RawFiles, base: Path) -> None:
@@ -200,6 +384,7 @@ def test_a_load_that_fails_leaves_the_base_as_it_was(
     files: RawFiles, base: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     load_keys(base, files, [OURS])
+    files.remove_fight(CODE, FIRST)
 
     def refuse(*_: object) -> None:
         raise RuntimeError("stopped")

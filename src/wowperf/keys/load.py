@@ -8,16 +8,14 @@ from typing import NamedTuple
 
 import duckdb
 
-from wowperf.adapters.wcl.errors import WclError
-from wowperf.adapters.wcl.ingest import IngestError
 from wowperf.keys.judge import load_catalogue
 from wowperf.keys.people import KeyId, Person
 from wowperf.keys.raw import keys_held
 from wowperf.keys.rows import key_rows
-from wowperf.keys.streams import read_key
+from wowperf.keys.streams import UNREADABLE, read_key, why
 from wowperf.keys.tables import KEY_TABLES, PEOPLE_TABLES, open_base
 from wowperf.storage.database import Connection, Row, insert
-from wowperf.storage.files import DamagedRawFile, MalformedAnswer, NotInRawStore, RawFiles, Replay
+from wowperf.storage.files import RawFiles, Replay
 from wowperf.storage.opening import StoreError
 
 
@@ -87,10 +85,11 @@ def _fill(
         _forget(con, [key])
         try:
             streams = read_key(source, *key)
-        except (NotInRawStore, IngestError, WclError, MalformedAnswer, DamagedRawFile) as error:
-            left_out.append((key, str(error)))
+            tables = key_rows(streams, catalogue, zones.get(key))
+        except UNREADABLE as error:
+            left_out.append((key, why(error)))
             continue
-        for table, rows in key_rows(streams, catalogue, zones.get(key)).items():
+        for table, rows in tables.items():
             insert(con, table, KEY_TABLES[table], rows)
         loaded.append(key)
         if streams.lacking:
@@ -125,7 +124,7 @@ def load_keys(
     there is when none is named, and the tables of people with what the file says.
 
     A key lacking a stream it can be read without is loaded, and named; one lacking any other,
-    or holding an answer or a file that cannot be read, is left out and named."""
+    or holding an answer or a file that cannot be read, is left out and named (`UNREADABLE`)."""
     return _changed(database, "Loading the keys", lambda con: _fill(con, files, people, keys))
 
 

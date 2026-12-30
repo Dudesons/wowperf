@@ -68,9 +68,12 @@ def _player_row(player: Player, key: Row, server: str | None, roles: Roles) -> R
         "name": player.name,
         "server": server,
         "class_name": player.class_name,
-        "spec": player.spec,
-        "role": roles.role_of(player.class_name, player.spec),
-        "item_level": player.item_level,
+        # The core reads a spec or item level the log does not give as "" and 0; stored, those
+        # would read as values.
+        "spec": player.spec or None,
+        # Read off the spec: an unknown spec has no role, not "damage".
+        "role": roles.role_of(player.class_name, player.spec) if player.spec else None,
+        "item_level": player.item_level or None,
         "talents": player.talent_import_string,
         "crit": None if stats is None else stats.crit,
         "haste": None if stats is None else stats.haste,
@@ -87,7 +90,8 @@ def _debuff_rows(streams: KeyStreams, key: Row) -> list[Row]:
     return [
         {
             **key, "actor_id": one.owner_id, "ability_id": one.ability_id,
-            "ability_name": names.get(one.ability_id), "target_game_id": one.target_game_id,
+            "ability_name": names.get(one.ability_id, f"Unknown ability {one.ability_id}"),
+            "target_game_id": one.target_game_id,
             "target_instance": one.target_instance, "start_ms": one.start_ms,
             "end_ms": one.end_ms,
         }
@@ -101,9 +105,10 @@ def key_rows(
     """The rows of `KEY_TABLES` for one key, by table."""
     loaded = streams.loaded
     key: Row = {"report_code": loaded.run.report_code, "fight_id": loaded.run.fight_id}
+    # The core reads a death with no killing ability as ability 0, under a name made for it.
     deaths = [
         {**row, "killing_ability_id": row["killing_blow_id"] or None,
-         "killing_ability": row["killing_blow"] or None}
+         "killing_ability": row["killing_blow"] if row["killing_blow_id"] else None}
         for row in _event_rows(key, loaded.deaths)
     ]
     return {

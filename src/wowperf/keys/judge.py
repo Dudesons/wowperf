@@ -5,9 +5,8 @@ from typing import NamedTuple
 
 from wowperf.adapters.config.toml import (
     load_consumables,
-    load_defensives,
-    load_externals,
     load_roles,
+    load_saving_tools,
     load_season_data,
     load_throughput_cooldowns,
 )
@@ -37,10 +36,11 @@ class Catalogue(NamedTuple):
 
 
 def load_catalogue() -> Catalogue:
+    defensives, externals = load_saving_tools()
     return Catalogue(
         season=load_season_data(),
-        defensives=load_defensives(),
-        externals=load_externals(),
+        defensives=defensives,
+        externals=externals,
         consumables=load_consumables(),
         throughput=load_throughput_cooldowns(),
         roles=load_roles(),

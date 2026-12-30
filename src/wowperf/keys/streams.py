@@ -4,7 +4,8 @@
 from collections.abc import Callable, Sequence
 from typing import Any, NamedTuple
 
-from wowperf.adapters.wcl.ingest import build_player_auras, select_keystone_fight
+from wowperf.adapters.wcl.errors import WclError
+from wowperf.adapters.wcl.ingest import IngestError, build_player_auras, select_keystone_fight
 from wowperf.adapters.wcl.pagination import Execute
 from wowperf.adapters.wcl.queries import (
     AFFIXES_QUERY,
@@ -19,7 +20,7 @@ from wowperf.adapters.wcl.repository import RunPart, assemble_run, read_debuff_l
 from wowperf.domain.auras import PlayerAuras
 from wowperf.domain.debuffs import DebuffLog
 from wowperf.domain.model import LoadedRun, Player
-from wowperf.storage.files import NotInRawStore, operation
+from wowperf.storage.files import DamagedRawFile, NotInRawStore, operation
 
 DONE_WITHOUT: dict[str, RunPart] = {
     "Talents": "talents",
@@ -29,6 +30,25 @@ DONE_WITHOUT: dict[str, RunPart] = {
 }
 """The streams of the core's assembly a key is read without, by the part each one is. Any other
 it lacks stops the key: read without its casts or its deaths, it would look like a quiet one."""
+
+
+_SAID_WHOLE = (NotInRawStore, DamagedRawFile, IngestError, WclError)
+"""The errors whose message was written to be read by itself."""
+
+UNREADABLE: tuple[type[Exception], ...] = (
+    *_SAID_WHOLE, LookupError, TypeError, AttributeError, ValueError
+)
+"""What `read_key` raises over one key's answers, and what the rows made of them raise: the
+store's and the core's own refusals, then what a malformed answer does to the code reading it
+(pydantic's ValidationError is a ValueError). Each spoils its key and no other."""
+
+
+def why(error: Exception) -> str:
+    """A key's error in words. Python's own say little without their type: a KeyError's message
+    is the missing name alone."""
+    if isinstance(error, _SAID_WHOLE):
+        return str(error)
+    return f"{type(error).__name__}: {error}"
 
 
 class AbilityDamage(NamedTuple):

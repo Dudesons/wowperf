@@ -23,7 +23,7 @@ from wowperf.adapters.wcl.queries import (
 )
 from wowperf.adapters.wcl.repository import event_variables
 from wowperf.keys.people import KeyId
-from wowperf.keys.streams import read_key
+from wowperf.keys.streams import UNREADABLE, read_key, why
 from wowperf.storage.budget import (
     DEFAULT_RESERVE,
     IN_HAND,
@@ -280,7 +280,7 @@ def fetch_keys(
     """Fetch these keys in their order, and any other key of their reports whose bounds moved.
 
     A key already here whole asks for none of its streams, and never waits for the reserve. One
-    the API fails to give, or whose file here is damaged, is named and the next is tried; a
+    the API fails to give, or whose answer or file cannot be read, is named and the next is tried; a
     budget spent twice over stops the run. Under a ceiling in points, a key that does not fit in
     what is left (`KEY_POINTS`) is left out, and those after it are still tried, since one here
     already may ask for nothing."""
@@ -312,8 +312,11 @@ def fetch_keys(
             continue
         except RateLimitExceeded:
             raise
-        except (IngestError, WclError, httpx.HTTPError, DamagedRawFile) as error:
+        except httpx.HTTPError as error:
             failed.append((key, str(error)))
+            continue
+        except UNREADABLE as error:
+            failed.append((key, why(error)))
             continue
         here.append(key)
     return Fetched(tuple(here), tuple(left), tuple(failed))

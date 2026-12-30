@@ -20,6 +20,7 @@ _PACK: tuple[Column, ...] = (("pack", "INTEGER"),)
 KEY_TABLES: dict[str, tuple[Column, ...]] = {
     # A time ending in `_ms` or named `ts` counts from the report's start, as the log does.
     # `started_at` is the key's own start on the clock, in UTC. `chests` is 0 on a key over time.
+    # `zone_id` is NULL for a key nobody of `people.toml` holds.
     "keys": (
         *FIGHT_KEY,
         ("zone_id", "INTEGER"),
@@ -181,7 +182,8 @@ PEOPLE_TABLES: dict[str, tuple[Column, ...]] = {
         ("kind", "VARCHAR"),
         ("added", "DATE"),
     ),
-    # `actor_id` is who they are in the key, NULL where the party holds no one of their name.
+    # `actor_id` is who they are in the key, NULL where the party holds no one of their name, and
+    # for a key the base holds no rows of, which `runs` leaves out.
     "people_keys": (
         *FIGHT_KEY,
         ("region", "VARCHAR"),
@@ -198,9 +200,11 @@ VIEWS = {
     "runs": """
         SELECT p.name AS character, p.realm, p.region, p.kind, k.*, a.actor_id, a.class_name,
                a.spec, a.role, a.item_level,
-               (SELECT count(*) FROM deaths d
-                WHERE d.report_code = k.report_code AND d.fight_id = k.fight_id
-                  AND d.actor_id = pk.actor_id) AS own_deaths,
+               CASE WHEN pk.actor_id IS NOT NULL THEN
+                   (SELECT count(*) FROM deaths d
+                    WHERE d.report_code = k.report_code AND d.fight_id = k.fight_id
+                      AND d.actor_id = pk.actor_id)
+               END AS own_deaths,
                (SELECT count(*) FROM deaths d
                 WHERE d.report_code = k.report_code AND d.fight_id = k.fight_id) AS party_deaths
         FROM people_keys pk
@@ -213,7 +217,8 @@ VIEWS = {
 
 VIEW_NOTES = {
     "runs": "one row for each key of each character followed: the key, who they were in it, "
-    "and the deaths, their own and the party's",
+    "and the deaths, their own and the party's; `actor_id` and `own_deaths` are NULL where the "
+    "party holds no one of their name",
 }
 
 

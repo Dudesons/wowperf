@@ -99,6 +99,21 @@ def test_a_key_already_here_asks_for_nothing(tmp_path: Path) -> None:
     assert api.asked == []
 
 
+def test_a_malformed_answer_fails_its_key_by_name_and_the_next_is_fetched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    entries = [{"guid": 100, "name": "Arcane Blast", "total": 900}]
+    answering(
+        monkeypatch, api, "DamageByAbility",
+        {"reportData": {"report": {"byAbility": {"data": {"entries": entries}}}}}, times=1,
+    )
+
+    fetched = fetch(api.client(), files, ONE, TWO)
+
+    assert fetched == Fetched((TWO,), (), ((ONE, "KeyError: 'sources'"),))
+
+
 def test_a_stream_missing_from_a_key_is_the_only_one_asked_for(tmp_path: Path) -> None:
     api, files = KeysApi(), files_under(tmp_path)
     fetch(api.client(), files, ONE)

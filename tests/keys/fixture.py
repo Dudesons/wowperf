@@ -65,7 +65,7 @@ def event_rows(name: str, start: int) -> list[dict[str, Any]]:
         "Deaths": [{"type": "death", "sourceID": -1, "targetID": MAGE, "timestamp": 4_800,
                     "killingAbilityGameID": 500}],
         "EnemyCasts": [{"type": "begincast", "sourceID": 699, "abilityGameID": 200,
-                        "timestamp": 3_000}],
+                        "sourceInstance": 2, "timestamp": 3_000}],
         "Interrupts": [{"type": "interrupt", "abilityGameID": 300, "extraAbilityGameID": 200,
                         "sourceID": WARRIOR, "targetID": 699, "targetInstance": 1,
                         "timestamp": 3_500}],
@@ -73,6 +73,7 @@ def event_rows(name: str, start: int) -> list[dict[str, Any]]:
         "DamageTaken": [{"type": "damage", "abilityGameID": 500, "targetID": MAGE,
                          "sourceID": 699, "amount": 700, "unmitigatedAmount": 1_000,
                          "absorbed": 100, "mitigated": 200, "buffs": "774.100.",
+                         "overkill": 50, "isAoE": True, "tick": True,
                          "timestamp": 4_000}],
         "Healing": [{"type": "heal", "abilityGameID": 774, "sourceID": WARRIOR,
                      "targetID": MAGE, "amount": 300, "timestamp": 4_500}],
@@ -80,9 +81,9 @@ def event_rows(name: str, start: int) -> list[dict[str, Any]]:
                         "targetID": MAGE, "timestamp": 9_000}],
         "EnemyDebuffs": [
             {"type": "applydebuff", "abilityGameID": 55078, "sourceID": WARRIOR,
-             "targetID": 702, "timestamp": 10_000},
+             "targetID": 702, "targetInstance": 3, "timestamp": 10_000},
             {"type": "removedebuff", "abilityGameID": 55078, "sourceID": WARRIOR,
-             "targetID": 702, "timestamp": 15_000},
+             "targetID": 702, "targetInstance": 3, "timestamp": 15_000},
         ],
     }
     return [{**row, "timestamp": start + row["timestamp"]} for row in rows[name]]
