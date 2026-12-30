@@ -156,7 +156,7 @@ What a plan settled against its design is in the design, under "What its plans s
 | [`lab-strat-queries`](2026-12-29-lab-strat-queries-design.md) | What `raid-strats` asks of the base as tested views and macros, then a character's kills, enemies' paths and buffs, and the strategy against our pulls. | `amended` | [`lab-shared-base`](2026-12-28-lab-shared-base-design.md), section 3 as amended (§3, when a base gains its views); [`lab-strat-against-pulls`](2026-12-29-lab-strat-against-pulls-design.md) (§6); its four lots are built |
 | [`lab-strat-against-pulls`](2026-12-29-lab-strat-against-pulls-design.md) | Each soak and each reminder of a `raid-strats` strategy set against our pulls, on a page for the officers. | `in force` | built; `raid-strats` writes the file it reads |
 | [`lab-builds`](2026-12-29-lab-builds-design.md) | The talents and stats of each raider beside the players of their specialisation in the kills, and the potion before the pull. | `in force` |  |
-| [`lab-several-exporters`](2026-12-30-lab-several-exporters-design.md) | Several people send to the shared base: the manifest is written on a condition, no report loses what the bucket holds of it, and a purge is remembered. | `in force` | built; not yet run on the real bucket: its plan stays beside it for its task 6, open on purpose, which is the rehearsal, the live test and the first export |
+| [`lab-several-exporters`](2026-12-30-lab-several-exporters-design.md) | Several people send to the shared base: the manifest is written on a condition, no report loses what the bucket holds of it, and a purge is remembered. | `in force` | built by pull request #201 |
 
 ## The documents themselves
 
