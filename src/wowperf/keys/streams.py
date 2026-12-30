@@ -53,15 +53,17 @@ def why(error: Exception, files: RawFiles, key: KeyId) -> str:
     """A key's error in words. Python's own say little without their type: a KeyError's message
     is the missing name alone. Nor do they say what to do. Where the key has answers on disk, one
     of them may be what broke its reader, and would break it on every run: they are named, with
-    what replaces them. Only as a possibility, since the fault may be in this program."""
+    what replaces them. Only as a possibility, since the fault may be in this program: they are
+    set aside and not deleted, a report gone since being the one place they came from."""
     if isinstance(error, _SAID_WHOLE):
         return str(error)
     said, folder = f"{type(error).__name__}: {error}", files.directory(*key)
     if not folder.is_dir():
         return said
     return (
-        f"{said}; if the answers in {folder} are at fault, delete that folder, then "
-        f"{COMPLETED_BY}: the whole key, about {KEY_POINTS:.0f} points"
+        f"{said}; if the answers in {folder} are at fault, move that folder elsewhere, "
+        f"then {COMPLETED_BY}: the whole key, about {KEY_POINTS:.0f} points; put it back if "
+        "Warcraft Logs no longer gives the report"
     )
 
 

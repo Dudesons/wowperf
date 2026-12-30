@@ -46,8 +46,8 @@ game's affixes names its own by their ids. Any other missing stream leaves the k
 
 An answer that breaks its reader leaves its key out too, at the fetch and at the load, named with the error, and the
 others go on (`UNREADABLE`, `streams.py`). It stays stored, so it does so on every run: the message names the folder of
-the key's answers and what deleting it costs, as a possibility, since the fault may be in our own code (`why`). Nothing
-is deleted by the program.
+the key's answers, to set aside and never to delete, and what fetching them again costs, as a possibility, since the
+fault may be in our own code (`why`). Nothing is deleted by the program.
 
 `keys add` loads the keys it has fetched, and every key on disk the base does not hold, as one a stopped run paid for or
 one that failed, which is loaded if it can be read and named if not. It leaves out those left under a ceiling, and one
@@ -65,8 +65,8 @@ says over which window the key is fetched, so that one stopped partway goes on f
 fetched whole again replace the old ones as soon as any is committed.
 
 `keys add` goes back only to the keys it chooses, below, and to those of their reports whose bounds moved. A key stopped
-partway that is no longer among its character's highest is completed by `--level N`, as every message that names one
-says (`COMPLETED_BY`, `raw.py`).
+partway that is no longer among its character's highest is completed by `--level N`, as the messages on what a key
+lacks say (`COMPLETED_BY`, `raw.py`).
 
 ## What is chosen
 

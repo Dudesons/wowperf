@@ -297,6 +297,8 @@ def test_a_malformed_answer_leaves_out_its_key_alone(
     assert key == ONE
     assert reason.startswith(error)
     assert f"if the answers in {files.directory(CODE, FIRST)} are at fault" in reason
+    assert "move that folder elsewhere" in reason and "delete" not in reason
+    assert "put it back if Warcraft Logs no longer gives the report" in reason
 
 
 def test_the_view_reads_each_character_s_keys_with_who_they_were(
