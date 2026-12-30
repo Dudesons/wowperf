@@ -378,7 +378,8 @@ It also empties first the mirror under the same `--data-dir` of all it holds of 
 the mirror refills from the bucket. The mirror is marked first, and not read again before it is brought up to date;
 where it cannot be emptied, the bucket's part goes on all the same, and the command exits 1. Then the purge withdraws,
 at every schema version, each report with a kill of the boss, whole, and the kill boards; it removes no file of ours. A
-boss that neither this machine, its records nor the bucket holds a kill of is refused, and takes no kill and no board;
+boss that neither this machine, its records nor the bucket holds a kill of, and that no purge under way is noted for
+here, is refused, and takes no kill and no board;
 the files a stopped export or purge left in the bucket go all the same. No record stops it: one it cannot read or cut
 down is said, as is a file of the mirror that cannot be removed. What a record names and the bucket does not hold may
 have been removed from the bucket by hand, be in another one, or never have been sent by an export that was stopped:
@@ -392,9 +393,17 @@ export that is running holds it.
 `--only here` keeps a purge to this machine and asks the bucket nothing, so a boss is known there by this machine and
 its records alone. `--only bucket` starts with the bucket, where what goes is gone for everybody who reads it, and
 leaves this machine's store, database, mirror and `.sending/` as they are, bringing down its records alone. There the
-boss is known where the bucket holds a kill at it, where this machine's records name one, or where a purge at that boss
-was started there and not finished (a manifest remembers it, and files are left or another version does not remember
-it). At any other boss, the files no manifest names go all the same, and nothing is remembered.
+boss is known where the bucket holds a kill at it, where this machine's records name one, or where a purge at it is
+noted here as under way. At any other boss, the purge is refused, the files no manifest names go all the same, and
+nothing is remembered: the exit is 0 where there were such files, 1 where there were none.
+
+**A purge under way is noted** on this machine (`PurgeNotes`, `records.py`), in `shared/purge-<boss>.txt`, or
+`purge-all.txt` for every boss, since what tells its boss goes before the bucket has been through whole. With `--yes`,
+where a bucket is named and without `--only here`, the note is written once the boss is known and before anything of it
+is removed, and goes once every schema version there remembers the purge: a version that cannot be read keeps it. While
+it is there its boss is known, with `--only bucket` and without `--only`, a purge of every boss covers each of them, and
+a count says what is left to finish. A note that cannot be written, read or removed is said and stops nothing. As a
+record, it does not say which bucket it is of.
 
 A wowperf from before the purges were remembered refuses every manifest this code writes, and says to update. No test
 may reach the bucket: `tests/lab/conftest.py` keeps the one a `.env` names away from them. `obstore`'s folder has no
