@@ -1,0 +1,600 @@
+# ABOUTME: Behaviour tests for an export beside others: nothing is lost, nothing purged comes back.
+# ABOUTME: Another export or a purge is made to run at each step of one, by hand and not by chance.
+
+import shutil
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from functools import partial
+from itertools import count
+from pathlib import Path
+from typing import Any
+
+import pytest
+from obstore.store import LocalStore, MemoryStore
+
+from tests.lab.fixture import CODE
+from tests.lab.folder_bucket import FolderBucket
+from tests.lab.two_sides import BOTH, ONE, TWINS, ULATEK, build_two_sides
+from wowperf.lab import mechanics, share
+from wowperf.lab.bucket import Bucket, BucketError
+from wowperf.lab.copies import READ
+from wowperf.lab.export import Exported, export
+from wowperf.lab.mirror import bring_up_to_date, open_mirror
+from wowperf.lab.raw_store import RawStore
+from wowperf.lab.share import Manifest, change_manifest, read_manifest, withdraw
+from wowperf.lab.store import (
+    SCHEMA_VERSION,
+    connect,
+    declared_tables,
+    open_reading,
+)
+
+TOP = f"v{SCHEMA_VERSION}"
+LATER = datetime.now(UTC) + timedelta(days=30)
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return build_two_sides(tmp_path_factory.mktemp("lab"))
+
+
+@pytest.fixture(autouse=True)
+def no_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(share, "WAIT", 0.0)
+
+
+@pytest.fixture
+def owner(built: Path, tmp_path: Path) -> Path:
+    return machine(built, tmp_path / "owner")
+
+
+@pytest.fixture
+def officer(built: Path, tmp_path: Path) -> Path:
+    return machine(built, tmp_path / "officer")
+
+
+@pytest.fixture
+def bucket(tmp_path: Path) -> Bucket:
+    return FolderBucket(LocalStore(str(tmp_path / "bucket"), mkdir=True))
+
+
+def machine(built: Path, root: Path) -> Path:
+    """A lab of its own, with the same base and the same raw store."""
+    root.mkdir()
+    shutil.copy(built / "lab.duckdb", root)
+    shutil.copytree(built / "raw", root / "raw")
+    return root
+
+
+def change(lab: Path, *statements: str) -> None:
+    con = connect(lab / "lab.duckdb")
+    for statement in statements:
+        con.execute(statement)
+    con.close()
+
+
+def without(lab: Path, report_code: str, fight_id: int) -> None:
+    """Take one pull out of a base, whole."""
+    change(lab, *(
+        f"DELETE FROM {table} WHERE report_code = '{report_code}' AND fight_id = {fight_id}"
+        for table, columns in declared_tables().items() if ("fight_id", "INTEGER") in columns
+    ))
+
+
+def sent(lab: Path, bucket: Bucket, **options: Any) -> Exported:
+    con = open_reading(lab / "lab.duckdb")
+    try:
+        return export(con, bucket, lab / ".sending", RawStore(lab / "raw"), **options)[0]
+    finally:
+        con.close()
+
+
+def manifest_of(bucket: Bucket) -> Manifest:
+    manifest = read_manifest(bucket, SCHEMA_VERSION)
+    assert manifest is not None
+    return manifest
+
+
+def asked(bucket: Bucket, root: Path, question: str) -> list[tuple[Any, ...]]:
+    """What an officer who reads the bucket is answered, and that every file it names is there."""
+    manifest = bring_up_to_date(bucket, root).manifest
+    con = open_mirror(root, manifest)
+    try:
+        return con.execute(question).fetchall()
+    finally:
+        con.close()
+
+
+PULLS = "SELECT report_code, fight_id FROM fights ORDER BY ALL"
+EVERY_PULL = sorted([(CODE, 22), (CODE, 30), (BOTH, 22), (BOTH, 30), (ONE, 22)])
+
+
+def test_a_night_with_fewer_pulls_does_not_replace_the_whole_one(
+    owner: Path, officer: Path, bucket: Bucket, tmp_path: Path
+) -> None:
+    sent(owner, bucket)
+    without(officer, CODE, 30)
+
+    exported = sent(officer, bucket)
+
+    assert (exported.ours, exported.fuller, exported.split) == (0, 1, ())
+    assert asked(bucket, tmp_path / "mirror", PULLS) == EVERY_PULL
+
+
+def test_a_night_with_more_pulls_takes_the_place_of_the_poorer_one(
+    owner: Path, officer: Path, bucket: Bucket, tmp_path: Path
+) -> None:
+    without(officer, CODE, 30)
+    sent(officer, bucket)
+
+    exported = sent(owner, bucket)
+
+    assert (exported.ours, exported.fuller, exported.split) == (1, 0, ())
+    assert asked(bucket, tmp_path / "mirror", PULLS) == EVERY_PULL
+
+
+def test_two_nights_that_each_lack_a_pull_are_not_mixed(
+    owner: Path, officer: Path, bucket: Bucket, tmp_path: Path
+) -> None:
+    without(owner, CODE, 22)
+    without(officer, CODE, 30)
+    sent(owner, bucket)
+
+    exported = sent(officer, bucket)
+
+    assert (exported.ours, exported.fuller, exported.split) == (0, 0, (CODE,))
+    ours = f"SELECT fight_id FROM fights WHERE report_code = '{CODE}'"
+    assert asked(bucket, tmp_path / "mirror", ours) == [(30,)]
+
+
+FILLED = {
+    "mechanic_pulls": f"INSERT INTO mechanic_pulls VALUES ('{CODE}', 22, 'eggs', 1)",
+    "enemy_buff_pulls": f"INSERT INTO enemy_buff_pulls VALUES ('{CODE}', 22, 1, 0, 0, 0)",
+    "enemy_positions": f"INSERT INTO enemy_positions VALUES ('{CODE}', 22, 1, 1, 0, 0, 0)",
+}
+
+
+@pytest.mark.parametrize("table", sorted(set(READ) - {"fights"}))
+def test_a_night_read_without_a_stream_does_not_replace_the_one_read_with_it(
+    owner: Path, officer: Path, bucket: Bucket, table: str
+) -> None:
+    held = f"SELECT count(*) FROM {table} WHERE report_code = '{CODE}'"
+    con = connect(owner / "lab.duckdb")
+    if con.execute(held).fetchall() == [(0,)]:
+        con.execute(FILLED[table])
+    con.close()
+    change(officer, f"DELETE FROM {table}")
+    sent(owner, bucket)
+    before = manifest_of(bucket).report(CODE)
+
+    exported = sent(officer, bucket, only=[CODE])
+
+    assert (exported.ours, exported.fuller) == (0, 1)
+    assert manifest_of(bucket).report(CODE) == before
+
+
+@pytest.mark.parametrize("table", ["mechanic_pulls", "upkeep_pulls", "enemy_buff_pulls"])
+def test_a_night_read_by_an_earlier_version_does_not_replace_one_read_by_a_later(
+    owner: Path, officer: Path, bucket: Bucket, table: str
+) -> None:
+    for lab in (owner, officer):
+        change(lab, *([FILLED[table]] if table in FILLED else []))
+    change(owner, f"UPDATE {table} SET version = version + 1")
+    sent(owner, bucket)
+
+    assert sent(officer, bucket, only=[CODE]).fuller == 1
+    change(officer, f"UPDATE {table} SET version = version + 2")
+    assert sent(officer, bucket, only=[CODE]).ours == 1
+
+
+def test_the_kills_of_two_bases_in_one_report_are_sent_as_one(
+    owner: Path, officer: Path, bucket: Bucket, tmp_path: Path
+) -> None:
+    without(owner, BOTH, 22)
+    without(officer, BOTH, 30)
+    # Each names a spell the other does not, as two readings of other pulls do.
+    for lab, spell in ((owner, 41), (officer, 42)):
+        change(lab, f"INSERT INTO abilities BY NAME SELECT '{BOTH}' AS report_code, "
+               f"{spell} AS ability_id, 'Spell' AS name")
+    sent(owner, bucket)
+
+    assert sent(officer, bucket).others == 1
+
+    mirror = tmp_path / "mirror"
+    assert asked(bucket, mirror, PULLS) == EVERY_PULL
+    named = f"SELECT ability_id FROM abilities WHERE report_code = '{BOTH}' AND name = 'Spell'"
+    assert sorted(asked(bucket, mirror, named)) == [(41,), (42,)]
+    [there] = [each for each in manifest_of(bucket).reports if each.report_code == BOTH]
+    assert (there.pulls, there.encounters) == (2, (TWINS, ULATEK))
+    # Neither has anything to add any more, whatever its own rows are.
+    before = manifest_of(bucket)
+    assert sent(owner, bucket)[:3] == sent(officer, bucket)[:3] == (0, 0, 0)
+    assert manifest_of(bucket) == before
+
+
+def test_a_kill_comes_whole_from_the_side_that_read_more_of_it(
+    owner: Path, officer: Path, bucket: Bucket, tmp_path: Path
+) -> None:
+    change(owner, "DELETE FROM detail_pulls", "UPDATE deaths SET killer_id = 1")
+    change(officer, "UPDATE deaths SET killer_id = 2")
+    sent(owner, bucket)
+    sent(officer, bucket)
+    sent(owner, bucket)
+
+    killers = (
+        f"SELECT DISTINCT killer_id FROM deaths WHERE report_code = '{ONE}'"
+    )
+    assert asked(bucket, tmp_path / "mirror", killers) == [(2,)]
+
+
+def test_a_kill_either_side_drew_is_a_reference_by_its_earliest_draw(
+    owner: Path, officer: Path, bucket: Bucket, tmp_path: Path
+) -> None:
+    earlier, later = "2026-12-01T00:00:00+00:00", "2026-12-02T00:00:00+00:00"
+    change(owner, f"DELETE FROM reference_kills WHERE report_code = '{ONE}'",
+           f"UPDATE reference_kills SET first_drawn_at = '{later}'")
+    change(officer, f"UPDATE reference_kills SET first_drawn_at = '{earlier}'")
+    drawn = "SELECT report_code, fight_id, first_drawn_at FROM reference_kills ORDER BY ALL"
+    sent(owner, bucket)
+    sent(officer, bucket)
+
+    found = asked(bucket, tmp_path / "mirror", drawn)
+
+    assert {code for code, _, _ in found} == {BOTH, ONE}
+    assert {when for _, _, when in found} == {earlier}
+    assert sent(owner, bucket)[:3] == (0, 0, 0)
+
+
+def test_the_kill_boards_of_two_bases_are_sent_as_one(
+    owner: Path, officer: Path, bucket: Bucket, tmp_path: Path
+) -> None:
+    change(owner, f"DELETE FROM guild_first_kills WHERE encounter_id = {ULATEK}",
+           "UPDATE guild_first_kills SET kill_start_ms = 5")
+    change(officer, "UPDATE guild_first_kills SET kill_start_ms = 7")
+    sent(owner, bucket)
+
+    assert sent(officer, bucket).board_sent
+
+    oldest = "SELECT DISTINCT encounter_id, kill_start_ms FROM guild_first_kills ORDER BY ALL"
+    assert asked(bucket, tmp_path / "mirror", oldest) == [(TWINS, 5), (ULATEK, 7)]
+    assert not sent(owner, bucket).board_sent
+
+
+def test_a_report_read_by_a_later_mechanic_is_left_as_it_is(
+    owner: Path, officer: Path, bucket: Bucket, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    eggs = mechanics.named("eggs")
+    change(owner, f"INSERT INTO eggs (report_code, fight_id) VALUES ('{ONE}', 22)")
+    monkeypatch.setattr(eggs, "version", eggs.version + 1)
+    sent(owner, bucket)
+    monkeypatch.undo()
+    before = manifest_of(bucket).report(ONE)
+    change(officer, "UPDATE deaths SET killer_id = 2")
+
+    assert sent(officer, bucket, only=[ONE]).fuller == 1
+
+    assert manifest_of(bucket).report(ONE) == before
+
+
+# A purge that lasts.
+
+
+def fetched_again(lab: Path, when: datetime) -> None:
+    """Date every answer and every draw of other guilds' in a raw store."""
+    raw = RawStore(lab / "raw")
+    for code in raw.reports("others"):
+        for path in (lab / "raw" / "others" / code).rglob("*.json*"):
+            document = raw.document("others", path)
+            assert document is not None
+            responses = [{**each, "fetched_at": when.isoformat()} for each in document["responses"]]
+            raw._write(path, document["query"], responses)
+    for _, directory in raw.draw_directories():
+        for draw in directory.iterdir():
+            draw.rename(directory / when.strftime("%Y%m%dT%H%M%S%fZ"))
+
+
+def of_theirs(bucket: Bucket) -> list[str]:
+    return [name for name in bucket.names(TOP) if "/others/" in name or "/board/" in name]
+
+
+def test_what_was_purged_does_not_come_back_with_another_s_export(
+    owner: Path, officer: Path, bucket: Bucket
+) -> None:
+    sent(owner, bucket)
+    withdraw(bucket)
+
+    exported = sent(officer, bucket)
+
+    assert (exported.others, exported.board_sent) == (0, False)
+    assert [(each.encounter_id, each.kills) for each in exported.held_back] == [
+        (TWINS, 2), (ULATEK, 1),
+    ]
+    assert of_theirs(bucket) == []
+
+
+def test_a_kill_fetched_again_after_a_purge_is_sent(
+    owner: Path, officer: Path, bucket: Bucket, tmp_path: Path
+) -> None:
+    sent(owner, bucket)
+    withdraw(bucket)
+    fetched_again(officer, LATER)
+
+    exported = sent(officer, bucket)
+
+    assert (exported.others, exported.board_sent, exported.held_back) == (2, True, ())
+    assert asked(bucket, tmp_path / "mirror", PULLS) == EVERY_PULL
+
+
+def test_a_kill_with_no_raw_file_here_is_not_sent_after_a_purge(
+    officer: Path, bucket: Bucket
+) -> None:
+    withdraw(bucket)
+    fetched_again(officer, LATER)
+    shutil.rmtree(officer / "raw" / "others" / ONE)
+
+    exported = sent(officer, bucket)
+
+    assert [(each.encounter_id, each.kills) for each in exported.held_back] == [(TWINS, 1)]
+    assert {each.report_code for each in manifest_of(bucket).theirs()} == {BOTH}
+
+
+def test_a_purge_at_one_boss_lets_the_kills_of_the_others_go(
+    owner: Path, officer: Path, bucket: Bucket, tmp_path: Path
+) -> None:
+    sent(owner, bucket)
+    withdraw(bucket, TWINS)
+
+    exported = sent(officer, bucket)
+
+    assert exported.others == 1 and exported.board_sent
+    mirror = tmp_path / "mirror"
+    kills = "SELECT report_code, fight_id FROM fights WHERE side = 'others'"
+    assert asked(bucket, mirror, kills) == [(BOTH, 30)]
+    assert asked(bucket, mirror, "SELECT DISTINCT encounter_id FROM guild_first_kills") == [
+        (ULATEK,)
+    ]
+    assert sent(owner, bucket)[:4] == (0, 0, 0, False)
+
+
+def test_a_purge_of_one_boss_leaves_the_others_purges_remembered(bucket: Bucket) -> None:
+    withdraw(bucket, TWINS)
+    twins = manifest_of(bucket).purged_at(TWINS)
+    withdraw(bucket, ULATEK)
+
+    assert twins is not None and manifest_of(bucket).purged_at(TWINS) == twins
+    assert manifest_of(bucket).purged_at(1) is None
+
+    withdraw(bucket)
+    [purge] = manifest_of(bucket).withdrawn
+    assert purge.encounter_id is None and purge.at > twins
+
+
+def test_a_new_schema_version_starts_with_the_purges_of_the_one_before(
+    officer: Path, bucket: Bucket, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    earlier = Manifest(schema_version=SCHEMA_VERSION - 1, written_at="")
+    withdraw(bucket)
+    purge = manifest_of(bucket).withdrawn
+    bucket.remove(bucket.names(TOP))
+    bucket.write(
+        f"v{SCHEMA_VERSION - 1}/manifest.json",
+        earlier.model_copy(update={"withdrawn": purge}).model_dump_json().encode(),
+    )
+
+    assert sent(officer, bucket).others == 0
+
+    assert manifest_of(bucket).withdrawn == purge
+
+
+# Others at the same time.
+
+
+class Interrupted(FolderBucket):
+    """Lets somebody else do something whole, once, just before the n-th call."""
+
+    def __init__(self, folder: Path, at: int, meanwhile: Callable[[], object]) -> None:
+        super().__init__(LocalStore(str(folder), mkdir=True))
+        self._left, self._meanwhile = at, meanwhile
+
+    @property
+    def reached(self) -> bool:
+        return self._left <= 0
+
+    def _step(self) -> None:
+        self._left -= 1
+        if self._left == 0:
+            self._meanwhile()
+
+    def read_tagged(self, name: str) -> tuple[bytes, str] | None:
+        self._step()
+        return super().read_tagged(name)
+
+    def write_over(self, name: str, content: bytes, tag: str | None) -> bool:
+        self._step()
+        return super().write_over(name, content, tag)
+
+    def send(self, files: Mapping[str, Path]) -> None:
+        self._step()
+        super().send(files)
+
+    def fetch(self, files: Mapping[str, Path]) -> None:
+        self._step()
+        super().fetch(files)
+
+    def names(self, folder: str) -> list[str]:
+        self._step()
+        return super().names(folder)
+
+    def dates(self, folder: str) -> dict[str, datetime]:
+        self._step()
+        return super().dates(folder)
+
+    def remove(self, names: Sequence[str]) -> None:
+        self._step()
+        super().remove(names)
+
+
+def whole(bucket: Bucket) -> None:
+    """Every file the manifest names is there."""
+    manifest, there = manifest_of(bucket), set(bucket.names(TOP))
+    named = [(each.folder, each.tables) for each in manifest.reports]
+    if manifest.board is not None:
+        named.append((manifest.board.folder, manifest.board.tables))
+    for folder, tables in named:
+        assert {f"{TOP}/{folder}/{table}.parquet" for table in tables} <= there
+
+
+def each_step(
+    tmp_path: Path, act: Callable[[Bucket], object], meanwhile: Callable[[Bucket], object],
+    start: Callable[[Bucket], object] = lambda _: None,
+) -> Iterator[Bucket]:
+    """The bucket after `act`, with `meanwhile` done whole just before each of its calls."""
+    first = tmp_path / "start"
+    first.mkdir()
+    start(FolderBucket(LocalStore(str(first))))
+    for step in count(1):
+        folder = tmp_path / f"step{step}"
+        shutil.copytree(first, folder)
+        bucket = FolderBucket(LocalStore(str(folder)))
+        interrupted = Interrupted(folder, step, partial(meanwhile, bucket))
+        act(interrupted)
+        if not interrupted.reached:
+            assert step > 4
+            return
+        whole(bucket)
+        yield bucket
+        shutil.rmtree(folder)
+
+
+def test_an_export_at_any_step_of_another_loses_nothing_of_either(
+    owner: Path, officer: Path, tmp_path: Path
+) -> None:
+    """The officer lacks one of our pulls, and each has a kill the other lacks."""
+    without(officer, CODE, 30)
+    without(owner, BOTH, 22)
+    change(officer, f"DELETE FROM fights WHERE report_code = '{ONE}'")
+    want = {(CODE, 2), (BOTH, 2), (ONE, 1)}
+
+    for bucket in each_step(
+        tmp_path, lambda one: sent(owner, one), lambda one: sent(officer, one)
+    ):
+        assert {(r.report_code, r.pulls) for r in manifest_of(bucket).reports} == want
+        assert manifest_of(bucket).board is not None
+
+
+def test_a_report_replaced_while_it_is_being_fetched_is_decided_again(
+    built: Path, owner: Path, officer: Path, tmp_path: Path
+) -> None:
+    """The owner reads the poorer copies the officer sent, and the third, who has everything,
+    replaces them and removes their files."""
+    third = machine(built, tmp_path / "third")
+    without(officer, CODE, 30)
+    without(officer, BOTH, 30)
+    without(owner, BOTH, 22)
+    change(third, "UPDATE deaths SET killer_id = 3")
+
+    for bucket in each_step(
+        tmp_path, lambda one: sent(owner, one), lambda one: sent(third, one),
+        start=lambda one: sent(officer, one),
+    ):
+        pulls = {r.report_code: r.pulls for r in manifest_of(bucket).reports}
+        assert pulls == {CODE: 2, BOTH: 2, ONE: 1}
+
+
+def test_a_file_the_manifest_names_and_the_bucket_lost_is_said_at_once(
+    owner: Path, officer: Path, bucket: Bucket
+) -> None:
+    sent(owner, bucket)
+    there = manifest_of(bucket).report(CODE)
+    assert there is not None
+    bucket.remove([f"{TOP}/{there.folder}/fights.parquet"])
+    change(officer, "UPDATE deaths SET killer_id = 3")
+
+    with pytest.raises(BucketError, match="has just gone"):
+        sent(officer, bucket)
+
+
+def test_a_purge_at_any_step_of_an_export_leaves_no_kill_and_no_missing_file(
+    owner: Path, tmp_path: Path
+) -> None:
+    for bucket in each_step(tmp_path, lambda one: sent(owner, one), withdraw):
+        assert [each.report_code for each in manifest_of(bucket).reports] == [CODE]
+        assert of_theirs(bucket) == []
+
+
+def test_an_export_at_any_step_of_a_purge_leaves_no_kill_and_no_missing_file(
+    owner: Path, officer: Path, tmp_path: Path
+) -> None:
+    for bucket in each_step(
+        tmp_path, withdraw, lambda one: sent(officer, one), start=lambda one: sent(owner, one)
+    ):
+        assert [each.report_code for each in manifest_of(bucket).reports] == [CODE]
+        assert of_theirs(bucket) == []
+
+
+def test_kills_fetched_again_and_sent_at_any_step_of_a_purge_keep_their_files(
+    owner: Path, officer: Path, tmp_path: Path
+) -> None:
+    """The officer sends the very rows the purge is taking out, which it may not remove again."""
+    fetched_again(officer, LATER)
+    kept = set()
+
+    for bucket in each_step(
+        tmp_path, withdraw, lambda one: sent(officer, one), start=lambda one: sent(owner, one)
+    ):
+        kept.add(len(manifest_of(bucket).theirs()))
+
+    assert kept == {0, 2}
+
+
+def test_exports_at_once_over_the_store_s_own_conditional_write_lose_nothing(
+    built: Path, tmp_path: Path
+) -> None:
+    """The folder of the other tests judges the condition itself: this store does as R2 does."""
+    store = MemoryStore()
+    labs = [machine(built, tmp_path / name) for name in ("one", "two", "three")]
+    without(labs[0], BOTH, 22)
+    without(labs[1], BOTH, 30)
+    without(labs[2], CODE, 22)
+
+    with ThreadPoolExecutor(len(labs)) as pool:
+        list(pool.map(lambda lab: sent(lab, Bucket(store)), labs))
+
+    whole(Bucket(store))
+    assert asked(Bucket(store), tmp_path / "mirror", PULLS) == EVERY_PULL
+
+
+def test_a_write_that_landed_and_was_told_refused_is_not_done_twice(
+    owner: Path, tmp_path: Path
+) -> None:
+    class AnswerLost(FolderBucket):
+        def write_over(self, name: str, content: bytes, tag: str | None) -> bool:
+            super().write_over(name, content, tag)
+            return False
+
+    bucket = AnswerLost(LocalStore(str(tmp_path / "bucket"), mkdir=True))
+
+    exported = sent(owner, bucket)
+
+    assert (exported.ours, exported.others, exported.board_sent) == (1, 2, True)
+    folders = {name.rpartition("/")[0] for name in bucket.names(TOP)} - {TOP}
+    assert len(folders) == 4
+
+
+def test_a_manifest_others_keep_changing_is_given_up_and_said(
+    bucket: Bucket, tmp_path: Path
+) -> None:
+    asked_for = []
+
+    class Busy(FolderBucket):
+        def write_over(self, name: str, content: bytes, tag: str | None) -> bool:
+            asked_for.append(name)
+            return False
+
+    with pytest.raises(BucketError, match="somebody else is sending"):
+        change_manifest(
+            Busy(LocalStore(str(tmp_path / "bucket"))), SCHEMA_VERSION, lambda manifest: manifest
+        )
+
+    assert len(asked_for) == share.TRIES

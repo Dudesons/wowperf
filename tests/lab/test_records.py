@@ -62,18 +62,21 @@ def test_a_record_replaced_says_just_what_is_left(records: Records) -> None:
     assert records.read(10) == manifest(10, OTHER)
 
 
-def test_a_record_replaced_keeps_the_reports_of_ours_the_bucket_no_longer_names(
+def test_a_record_replaced_keeps_what_the_sweep_left_and_no_manifest_names(
     records: Records,
 ) -> None:
-    """An export's sweep leaves their files. The former rows of one that is named have gone."""
+    """A report of ours it never removes, and what an export stopped the same day had sent."""
     lost, former, later = (
         report(code, digest, 3, ULATEK, side="ours")
         for code, digest in (("ourA", "eee"), ("ourB", "fff"), ("ourB", "ggg"))
     )
-    records.widen(manifest(10, lost, former, FORMER))
-    records.replace(manifest(10, later))
+    board = SharedBoard(digest="ddd", folder="board/ddd", tables=("partitions",))
+    records.widen(manifest(10, lost, former, FORMER, OTHER, board=board))
+    records.replace(manifest(10, later), (lost.folder, OTHER.folder, board.folder, "ours/x/y"))
 
-    assert records.read(10) == manifest(10, later, lost)
+    assert records.read(10) == manifest(10, later, lost, OTHER, board=board)
+    records.replace(manifest(10, later))
+    assert records.read(10) == manifest(10, later)
 
 
 def test_a_record_after_a_withdrawal_still_names_every_report_of_ours(records: Records) -> None:

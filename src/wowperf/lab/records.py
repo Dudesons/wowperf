@@ -2,7 +2,7 @@
 # ABOUTME: A purge that cannot reach the bucket has nothing else to say what is left there.
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import NamedTuple
 
@@ -114,28 +114,35 @@ class Records:
             })
         self._write(coming)
 
-    def replace(self, left: Manifest) -> None:
-        """Make its version's record say just what the bucket holds, once it has been swept of the
-        rest: what the manifest names, and each report of ours the record named that it names
-        nowhere, whose files the sweep leaves."""
-        codes = {report.report_code for report in left.reports}
-        self._bring_down(left, lambda report: report.report_code not in codes)
+    def replace(self, left: Manifest, lying: Collection[str] = ()) -> None:
+        """Make its version's record say what the bucket holds once an export has swept it: what
+        the manifest names, and what the record named whose folder is in `lying`, those the sweep
+        left though no manifest names them."""
+        self._bring_down(left, lambda report: report.folder in lying, lying)
 
     def take_back(self, left: Manifest) -> None:
         """Make its version's record say what a withdrawal left in the bucket: what the manifest
         names, and every report of ours the record named, since a withdrawal removes no file of
         ours, named or not."""
         named = {report.folder for report in left.reports}
-        self._bring_down(left, lambda report: report.folder not in named)
-
-    def _bring_down(self, left: Manifest, stays: Callable[[Shared], bool]) -> None:
-        """Write what the manifest names, and the reports of ours the record named that `stays`
-        says are there still. A record that cannot be read is not written over."""
-        former = self.read(left.schema_version)
-        still = () if former is None else tuple(
-            report for report in former.reports if report.side == "ours" and stays(report)
+        self._bring_down(
+            left, lambda report: report.side == "ours" and report.folder not in named
         )
-        self._write(left.model_copy(update={"reports": (*left.reports, *still)}))
+
+    def _bring_down(
+        self, left: Manifest, stays: Callable[[Shared], bool], lying: Collection[str] = ()
+    ) -> None:
+        """Write what the manifest names, and the reports the record named that `stays` says are
+        there still, the kill boards too where their folder is in `lying`. A record that cannot be
+        read is not written over."""
+        former = self.read(left.schema_version)
+        still: tuple[Shared, ...] = ()
+        board = left.board
+        if former is not None:
+            still = tuple(report for report in former.reports if stays(report))
+            if board is None and former.board is not None and former.board.folder in lying:
+                board = former.board
+        self._write(left.model_copy(update={"reports": (*left.reports, *still), "board": board}))
 
     def _write(self, manifest: Manifest) -> None:
         path = self.path(manifest.schema_version)

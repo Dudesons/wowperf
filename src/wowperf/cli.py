@@ -162,6 +162,7 @@ from wowperf.lab.comparable import DEFAULT_COUNT
 from wowperf.lab.compress import FilesDiffer, PlainFile, compress, plain_files
 from wowperf.lab.database import Connection
 from wowperf.lab.enemies import fetch_enemies, read_asked
+from wowperf.lab.export import Exported, export
 from wowperf.lab.follow import LOOK, follow_report
 from wowperf.lab.judge import load_catalogue
 from wowperf.lab.level import asked_difficulty
@@ -215,12 +216,10 @@ from wowperf.lab.reports import (
 )
 from wowperf.lab.share import (
     Manifest,
-    SendingStopped,
     Theirs,
     UnreadableManifest,
     Withdrawn,
     clear_sending,
-    export,
     finish_withdrawal,
     left_unsent,
     read_theirs,
@@ -4466,8 +4465,8 @@ def lab_export(
         [], "--report", help="Report URL or code to send alone; repeatable"
     ),
     ours_only: bool = typer.Option(
-        False, "--ours-only", help="Send nothing of other guilds, and take back what the bucket "
-        "holds of them"
+        False, "--ours-only", help="Send our own reports alone; what the bucket holds of other "
+        "guilds stays"
     ),
     data_dir: Path = typer.Option(
         DEFAULT_LAB_DIR, help="Where the raw store and the database live"
@@ -4475,7 +4474,9 @@ def lab_export(
 ) -> None:
     """Send the lab's base to the private bucket, for the raid's officers to read with
     `lab query` and the lab's pages: each report whose rows the bucket lacks or holds otherwise,
-    the kills of other guilds included, unless --ours-only is given.
+    the kills of other guilds included, unless --ours-only is given. Several people may send, at
+    the same time too: a report never loses what the bucket holds of it, and a kill that was
+    purged goes again only once it has been fetched again.
 
     Run it once the raid is over: it holds the base open until it ends, and a load or a page
     started meanwhile waits a minute at most, then fails; `lab follow` says so and tries again.
@@ -4486,11 +4487,6 @@ def lab_export(
         sys.stdout.reconfigure(encoding="utf-8")
 
     records = Records(data_dir)
-    said: set[str] = set()
-
-    def take_back(left: Manifest) -> None:
-        _record_taken_back(records.take_back, left, said)
-
     try:
         codes = _reports_named(report)
         bucket = shared_bucket()
@@ -4499,44 +4495,26 @@ def lab_export(
         records.check(SCHEMA_VERSION)
         with closing(open_reading(data_dir / LAB_DATABASE)) as con:
             exported, manifest = export(
-                con, bucket, data_dir / LAB_SENDING, only=codes, ours_only=ours_only,
+                con, bucket, data_dir / LAB_SENDING, RawStore(data_dir / LAB_RAW_SUBDIR),
+                only=codes, ours_only=ours_only,
                 say=lambda line: typer.echo(line, err=True), before_sending=records.widen,
-                taken_back=take_back,
             )
     except (ValueError, OSError, StoreError) as error:
-        if isinstance(error, UnreadableManifest) and SCHEMA_VERSION not in error.versions:
-            typer.echo(
-                "The rest is done: what was to be sent has been, and the kills of other guilds "
-                f"are out of {EVERY_READABLE_VERSION}.",
-                err=True,
-            )
-        if isinstance(error, SendingStopped):
-            typer.echo(
-                "The kills of other guilds are out of "
-                f"{'the bucket' if error.left is None else EVERY_READABLE_VERSION}, but "
-                f"{error.what}. Run the same command again once that is put right.",
-                err=True,
-            )
-            if error.left is not None:
-                typer.echo(str(error.left), err=True)
-        if str(error) not in said:
-            typer.echo(str(error), err=True)
+        typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
 
     typer.echo(
         f"{exported.ours} of our reports and {exported.others} of other guilds sent, "
         f"{exported.size / 1e6:.1f} MB"
     )
-    if exported.withdrawn:
-        typer.echo(
-            f"{exported.withdrawn} kill{'' if exported.withdrawn == 1 else 's'} of other guilds "
-            "taken back from the bucket"
-        )
     if exported.board_sent:
         typer.echo("the kill boards' tables sent")
-    if exported.board_withdrawn:
-        typer.echo("the kill boards' tables taken back from the bucket")
-    if (kept := _record_taken_back(records.replace, manifest, said)) is not None:
+    _echo_not_sent(exported)
+
+    def bring_down(left: Manifest) -> None:
+        records.replace(left, exported.lying)
+
+    if (kept := _record_taken_back(bring_down, manifest, set())) is not None:
         remedy = (
             ". Once it can be written, the next `wowperf lab export` puts it right"
             if isinstance(kept, UnwritableRecord) else ""
@@ -4553,6 +4531,28 @@ def lab_export(
         )
         return
     typer.echo(f"the bucket holds schema version {held or 'none'}")
+
+
+def _echo_not_sent(exported: Exported) -> None:
+    """Say what an export left alone, and what to do about it."""
+    if exported.fuller:
+        typer.echo(
+            f"{exported.fuller} report{'' if exported.fuller == 1 else 's'} left as the bucket "
+            "holds them: it has all that is here and more"
+        )
+    for code in exported.split:
+        typer.echo(
+            f"Report {code} was not sent: the bucket has something of it that is not here, and the "
+            f"other way round. Run `wowperf lab provision {code}`, then this again"
+        )
+    for each in exported.held_back:
+        them = "it" if each.kills == 1 else "them"
+        typer.echo(
+            f"{each.kills} kill{'' if each.kills == 1 else 's'} of other guilds at boss "
+            f"{each.encounter_id} not sent: purged for everyone on {each.purged_at:%Y-%m-%d}. "
+            f"`wowperf lab purge --boss {each.encounter_id} --only here` removes {them} from this "
+            "machine"
+        )
 
 
 def _record_taken_back(
@@ -4669,8 +4669,9 @@ def lab_purge(
     that was stopped had written before sending it goes too.
 
     Where a bucket is named, what it holds of them goes too, after the rest and for everybody who
-    reads it: the only step that is not offline. Where the bucket stops it, the same command run
-    again finishes it. --only here leaves the bucket alone, and --only bucket this machine.
+    reads it: the only step that is not offline. The bucket remembers it, and no export brings back
+    what was fetched before. Where the bucket stops it, the same command run again finishes it.
+    --only here leaves the bucket alone, and --only bucket this machine.
 
     No guild or player is named, and no report but ours.
     """
@@ -4735,7 +4736,7 @@ def lab_purge(
 
     held_here = here.held or mirror is None or bool(mirror.paths)
     if not (held_here or here.finished or stays):
-        if refused is None and not _any_left(theirs, recorded):
+        if refused is None and not _any_left(theirs, recorded) and not (yes and bucket):
             typer.echo("The lab holds nothing of other guilds.")
             return
         typer.echo(f"Nothing of other guilds{_at(boss)} is held on this machine.")
@@ -5177,6 +5178,7 @@ def _purge_bucket(
         typer.echo(f"{REMOVED_FROM_BUCKET} {place}")
     if unreadable is None and not (named or theirs.unnamed):
         typer.echo(f"The bucket holds nothing of other guilds{_at(boss)}")
+    typer.echo("What was fetched before now is not sent again, whoever exports")
 
     if unreadable is not None:
         here = "this machine's part is done, and " if emptied else ""
