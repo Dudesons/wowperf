@@ -6,9 +6,9 @@ from collections.abc import Collection, Mapping
 from typing import NamedTuple
 
 from wowperf.lab.builds import Build, Taken
-from wowperf.lab.database import Connection
 from wowperf.lab.measures import PullKey
 from wowperf.lab.player_measures import Seat
+from wowperf.storage.database import Connection
 
 
 class Ratings(NamedTuple):

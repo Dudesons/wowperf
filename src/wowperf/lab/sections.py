@@ -7,9 +7,9 @@ from typing import Any
 from wowperf.domain.base import Frozen
 from wowperf.lab import mechanics
 from wowperf.lab.boss_rules import BossRules
-from wowperf.lab.database import Connection, records
 from wowperf.lab.measures import Measure, PullKey, Unread
 from wowperf.lab.nights import Night
+from wowperf.storage.database import Connection, records
 
 
 class MechanicFacts(Frozen):

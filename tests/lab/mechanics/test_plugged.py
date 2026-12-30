@@ -25,7 +25,6 @@ from wowperf.lab import mechanics
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.boss_data import BOSSES_DIR
 from wowperf.lab.boss_rules import load_boss_rules
-from wowperf.lab.database import PULL_KEY, Column, Row
 from wowperf.lab.mechanics.base import Mechanic
 from wowperf.lab.night import OURS, write_night_page
 from wowperf.lab.night_measures import read_night_measures
@@ -34,6 +33,7 @@ from wowperf.lab.pull import Event, PullStreams
 from wowperf.lab.raw_store import RawStore
 from wowperf.lab.sections import measures_of, read_mechanics
 from wowperf.lab.store import LoadSummary, connect, load_into, open_reading
+from wowperf.storage.database import FIGHT_KEY, Column, Row
 
 ULATEK, FANGS = 3492, 3421
 SECOND = "def456"
@@ -52,7 +52,7 @@ class WiderMarks(RejudgedMarks):
     """The marks after a change of table: a version later, a column more."""
 
     tables: Mapping[str, tuple[Column, ...]] = {
-        "marks": (*PULL_KEY, ("taken", "INTEGER"), ("ability", "INTEGER"))
+        "marks": (*FIGHT_KEY, ("taken", "INTEGER"), ("ability", "INTEGER"))
     }
 
     def rows(

@@ -31,7 +31,7 @@ from wowperf.cli import app
 from wowperf.lab.nights import NightFacts, name_nights
 from wowperf.lab.pages.render import render_strat_page
 from wowperf.lab.plan_lines import Outcome
-from wowperf.lab.store import StoreError, connect
+from wowperf.lab.store import connect
 from wowperf.lab.strat_model import (
     Fault,
     MeetingCard,
@@ -44,6 +44,7 @@ from wowperf.lab.strat_model import (
 from wowperf.lab.strat_moments import Presence
 from wowperf.lab.strat_page import write_strat_page
 from wowperf.lab.strat_reminders import Unread
+from wowperf.storage.opening import StoreError
 
 [TONIGHT] = name_nights([NightFacts(report_code=NIGHT, report_start_ms=NIGHT_MS)])
 WORDS = SpellWords(

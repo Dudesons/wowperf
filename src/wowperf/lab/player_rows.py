@@ -5,11 +5,11 @@ from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import NamedTuple
 
-from wowperf.lab.database import Connection, records
 from wowperf.lab.level import kills_near
 from wowperf.lab.night_measures import COMPARED, nights_up_to
 from wowperf.lab.nights import NightFacts
 from wowperf.lab.player_measures import Alive, Dealt, Held, Seat
+from wowperf.storage.database import Connection, records
 
 
 class Raider(NamedTuple):

@@ -12,8 +12,8 @@ from tests.lab.life_nights import boss_pull, steady, steady_night
 from tests.lab.rows import CODE, ENCOUNTER
 from wowperf.lab.boss_life import LifeState
 from wowperf.lab.boss_life_rows import read_boss_lives
-from wowperf.lab.database import Connection
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 
 @pytest.fixture

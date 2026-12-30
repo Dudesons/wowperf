@@ -8,7 +8,6 @@ from typing import NamedTuple
 import duckdb
 
 from wowperf.lab.boss_rules import load_boss_rules
-from wowperf.lab.database import Connection
 from wowperf.lab.glossary import load_defensive_sentences, load_spell_sentences
 from wowperf.lab.measures import NightMeasures, PullKey
 from wowperf.lab.night import OURS, bosses_in, choose_boss, put_page
@@ -16,12 +15,14 @@ from wowperf.lab.night_measures import nights_up_to
 from wowperf.lab.nights import day_of, name_nights
 from wowperf.lab.pages.render import render_strat_page
 from wowperf.lab.plan_rows import read_difficulties
-from wowperf.lab.store import StoreError, open_base
+from wowperf.lab.store import open_base
 from wowperf.lab.strat import STRATS, Strategy, read_strategy, strategy_on
 from wowperf.lab.strat_buttons import project_buttons
 from wowperf.lab.strat_model import SpellWords, StratPage, build_strat_page
 from wowperf.lab.strat_reminders import Buttons
 from wowperf.lab.strat_rows import read_strategy_on
+from wowperf.storage.database import Connection
+from wowperf.storage.opening import StoreError
 
 
 class StratPageFile(NamedTuple):

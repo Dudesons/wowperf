@@ -11,10 +11,10 @@ import pytest
 from tests.lab.rows import ability, fight, player, put, reach, taken, window
 from tests.lab.test_player_page import read
 from tests.lab.test_survival_rows import DAY, EARLIER, TONIGHT, VENOM, deadly, night
-from wowperf.lab.database import Connection
 from wowperf.lab.notes import NoteError
 from wowperf.lab.player import PlayerPageFile, write_player_page
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 AWAY = "n1b"
 """A night of the raid's between the two, which the raider missed."""

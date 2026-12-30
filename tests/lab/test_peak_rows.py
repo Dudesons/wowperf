@@ -25,7 +25,6 @@ from tests.lab.rows import (
 )
 from tests.lab.test_night_measures import DAY, reading
 from wowperf.domain.season import Defensives
-from wowperf.lab.database import Connection
 from wowperf.lab.measures import NightMeasures
 from wowperf.lab.night_measures import read_night_measures
 from wowperf.lab.peak_rows import NightPeaks, read_peaks, with_peaks
@@ -39,6 +38,7 @@ from wowperf.lab.peaks import (
     deaths_behind,
 )
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 FOLLOWED = "ready.2.900"
 PEAK_MS = 130_000

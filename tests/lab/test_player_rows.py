@@ -21,7 +21,6 @@ from tests.lab.rows import (
     upkeep,
     window,
 )
-from wowperf.lab.database import Connection
 from wowperf.lab.player_measures import Alive, Dealt, Held
 from wowperf.lab.player_rows import (
     Enemy,
@@ -35,6 +34,7 @@ from wowperf.lab.player_rows import (
     shares_name,
 )
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 LATER = "def456"
 DAY = 86_400_000

@@ -7,11 +7,12 @@ from typing import Any, NamedTuple
 import duckdb
 
 from wowperf.lab import mechanics
-from wowperf.lab.database import Column, Connection
 from wowperf.lab.listed_cooldowns import LISTED_NOTE
 from wowperf.lab.questions import MACROS, QUESTION_NOTES
-from wowperf.lab.store import POSITIONS_NOTE, StoreError, declared_tables
+from wowperf.lab.store import POSITIONS_NOTE, declared_tables
 from wowperf.lab.views import VIEW_NOTES
+from wowperf.storage.database import Column, Connection
+from wowperf.storage.opening import StoreError
 
 FORMATS = {
     ".csv": "FORMAT csv, HEADER", ".json": "FORMAT json, ARRAY", ".parquet": "FORMAT parquet",

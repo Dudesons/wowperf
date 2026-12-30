@@ -36,19 +36,12 @@ from wowperf.lab.bases import (
     look,
     open_both,
 )
-from wowperf.lab.database import Connection
 from wowperf.lab.mirror import bring_up_to_date
 from wowperf.lab.raw_store import Side
 from wowperf.lab.share import Manifest, Shared
-from wowperf.lab.store import (
-    SCHEMA_VERSION,
-    SchemaOutdated,
-    StoreError,
-    connect,
-    declared_tables,
-    open_reading,
-    pull_tables,
-)
+from wowperf.lab.store import SCHEMA_VERSION, connect, declared_tables, open_reading, pull_tables
+from wowperf.storage.database import Connection
+from wowperf.storage.opening import SchemaOutdated, StoreError
 
 
 def a_lab(root: Path, build: Callable[[Path], None]) -> Path:

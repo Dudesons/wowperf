@@ -9,7 +9,6 @@ from typing import NamedTuple
 from wowperf.lab.cooldown_moments import Pull
 from wowperf.lab.cooldown_plan import PLANS, Plan, Plans, plan_path
 from wowperf.lab.cooldown_rows import NightCooldowns
-from wowperf.lab.database import Connection
 from wowperf.lab.measures import NightMeasures
 from wowperf.lab.night_measures import nights_up_to
 from wowperf.lab.nights import NightFacts, day_of
@@ -19,6 +18,7 @@ from wowperf.lab.raid_cooldowns import RaidCooldowns
 from wowperf.lab.strat import STRATS, Reminder, Strategy, strategy_on
 from wowperf.lab.strat_reminders import lines_of, zeros_of
 from wowperf.lab.strat_rows import read_zeros
+from wowperf.storage.database import Connection
 
 
 class StrategyPlans(NamedTuple):

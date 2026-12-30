@@ -4,13 +4,13 @@
 from collections.abc import Collection, Sequence
 from typing import NamedTuple
 
-from wowperf.lab.database import Connection
 from wowperf.lab.level import kills_near
 from wowperf.lab.measures import NightMeasures, PullKey
 from wowperf.lab.night_measures import COMPARED_PULLS, OURS_ON, compared_scope, read_apart
 from wowperf.lab.nights import Night
 from wowperf.lab.player_measures import Seat
 from wowperf.lab.prepull import OPENING_MS, Start, Starter, prepull_measure, start_of
+from wowperf.storage.database import Connection
 
 NAMED_PULLS = "report_code || '#' || fight_id IN (SELECT unnest(?))"
 

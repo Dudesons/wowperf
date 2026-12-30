@@ -9,7 +9,6 @@ from typing import NamedTuple
 from wowperf.lab.base_measures import Killer
 from wowperf.lab.contact_rows import killing_over_time, read_ability_contacts
 from wowperf.lab.contacts import Contact
-from wowperf.lab.database import Connection, records
 from wowperf.lab.death_tools import Tool
 from wowperf.lab.falls import LabKind
 from wowperf.lab.level import kills_near
@@ -19,6 +18,7 @@ from wowperf.lab.player_measures import Alive, Seat
 from wowperf.lab.player_rows import SEATS, PlayerRows, ability_names, alive_of, seats_of
 from wowperf.lab.spell_facts import SpellFacts, read_spells
 from wowperf.lab.survival import Fell
+from wowperf.storage.database import Connection, records
 
 HIT_KEY = re.compile(r"player\.(?:hits|hurt)\.(.+)")
 """The key of what one ability's hits do to the raider, as `lab/survival_model.py` writes it: in

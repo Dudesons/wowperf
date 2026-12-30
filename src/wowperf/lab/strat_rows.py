@@ -8,7 +8,6 @@ from typing import NamedTuple
 from wowperf.domain.base import Frozen
 from wowperf.lab.cooldown_moments import Pull
 from wowperf.lab.cooldown_rows import read_pulls
-from wowperf.lab.database import Connection
 from wowperf.lab.gathers import Gathers, Shelter, Soak
 from wowperf.lab.measures import NightMeasures, PullKey
 from wowperf.lab.plan_lines import Answer, Roster
@@ -34,6 +33,7 @@ from wowperf.lab.strat_reminders import (
     under_own_ids,
     zeros_of,
 )
+from wowperf.storage.database import Connection
 
 BLOW_BEFORE_MS, BLOW_AFTER_MS = 100, 1_000
 """Around a cast, the hits that are its blow: on Ula'tek they land within 600 ms of it, and no two

@@ -24,12 +24,12 @@ from wowperf.lab.ceiling import (
     points_left,
 )
 from wowperf.lab.comparable import DEFAULT_COUNT, Origin, OurPoint, ReferenceChoice, distance
-from wowperf.lab.database import Connection
 from wowperf.lab.judge import load_catalogue
 from wowperf.lab.level import our_reports, read_choice, starting_point
 from wowperf.lab.provision import DEFAULT_RESERVE, details_variables, provision_report
 from wowperf.lab.raw_store import MalformedAnswer, RawStore
 from wowperf.lab.store import LoadSummary, load_into, open_base
+from wowperf.storage.database import Connection
 
 
 def open_ours(database: Path) -> Connection:

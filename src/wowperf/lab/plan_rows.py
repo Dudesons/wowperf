@@ -7,7 +7,6 @@ from pathlib import Path
 
 from wowperf.lab.cooldown_plan import Plan, Plans, plan_path, plans_of
 from wowperf.lab.cooldown_rows import NightCooldowns
-from wowperf.lab.database import Connection
 from wowperf.lab.figures import clock
 from wowperf.lab.measures import NightMeasures, PullKey
 from wowperf.lab.night_measures import OURS_ON, nights_up_to, read_apart
@@ -22,6 +21,7 @@ from wowperf.lab.plan_lines import (
     read_plan_of,
 )
 from wowperf.lab.player_rows import Raider
+from wowperf.storage.database import Connection
 
 DOUBTS = {
     Doubt.UNKNOWN_PLAYER: "none of our pulls at this boss has this player",

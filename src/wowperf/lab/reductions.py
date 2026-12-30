@@ -5,8 +5,8 @@ from collections.abc import Collection, Iterable, Sequence
 from statistics import median, quantiles
 
 from wowperf.domain.base import Frozen
-from wowperf.lab.database import Connection, records
 from wowperf.lab.glossary import Covers
+from wowperf.storage.database import Connection, records
 
 NEAR_DAYS = 28
 """Our nights this near the page's are measured with it. A patch can change a reduction, and

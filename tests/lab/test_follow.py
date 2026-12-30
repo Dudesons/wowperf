@@ -20,15 +20,8 @@ from wowperf.lab.follow import LOOK, PAUSE, QUIET, TRIES, ctrl_c, follow_report
 from wowperf.lab.night import write_night_page
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawStore
-from wowperf.lab.store import (
-    LoadSummary,
-    SchemaOutdated,
-    StoreError,
-    connect,
-    load_into,
-    pull_tables,
-    windows_held,
-)
+from wowperf.lab.store import LoadSummary, connect, load_into, pull_tables, windows_held
+from wowperf.storage.opening import SchemaOutdated, StoreError
 
 ULATEK = 3492
 TWIN_FANGS = 3421

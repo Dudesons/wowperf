@@ -15,13 +15,13 @@ from wowperf.lab.cooldown_moments import (
     read_cooldowns_of,
     stretches_of,
 )
-from wowperf.lab.database import Connection
 from wowperf.lab.death_tools import Player
 from wowperf.lab.level import kills_near
 from wowperf.lab.measures import NightMeasures, PullKey
 from wowperf.lab.night_measures import COMPARED_PULLS, compared_scope, read_apart
 from wowperf.lab.nights import Night
 from wowperf.lab.raid_cooldowns import RaidCooldowns
+from wowperf.storage.database import Connection
 
 PULLS = (
     "SELECT f.report_code, f.fight_id, f.side, f.start_ms, f.start_ms + r.reach_ms AS cut_ms, "

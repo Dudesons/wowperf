@@ -6,12 +6,12 @@ from wowperf.lab.boss_model import LevelState
 from wowperf.lab.boss_rules import BossRules
 from wowperf.lab.comparable import MIN_KILLS, Origin, OurPoint
 from wowperf.lab.cooldown_rows import read_kill_cooldowns
-from wowperf.lab.database import Connection
 from wowperf.lab.level import OTHERS, level_around
 from wowperf.lab.prepared_model import PreparedRows
 from wowperf.lab.raid_cooldowns import load_raid_cooldowns
 from wowperf.lab.spell_facts import read_mobs, read_spells
 from wowperf.lab.wipe_calls import Suicide
+from wowperf.storage.database import Connection
 
 CHOSEN = f"{OTHERS} AND report_code || '#' || fight_id IN (SELECT unnest(?))"
 """The kills the page reads: a loaded kill left out of the choice names nothing on it."""

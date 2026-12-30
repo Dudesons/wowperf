@@ -9,22 +9,15 @@ from typing import NamedTuple
 import duckdb
 
 from wowperf.lab import mechanics
-from wowperf.lab.database import Connection, holds
 from wowperf.lab.level import kills_near, read_choice, starting_point
 from wowperf.lab.mirror import pulls_in_files, rows_in_files, table_files, views_over
 from wowperf.lab.night import bosses_in
 from wowperf.lab.plan_rows import read_difficulties
 from wowperf.lab.player_rows import choose_player
 from wowperf.lab.share import Manifest
-from wowperf.lab.store import (
-    BOARD_TABLES,
-    OFFLINE,
-    TABLES,
-    StoreError,
-    attach_base,
-    declared_tables,
-    open_question,
-)
+from wowperf.lab.store import BOARD_TABLES, TABLES, attach_base, declared_tables, open_question
+from wowperf.storage.database import Connection, holds
+from wowperf.storage.opening import OFFLINE, StoreError
 
 LOCAL = "held"
 """The name the local base is attached under, beside the mirror's files."""

@@ -18,8 +18,8 @@ from wowperf.lab.boss_life import (
     night_state,
     read_pulls,
 )
-from wowperf.lab.database import Connection
 from wowperf.lab.measures import PullKey
+from wowperf.storage.database import Connection
 
 ON_THE_BOSS = """
   SELECT report_code, fight_id, at_ms, amount FROM boss_hits

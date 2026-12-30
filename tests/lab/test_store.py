@@ -27,20 +27,10 @@ from tests.lab.holding import held
 from tests.lab.view_names import LAB_VIEWS
 from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY, KILL_BOARD_QUERY
 from wowperf.lab import store as lab_store
-from wowperf.lab.database import Connection
 from wowperf.lab.provision import provision_report
-from wowperf.lab.raw_store import (
-    DamagedRawFile,
-    NotInRawStore,
-    RawEntry,
-    RawStore,
-    file_name,
-)
+from wowperf.lab.raw_store import DamagedRawFile, NotInRawStore, RawEntry, RawStore, file_name
 from wowperf.lab.store import (
     SCHEMA_VERSION,
-    DatabaseUnavailable,
-    SchemaOutdated,
-    StoreError,
     connect,
     declared_tables,
     load_into,
@@ -48,6 +38,8 @@ from wowperf.lab.store import (
     open_reading,
     windows_held,
 )
+from wowperf.storage.database import Connection
+from wowperf.storage.opening import HELD_ELSEWHERE, DatabaseUnavailable, SchemaOutdated, StoreError
 
 LOCK_PROBE = (
     "import sys\n"
@@ -1117,12 +1109,12 @@ def test_a_load_stops_waiting_and_says_the_database_is_held(
     database = tmp_path / "lab.duckdb"
     raw = provisioned(tmp_path / "raw")
     connect(database).close()
-    monkeypatch.setattr(lab_store, "WAIT_SECONDS", 0.3)
+    monkeypatch.setattr("wowperf.storage.opening.WAIT_SECONDS", 0.3)
 
     with held(database, "reading", 60), pytest.raises(DatabaseUnavailable) as refused:
         load_into(database, raw, "ours", CODE)
 
-    assert any(said in str(refused.value) for said in lab_store.HELD_ELSEWHERE)
+    assert any(said in str(refused.value) for said in HELD_ELSEWHERE)
 
 
 def test_a_file_that_is_no_database_is_not_waited_on(
@@ -1131,7 +1123,7 @@ def test_a_file_that_is_no_database_is_not_waited_on(
     database = tmp_path / "lab.duckdb"
     database.write_text("not a database", encoding="utf-8")
     monkeypatch.setattr(
-        "wowperf.lab.store.time.sleep", lambda _: pytest.fail("waited on a file no one holds")
+        "wowperf.storage.opening.time.sleep", lambda _: pytest.fail("waited on a file no one holds")
     )
 
     with pytest.raises(DatabaseUnavailable, match="could not be opened"):
@@ -1186,7 +1178,7 @@ def test_a_question_neither_reaches_the_network_nor_installs_an_extension(
         }
         return opened(path, read_only=read_only, config={**(config or {}), **kept_here})
 
-    monkeypatch.setattr("wowperf.lab.store.duckdb.connect", without_network)
+    monkeypatch.setattr("wowperf.storage.opening.duckdb.connect", without_network)
 
     con = open_reading(database)
     try:

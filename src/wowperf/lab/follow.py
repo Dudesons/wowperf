@@ -26,14 +26,8 @@ from wowperf.lab.provision import (
     wait_for_reserve,
 )
 from wowperf.lab.raw_store import NotInRawStore, RawStore, ReplaySource
-from wowperf.lab.store import (
-    DatabaseUnavailable,
-    LoadSummary,
-    SchemaOutdated,
-    StoreError,
-    load_into,
-    windows_held,
-)
+from wowperf.lab.store import LoadSummary, load_into, windows_held
+from wowperf.storage.opening import DatabaseUnavailable, SchemaOutdated, StoreError
 
 LOOK = 15.0
 """Seconds between two looks at the report."""

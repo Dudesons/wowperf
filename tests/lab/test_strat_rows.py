@@ -22,7 +22,6 @@ from tests.lab.strat_nights import (
 )
 from tests.lab.test_cooldown_rows import LISTED
 from wowperf.domain.season import Defensives, Externals
-from wowperf.lab.database import Connection
 from wowperf.lab.gathers import NO_GATHERS, Gathers
 from wowperf.lab.measures import NightMeasures
 from wowperf.lab.nights import NightFacts, name_nights
@@ -32,6 +31,7 @@ from wowperf.lab.strat import parse_strategy
 from wowperf.lab.strat_moments import Presence, Shared
 from wowperf.lab.strat_reminders import every_button
 from wowperf.lab.strat_rows import StrategyReading, read_strategy_on
+from wowperf.storage.database import Connection
 
 SOAKED, BUBBLED, BLOWN, WALL = range(4)
 BUTTONS = every_button(LISTED, Externals(entries=()), Defensives(entries=()))

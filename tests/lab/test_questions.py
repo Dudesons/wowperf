@@ -20,8 +20,8 @@ from tests.lab.rows import (
     taken,
     window,
 )
-from wowperf.lab.database import Connection
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 SPELL, OTHER = 5001, 5002
 

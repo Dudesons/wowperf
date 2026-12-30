@@ -24,7 +24,6 @@ from tests.lab.test_night_measures import DAY
 from wowperf.lab.boss import BossChoice, read_boss
 from wowperf.lab.boss_data import BOSSES_DIR
 from wowperf.lab.boss_rules import BossRules, load_boss_rules
-from wowperf.lab.database import Connection
 from wowperf.lab.mechanics.eggs.mechanic import EGGS
 from wowperf.lab.night import OURS, BossPulls, read_night
 from wowperf.lab.night_measures import read_night_measures
@@ -32,6 +31,7 @@ from wowperf.lab.nights import NightFacts, name_nights
 from wowperf.lab.provision import fetch_pull
 from wowperf.lab.sections import MechanicFacts, read_mechanics, unread_pulls
 from wowperf.lab.store import connect, load_into
+from wowperf.storage.database import Connection
 
 OUR_NIGHT = ["n1", ENCOUNTER, 5]
 KILLS = ("k1", "k2", "k3")

@@ -1,9 +1,6 @@
 # ABOUTME: The raid lab's DuckDB schema, and the loader that fills it from the raw store.
 # ABOUTME: Rows keep what ingestion drops; beside them, the core's judgements of each pull.
 
-import hashlib
-import re
-import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -44,19 +41,6 @@ from wowperf.lab.board import (
     read_draws,
 )
 from wowperf.lab.cheat_deaths import load_cheat_deaths, read_triggers
-from wowperf.lab.database import (
-    EVENT_KEY,
-    PULL_KEY,
-    Column,
-    Connection,
-    Row,
-    create_macros,
-    create_missing_tables,
-    create_tables,
-    create_views,
-    holds,
-    insert,
-)
 from wowperf.lab.enemy_places import read_places
 from wowperf.lab.judge import Catalogue, judge_pull, load_catalogue
 from wowperf.lab.listed_cooldowns import project_cooldowns_view
@@ -64,20 +48,29 @@ from wowperf.lab.mechanics.base import Mechanic
 from wowperf.lab.provision import PROFILES, fetch_pull
 from wowperf.lab.pull import PullStreams
 from wowperf.lab.questions import MACROS, QUESTION_VIEWS
-from wowperf.lab.raw_store import (
-    MalformedAnswer,
-    NotInRawStore,
-    RawStore,
-    ReplaySource,
-    Side,
-)
+from wowperf.lab.raw_store import MalformedAnswer, NotInRawStore, RawStore, ReplaySource, Side
 from wowperf.lab.views import VIEWS
+from wowperf.storage import opening
+from wowperf.storage.database import (
+    EVENT_KEY,
+    FIGHT_KEY,
+    Column,
+    Connection,
+    Row,
+    create_macros,
+    create_tables,
+    create_views,
+    holds,
+    insert,
+)
+from wowperf.storage.findings import FINDINGS
+from wowperf.storage.opening import Blueprint, DatabaseUnavailable, StoreError, checked, patiently
 
 # Declared, never inferred: inference typed some ids HUGEINT in the spike (design
 # section 10). Timestamps are milliseconds, as the log gives them, and stay so.
 TABLES: dict[str, tuple[Column, ...]] = {
     "fights": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("side", "VARCHAR"),
         ("encounter_id", "INTEGER"),
         ("boss_name", "VARCHAR"),
@@ -99,7 +92,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("wipe_call_lead_ms", "BIGINT"),
     ),
     "players": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("actor_id", "INTEGER"),
         ("name", "VARCHAR"),
         ("server", "VARCHAR"),
@@ -194,31 +187,14 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("attacker_id", "INTEGER"),
     ),
     "auras": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("actor_id", "INTEGER"),
         ("ability_id", "BIGINT"),
         ("name", "VARCHAR"),
         ("start_ms", "BIGINT"),
         ("end_ms", "BIGINT"),
     ),
-    # One row per finding the core returns for the pull, in its order. Evidence and
-    # facts are kept as JSON text: SQL reads them with `CAST(evidence AS JSON)`.
-    "findings": (
-        *PULL_KEY,
-        ("seq", "INTEGER"),
-        ("finding_id", "VARCHAR"),
-        ("title", "VARCHAR"),
-        ("detail", "VARCHAR"),
-        ("confidence", "VARCHAR"),
-        ("seconds_lost", "DOUBLE"),
-        ("evidence", "VARCHAR"),
-        ("facts", "VARCHAR"),
-        ("pull_index", "INTEGER"),
-        ("ability_id", "BIGINT"),
-        ("ability_name", "VARCHAR"),
-        ("quantifier", "VARCHAR"),
-        ("player_slug", "VARCHAR"),
-    ),
+    "findings": FINDINGS,
     # Every roster death, with how it happened: the core's kind
     # (`domain/analysis/death_kinds.py`), refined into a fall on a boss whose `[wipe_call]`
     # reads falls (`lab/falls.py`). `before_loss` is the cut the night page counts up
@@ -228,7 +204,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # the life went and in how many hits, NULL on a death it does not time and on every death
     # after the loss.
     "death_kinds": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("actor_id", "INTEGER"),
         ("ts", "BIGINT"),
         ("death_order", "INTEGER"),
@@ -246,7 +222,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # At each roster death, every saving tool in the death card's seven states.
     # `grp` is own, consumable or external; a death is (pull, actor_id, ts).
     "death_defensives": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("actor_id", "INTEGER"),
         ("ts", "BIGINT"),
         ("grp", "VARCHAR"),
@@ -262,7 +238,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # group healing cooldowns their specialisation lists. A death is (pull, actor_id, ts), as in
     # `death_defensives`, and every `_ts` is in the log's own milliseconds, as `ts` is.
     "death_healers": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("actor_id", "INTEGER"),
         ("ts", "BIGINT"),
         ("healer_id", "INTEGER"),
@@ -280,7 +256,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # `state` is the core's `Reading`, and `press_ts` the press it rests on, where there is one.
     # A cooldown never pressed in the pull has no row, and `listed` counts it.
     "death_healer_cooldowns": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("actor_id", "INTEGER"),
         ("ts", "BIGINT"),
         ("healer_id", "INTEGER"),
@@ -294,7 +270,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # rule), report-relative as `ts` is. A boss whose log names no phase has no row; a
     # transition naming an id the encounter's list lacks has a row with no name.
     "phase_windows": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("seq", "INTEGER"),
         ("phase_id", "INTEGER"),
         ("name", "VARCHAR"),
@@ -305,7 +281,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # How far each pull got (`lab/reach.py`): lost, reset or kill, the moment reached in ms
     # from the pull's start, and the phase it was in then, with how long it had been open.
     "pull_reach": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("outcome", "VARCHAR"),
         ("reach_ms", "BIGINT"),
         ("phase_id", "INTEGER"),
@@ -316,7 +292,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # and replaced together. `actor_type` is the log's `type`: Player, Pet or NPC; an NPC's
     # `sub_type` reads Boss, NPC or Unknown; a pet names its owner.
     "actors": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("actor_id", "INTEGER"),
         ("game_id", "BIGINT"),
         ("name", "VARCHAR"),
@@ -358,7 +334,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # is: first seen, dead (NULL where the log shows no death), its wave among the arrivals
     # of its type, and where it stood at the pull's loss, or its end on a kill or a reset.
     "add_lives": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("actor_id", "INTEGER"),
         ("game_id", "BIGINT"),
         ("instance", "INTEGER"),
@@ -371,7 +347,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # earliest draw naming it: its guild is an id, never a name. Rebuilt by every load from
     # the draws the raw store keeps; a pull of ours never has one.
     "reference_kills": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("encounter_id", "INTEGER"),
         ("difficulty", "INTEGER"),
         ("wcl_partition", "INTEGER"),
@@ -405,7 +381,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # `2026-12-22-lab-any-boss-design.md` section 5.1). A pull a mechanic with tables of
     # its own should have read and has no row for was not read, and its page says so.
     "mechanic_pulls": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("mechanic", "VARCHAR"),
         ("version", "INTEGER"),
     ),
@@ -415,7 +391,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # joins `players`. The enemy is its game id and its copy, never an actor id: one enemy can
     # be logged under two (`wowperf.domain.debuffs`).
     "enemy_debuff_bands": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("owner_id", "INTEGER"),
         ("ability_id", "BIGINT"),
         ("target_game_id", "BIGINT"),
@@ -427,7 +403,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # milliseconds. `source_id` is who gave it, as the log names them: a pet stays the pet, and
     # the `actors` table names its owner. `target_id` is who held it.
     "buff_bands": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("source_id", "INTEGER"),
         ("target_id", "INTEGER"),
         ("ability_id", "BIGINT"),
@@ -440,7 +416,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # so its having no band says nothing of what was kept up: every reader of the bands joins
     # this table first.
     "upkeep_pulls": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("version", "INTEGER"),
         ("debuff_orphans", "INTEGER"),
         ("debuff_closed_at_end", "INTEGER"),
@@ -469,7 +445,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # (`lab/enemy_places.py`), in the log's milliseconds and hundredths of a yard. A pull with
     # rows in `damage_done` and none here holds its hits without their places.
     "enemy_positions": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("actor_id", "INTEGER"),
         ("instance", "INTEGER"),
         ("ts", "BIGINT"),
@@ -479,7 +455,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # Which copy of an enemy held which buff, given by whom, from when to when, in the log's
     # milliseconds (`lab/bands.py`, `pair_enemy_buffs`).
     "enemy_buff_bands": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("source_id", "INTEGER"),
         ("source_instance", "INTEGER"),
         ("target_id", "INTEGER"),
@@ -492,7 +468,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # what did not pair. A pull with none was never asked, so its having no band says nothing:
     # every reader of the bands joins this table first.
     "enemy_buff_pulls": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("version", "INTEGER"),
         ("from_before", "INTEGER"),
         ("orphans", "INTEGER"),
@@ -502,7 +478,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # own milliseconds. `spell_id` is the talent's in `data/lab/cheat_deaths.toml`, never the id
     # the log shows as it triggers. `effect_end_ms` is NULL where the log shows no effect.
     "cheat_deaths": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("actor_id", "INTEGER"),
         ("spell_id", "BIGINT"),
         ("at_ms", "BIGINT"),
@@ -511,11 +487,11 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # One row per pull the table above was read for. A pull with none was not, so its having no
     # trigger says nothing: every reader of them joins this table first. The kills of other
     # guilds are never asked.
-    "cheat_death_pulls": PULL_KEY,
+    "cheat_death_pulls": FIGHT_KEY,
     # Every talent each player had in the pull. `entry_id` is the game's TraitNodeEntry id. A
     # player of a pull read (`detail_pulls`) who has no row here is one the log gives no talent of.
     "player_talents": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("actor_id", "INTEGER"),
         ("entry_id", "BIGINT"),
         ("node_id", "BIGINT"),
@@ -524,7 +500,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # The four ratings a player chooses between, never percentages. A player of a pull read who has
     # no row here had one that moved during the pull, or a block that could not be read.
     "player_stats": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("actor_id", "INTEGER"),
         ("crit", "INTEGER"),
         ("haste", "INTEGER"),
@@ -533,7 +509,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
     ),
     # One row per pull the two tables above were read for, ours and another guild's: every reader
     # of them joins this table first.
-    "detail_pulls": PULL_KEY,
+    "detail_pulls": FIGHT_KEY,
 }
 """The base's tables. Each mechanic declares its own; `declared_tables` joins them."""
 
@@ -626,18 +602,6 @@ under the ids their specialisation casts, and added the tables of `CHEAT_DEATH_T
 too. Version 12 changed no table: a player's own externals are judged at their death, and an
 external never pressed is judged where its talent was taken
 (`docs/plans/2026-12-30-own-externals-design.md`)."""
-
-
-class StoreError(Exception):
-    """The database refused to open or to load. Carries DuckDB's own message."""
-
-
-class SchemaOutdated(StoreError):
-    """The database was made under another schema version than this code reads."""
-
-
-class DatabaseUnavailable(StoreError):
-    """The database file could not be opened, so nothing was read from it or written to it."""
 
 
 class Unread(NamedTuple):
@@ -828,23 +792,6 @@ EVENT_STREAMS: tuple[tuple[str, str, Callable[[Row], Row]], ...] = (
 )
 
 
-def _schema_version(con: Connection) -> int | None:
-    """The version the database was made under, or None for a new database."""
-    tables = {
-        name
-        for (name,) in con.execute(
-            "SELECT table_name FROM information_schema.tables "
-            "WHERE table_schema = 'main' AND table_type = 'BASE TABLE' "
-            "AND table_catalog = current_database()"
-        ).fetchall()
-    }
-    if "lab_schema" in tables:
-        row = con.execute("SELECT max(version) FROM lab_schema").fetchone()
-        return None if row is None or row[0] is None else int(row[0])
-    # Slice 1 made its tables and recorded no version.
-    return 1 if "fights" in tables else None
-
-
 def _outdated(path: Path, found: int) -> str:
     return (
         f"The lab database at {path} holds schema version {found}, and this wowperf "
@@ -855,40 +802,6 @@ def _outdated(path: Path, found: int) -> str:
         "missing and spends quota. It is not deleted for you, because it may hold tables "
         "of your own."
     )
-
-
-HELD_ELSEWHERE = ("Cannot open file", "Could not set lock on file")
-"""How DuckDB 2.0.1 begins its refusal of a file another process holds, on Windows and on Linux.
-On Windows it then names that process only if it still holds the file by the time DuckDB looks,
-so its name is no sign to go by. A file that is no database is refused in other words, and is not
-worth waiting on."""
-
-WAIT_SECONDS = 60.0
-"""How long an opening waits for the file: loading one of our nights holds it some 35 s, and the
-slowest question asked of the base took 7 s (measured 2026-12-28 on the owner's machine)."""
-
-RETRY_SECONDS = 0.1
-
-OFFLINE: dict[str, Any] = {
-    "autoinstall_known_extensions": False, "autoload_known_extensions": False,
-}
-"""How a base is opened where a question written elsewhere runs. By default DuckDB answers `FROM
-'https://...'` by downloading an extension into the user's home, loading it and making the
-request, and a question is to do none of the three."""
-
-
-def _patiently(database: Path, opened: Callable[[], Connection]) -> Connection:
-    """Open the database by `opened`, trying again while another process holds the file, up to
-    `WAIT_SECONDS`; DuckDB's own refusal is raised after that, or at once for any other reason."""
-    until = time.monotonic() + WAIT_SECONDS
-    while True:
-        try:
-            return opened()
-        except duckdb.IOException as error:
-            held = database.is_file() and any(said in str(error) for said in HELD_ELSEWHERE)
-            if not held or time.monotonic() >= until:
-                raise
-        time.sleep(RETRY_SECONDS)
 
 
 def _views() -> dict[str, str]:
@@ -914,73 +827,40 @@ def make_views(con: Connection, *, temporary: bool = False) -> None:
             create_views(con, mechanic.views, temporary=temporary)
 
 
-_LEFT_OUT = re.compile(r"EXCLUDE \(([^)]*)\)")
-"""The columns a view leaves out, as DuckDB writes the view back."""
+def _declared() -> object:
+    """Everything this code declares of the base."""
+    return declared_tables(), _views(), MACROS, [each.views for each in mechanics.MECHANICS]
 
 
-def _settled(sql: str) -> str:
-    """A view's text with the columns it leaves out in one order. DuckDB keeps them in none: on
-    Linux it writes them back otherwise once the file has been read again."""
-    return _LEFT_OUT.sub(lambda found: " ".join(sorted(found[1].split(", "))), sql)
-
-
-def _mark(con: Connection) -> str:
-    """What tells a database this code has nothing to make in: what the code declares, with the
-    tables and views the database holds. Both, since a code that leaves no mark, or a hand, may
-    have changed the database since.
-
-    The functions it holds are left out: reading them costs more than the rest together, and
-    `lab query`, which alone asks them, makes its own."""
-    declared = (
-        declared_tables(), _views(), MACROS, [mechanic.views for mechanic in mechanics.MECHANICS]
+def _missing(database: Path) -> str:
+    return (
+        f"There is no lab database at {database}: `wowperf lab provision <report>` makes one, "
+        "and `wowperf lab query` and the lab's pages read the raid's shared one where a bucket "
+        "is named (WOWPERF_R2_ENDPOINT and the three beside it in .env.example)"
     )
-    held = con.execute(
-        "SELECT table_name, sql FROM duckdb_tables() WHERE NOT internal UNION ALL "
-        "SELECT view_name, sql FROM duckdb_views() WHERE NOT internal ORDER BY ALL"
-    ).fetchall()
-    settled = [(name, _settled(sql)) for name, sql in held]
-    return hashlib.sha256(repr((declared, settled)).encode("utf-8")).hexdigest()
 
 
-def _marked(con: Connection) -> str | None:
-    """The mark the last code to make this database's tables and views left in it."""
-    row = con.execute(
-        "SELECT comment FROM duckdb_tables() WHERE table_name = 'lab_schema' AND NOT internal"
-    ).fetchone()
-    return None if row is None else row[0]
+LAB = Blueprint(
+    called="lab database",
+    maker="the lab",
+    versions="lab_schema",
+    version=SCHEMA_VERSION,
+    tables=declared_tables,
+    declared=_declared,
+    make_views=make_views,
+    outdated=_outdated,
+    missing=_missing,
+    writing="wowperf lab load",
+    # Slice 1 made its tables and recorded no version.
+    unversioned=lambda tables: 1 if "fights" in tables else None,
+)
+"""The lab's base, as `storage/opening.py` opens one."""
 
 
 def connect(path: Path) -> Connection:
-    """Open the lab database, creating its tables and views where they are missing or are not
-    those of this code (`_mark`).
-
-    A database made under another schema version is refused with how to rebuild
-    it. It is never deleted here: the owner may keep tables of his own in it. Nor is
-    a mechanic's table replaced here: only a load does that (`_replace_outdated`).
-    """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    con = duckdb.connect(str(path))
-    try:
-        # One transaction for the whole setup: each statement left to commit alone waits for the
-        # disk, some fifty times, and a setup cut short would leave a database made in part.
-        con.execute("BEGIN TRANSACTION")
-        found = _schema_version(con)
-        if found is not None and found != SCHEMA_VERSION:
-            raise SchemaOutdated(_outdated(path, found))
-        if found is None or _marked(con) != _mark(con):
-            create_tables(con, declared_tables())
-            if found is None:
-                con.execute("CREATE TABLE lab_schema (version INTEGER)")
-                con.execute("INSERT INTO lab_schema VALUES (?)", [SCHEMA_VERSION])
-            make_views(con)
-            con.execute(f"COMMENT ON TABLE lab_schema IS '{_mark(con)}'")
-        con.execute("COMMIT")
-    except BaseException:
-        # An open connection holds the file's lock: one left behind by a failed
-        # setup would lock every other process out for as long as it lived.
-        con.close()
-        raise
-    return con
+    """Open the lab database, creating what it lacks (`opening.connect`). A mechanic's table made
+    by another version of it is not replaced here: only a load does that (`_replace_outdated`)."""
+    return opening.connect(path, LAB)
 
 
 def _reference_row(facts: KillFacts) -> Row:
@@ -1375,60 +1255,13 @@ def load_report(
 
 
 def open_base(database: Path) -> Connection:
-    """`connect`, once no other process holds the file, with DuckDB's own refusal said as a
-    `StoreError`: the file held for longer than `WAIT_SECONDS`, or no database at all."""
-    try:
-        return _patiently(database, lambda: connect(database))
-    except duckdb.Error as error:
-        raise DatabaseUnavailable(
-            f"The lab database at {database} could not be opened: {error}"
-        ) from error
+    """`connect`, once no other process holds the file (`opening.open_base`)."""
+    return opening.open_base(database, LAB)
 
 
 def open_reading(database: Path) -> Connection:
-    """Open the database to read it alone, once no other process is writing it.
-
-    Nothing is created: its tables and its views are those `connect` last made. One of another
-    schema version is refused, as `connect` refuses it. What is asked of it cannot fetch anything
-    from an address nor install an extension (`OFFLINE`).
-    """
-    if not database.is_file():
-        raise DatabaseUnavailable(
-            f"There is no lab database at {database}: `wowperf lab provision <report>` makes one, "
-            "and `wowperf lab query` and the lab's pages read the raid's shared one where a bucket "
-            "is named (WOWPERF_R2_ENDPOINT and the three beside it in .env.example)"
-        )
-    try:
-        con = _patiently(
-            database, lambda: duckdb.connect(str(database), read_only=True, config=OFFLINE)
-        )
-    except duckdb.Error as error:
-        raise DatabaseUnavailable(
-            f"The lab database at {database} could not be opened, and a `wowperf lab load` may be "
-            f"writing it: {error}"
-        ) from error
-    try:
-        _checked(con, database)
-    except BaseException:
-        con.close()
-        raise
-    return con
-
-
-def _checked(con: Connection, database: Path) -> None:
-    """Refuse the database `con` is the current one of if the lab did not make it, or made it under
-    another schema version than this code reads. Nothing is written, and `con` is left open."""
-    try:
-        found = _schema_version(con)
-    except duckdb.Error as error:
-        raise DatabaseUnavailable(
-            f"The schema version of the lab database at {database} could not be read: {error}"
-        ) from error
-    if found == SCHEMA_VERSION:
-        return
-    if found is None:
-        raise DatabaseUnavailable(f"The database at {database} is not one the lab made")
-    raise SchemaOutdated(_outdated(database, found))
+    """Open the lab database to read it alone (`opening.open_reading`)."""
+    return opening.open_reading(database, LAB)
 
 
 def attach_base(con: Connection, database: Path, name: str) -> None:
@@ -1439,34 +1272,21 @@ def attach_base(con: Connection, database: Path, name: str) -> None:
     quoted = database.resolve().as_posix().replace("'", "''")
     home = con.execute("SELECT current_database()").fetchall()[0][0]
     try:
-        _patiently(database, lambda: con.execute(f"ATTACH '{quoted}' AS {name} (READ_ONLY)"))
+        patiently(database, lambda: con.execute(f"ATTACH '{quoted}' AS {name} (READ_ONLY)"))
         con.execute(f"USE {name}")
     except duckdb.Error as error:
         raise DatabaseUnavailable(
             f"The lab database at {database} could not be read beside the shared one: {error}"
         ) from error
     try:
-        _checked(con, database)
+        checked(con, database, LAB)
     finally:
         con.execute(f"USE {home}")
 
 
 def open_question(database: Path) -> Connection:
-    """`open_reading`, with this code's own views and macros, and a table it declares and the
-    database lacks, empty, as `connect` would have made them.
-
-    They are this connection's alone, so that a question is answered by the rules of the code it
-    is asked through, whatever code last wrote the database, and the file is left as it was."""
-    con = open_reading(database)
-    try:
-        create_missing_tables(con, declared_tables())
-        make_views(con, temporary=True)
-    except duckdb.Error as error:
-        con.close()
-        raise StoreError(
-            f"The views of the lab could not be made over the database at {database}: {error}"
-        ) from error
-    return con
+    """`open_reading`, with this code's own views and macros (`opening.open_question`)."""
+    return opening.open_question(database, LAB)
 
 
 def windows_held(database: Path, report_code: str) -> dict[int, tuple[int, int]]:

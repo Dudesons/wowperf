@@ -1,7 +1,6 @@
 # ABOUTME: One pull's judgements: the core's findings, death kinds, defensives, adds, mechanics.
 # ABOUTME: Each runs tested Python, the core's or the lab's own; this module only makes rows.
 
-import json
 from collections.abc import Collection, Mapping, Sequence
 from typing import NamedTuple
 
@@ -40,10 +39,11 @@ from wowperf.domain.season import (
 )
 from wowperf.lab.adds import add_lives
 from wowperf.lab.boss_rules import BossRules, load_boss_rules
-from wowperf.lab.database import Row
 from wowperf.lab.falls import LabReading, positions_of, read_lab_deaths
 from wowperf.lab.pull import PullStreams
 from wowperf.lab.reach import phase_windows, reach_of
+from wowperf.storage.database import Row
+from wowperf.storage.findings import finding_rows
 
 
 class Catalogue(NamedTuple):
@@ -83,37 +83,6 @@ def with_auras(pull: PullStreams) -> LoadedEncounter:
     """
     auras = tuple(build_player_auras(table, actor_id) for actor_id, table in pull.auras.items())
     return pull.loaded.model_copy(update={"auras": auras})
-
-
-def finding_rows(findings: list[Finding], key: Row) -> list[Row]:
-    """One row per finding, in the order the core returned them.
-
-    The core writes "" for a finding about no ability, no aggregate or no one
-    player; absent is stored NULL, as everywhere in the lab, so it never reads
-    as a value.
-    """
-    rows: list[Row] = []
-    for seq, finding in enumerate(findings):
-        dumped = finding.model_dump(mode="json")
-        rows.append(
-            {
-                **key,
-                "seq": seq,
-                "finding_id": finding.id,
-                "title": finding.title,
-                "detail": finding.detail,
-                "confidence": finding.confidence.value,
-                "seconds_lost": finding.seconds_lost,
-                "evidence": json.dumps(dumped["evidence"]),
-                "facts": json.dumps(dumped["facts"]),
-                "pull_index": finding.pull_index,
-                "ability_id": finding.ability_id,
-                "ability_name": finding.ability_name or None,
-                "quantifier": finding.quantifier or None,
-                "player_slug": finding.player_slug or None,
-            }
-        )
-    return rows
 
 
 def _speed_of(

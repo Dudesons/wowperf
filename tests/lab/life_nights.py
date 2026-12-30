@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from tests.lab.rows import CODE, actor, dealt, fight, put, reach, window
-from wowperf.lab.database import Connection
+from wowperf.storage.database import Connection
 
 PERCENT = 10_000
 """What takes one percent of the boss's life."""

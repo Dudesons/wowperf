@@ -18,11 +18,11 @@ from wowperf.lab.contacts import (
     is_read_on_ticks,
     read_ability,
 )
-from wowperf.lab.database import Connection, records
 from wowperf.lab.level import kills_near
 from wowperf.lab.measures import NightMeasures, PullKey
 from wowperf.lab.night_measures import COMPARED_PULLS, compared_scope
 from wowperf.lab.views import TOOK_SOMETHING
+from wowperf.storage.database import Connection, records
 
 
 def killing_over_time(

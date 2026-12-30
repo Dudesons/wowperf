@@ -20,10 +20,10 @@ from wowperf.lab.ceiling import (
 )
 from wowperf.lab.character_kills import held_kills
 from wowperf.lab.comparable import ReferencePull
-from wowperf.lab.database import Connection
 from wowperf.lab.level import OTHERS, asked_difficulty, read_choice, starting_point
 from wowperf.lab.provision import DEFAULT_RESERVE, fetching, pull_estimate, pull_here
 from wowperf.lab.raw_store import RawStore, Side
+from wowperf.storage.database import Connection
 
 FOR_THE_BOARD = 45
 """Points left for reading the kill board, on top of the kills: 12 were spent on Kith'ix's, and

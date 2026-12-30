@@ -22,12 +22,12 @@ from wowperf.lab.raw_store import RawStore
 from wowperf.lab.store import (
     BOARD_TABLES,
     UPKEEP_TABLES,
-    StoreError,
     connect,
     load_into,
     open_reading,
     pull_tables,
 )
+from wowperf.storage.opening import StoreError
 
 
 @pytest.fixture(scope="module")
@@ -317,7 +317,7 @@ def test_a_database_another_process_holds_stops_the_purge_before_any_file_goes(
 ) -> None:
     store, database = lab
     before = files(store.root)
-    monkeypatch.setattr("wowperf.lab.store.WAIT_SECONDS", 0.3)
+    monkeypatch.setattr("wowperf.storage.opening.WAIT_SECONDS", 0.3)
 
     with (
         held(database, "writing", 60),
@@ -343,7 +343,7 @@ def test_a_copy_that_cannot_be_opened_leaves_the_database_as_it_was_and_no_copy_
             raise duckdb.IOException(f'IO Error: Cannot open file "{path}"')
         return opened(path, **options)
 
-    monkeypatch.setattr("wowperf.lab.store.WAIT_SECONDS", 0.0)
+    monkeypatch.setattr("wowperf.storage.opening.WAIT_SECONDS", 0.0)
     monkeypatch.setattr(duckdb, "connect", refusing_the_copy)
 
     with pytest.raises(StoreError, match="was left as it was.* Cannot open file"):

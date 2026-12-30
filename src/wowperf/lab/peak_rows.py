@@ -7,7 +7,6 @@ from collections.abc import Collection, Mapping, Sequence
 from wowperf.domain.base import Frozen
 from wowperf.domain.season import Defensives
 from wowperf.lab.contact_rows import read_lived
-from wowperf.lab.database import Connection, records
 from wowperf.lab.death_tools import Player
 from wowperf.lab.level import kills_near
 from wowperf.lab.measures import NightMeasures, PullKey
@@ -23,6 +22,7 @@ from wowperf.lab.peaks import (
     peak_key,
     read_ability_peaks,
 )
+from wowperf.storage.database import Connection, records
 
 
 class NightPeaks(Frozen):

@@ -103,7 +103,8 @@ def test_a_root_with_no_python_file_is_refused_rather_than_found_clean(tmp_path:
 
 def test_the_domain_imports_nothing_that_touches_the_outside() -> None:
     banned = (
-        "wowperf.adapters", "wowperf.lab", "wowperf.cli", "httpx", "jinja2", "typer", "duckdb",
+        "wowperf.adapters", "wowperf.lab", "wowperf.storage", "wowperf.cli",
+        "httpx", "jinja2", "typer", "duckdb",
     )
 
     assert violations(SOURCE / "domain", banned) == []
@@ -113,8 +114,20 @@ def test_only_the_lab_and_the_composition_root_import_the_lab() -> None:
     assert violations(SOURCE, ("wowperf.lab",), exempt=(SOURCE / "lab", SOURCE / "cli.py")) == []
 
 
-def test_duckdb_is_imported_under_the_lab_only() -> None:
-    assert violations(SOURCE, ("duckdb",), exempt=(SOURCE / "lab",)) == []
+def test_duckdb_is_imported_by_the_components_that_keep_a_base_only() -> None:
+    kept = (SOURCE / "lab", SOURCE / "storage")
+
+    assert violations(SOURCE, ("duckdb",), exempt=kept) == []
+
+
+def test_only_a_component_that_keeps_a_base_and_the_composition_root_import_the_storage() -> None:
+    exempt = (SOURCE / "storage", SOURCE / "lab", SOURCE / "cli.py")
+
+    assert violations(SOURCE, ("wowperf.storage",), exempt=exempt) == []
+
+
+def test_the_storage_knows_none_of_the_components_it_serves() -> None:
+    assert violations(SOURCE / "storage", ("wowperf.lab", "wowperf.cli")) == []
 
 
 def test_the_bucket_s_client_is_imported_by_one_module() -> None:

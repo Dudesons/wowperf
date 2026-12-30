@@ -32,7 +32,8 @@ from wowperf.lab.share import (
     versions,
     withdraw,
 )
-from wowperf.lab.store import SCHEMA_VERSION, StoreError, connect, open_reading
+from wowperf.lab.store import SCHEMA_VERSION, connect, open_reading
+from wowperf.storage.opening import StoreError
 
 TOP = f"v{SCHEMA_VERSION}"
 RAW = RawStore(Path("no raw store"))

@@ -5,7 +5,6 @@ from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from typing import NamedTuple
 
-from wowperf.lab.database import Connection
 from wowperf.lab.glossary import MELEE
 from wowperf.lab.measures import PullKey
 from wowperf.lab.placement import (
@@ -28,6 +27,7 @@ from wowperf.lab.player_rows import (
     read_teammates,
     seats_of,
 )
+from wowperf.storage.database import Connection
 
 PLACED_SECONDS = 3
 """A window is read where the log tells how far the player went in so many of its seconds."""

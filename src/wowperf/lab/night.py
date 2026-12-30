@@ -29,7 +29,6 @@ from wowperf.lab.contacts_model import build_contacts
 from wowperf.lab.cooldown_plan import PLANS
 from wowperf.lab.cooldown_rows import read_cooldowns, with_cooldowns
 from wowperf.lab.cooldowns_model import build_cooldowns
-from wowperf.lab.database import Connection, records
 from wowperf.lab.defensive_tips import NO_DEFENSIVES
 from wowperf.lab.glossary import (
     NO_GLOSSARY,
@@ -68,10 +67,12 @@ from wowperf.lab.raid_words import Words
 from wowperf.lab.reductions import read_fatal_blows, read_removed
 from wowperf.lab.sections import read_mechanics
 from wowperf.lab.spell_facts import read_spells
-from wowperf.lab.store import StoreError, open_base
+from wowperf.lab.store import open_base
 from wowperf.lab.strat_plan import with_strategy
 from wowperf.lab.timeline_model import build_timeline
 from wowperf.lab.timeline_rows import read_timeline
+from wowperf.storage.database import Connection, records
+from wowperf.storage.opening import StoreError
 
 OURS = "report_code = ? AND side = 'ours' AND encounter_id = ? AND difficulty = ?"
 """The page's scope: one report, our side, one boss, one difficulty. No other guild's row

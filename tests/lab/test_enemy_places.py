@@ -14,12 +14,12 @@ from wowperf.adapters.wcl.queries import (
     DAMAGE_DONE_QUERY,
     ENEMY_BUFFS_QUERY,
 )
-from wowperf.lab.database import Connection
 from wowperf.lab.enemies import BUFFS_POINTS, PAGE_POINTS, read_asked
 from wowperf.lab.enemy_places import EVERY_MS, EnemyPlace, read_places
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawEntry, Side
 from wowperf.lab.store import connect, load_into, open_reading, pull_tables
+from wowperf.storage.database import Connection
 
 FLAGGED, FLAGLESS = "DamageDonePlaces.json.gz", "DamageDone.json.gz"
 START = 1_000

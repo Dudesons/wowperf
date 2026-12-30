@@ -10,7 +10,6 @@ import pytest
 
 from tests.lab.rows import PULL_MS, actor, enemy_cast, fight, player, put, taken, window
 from tests.lab.view_names import LAB_VIEWS
-from wowperf.lab.database import Connection
 from wowperf.lab.query import (
     QueryRefused,
     functions,
@@ -22,6 +21,7 @@ from wowperf.lab.query import (
 )
 from wowperf.lab.questions import MACROS
 from wowperf.lab.store import connect, declared_tables, open_question, open_reading
+from wowperf.storage.database import Connection
 
 THREE = "SELECT fight_id, boss_name FROM fights ORDER BY fight_id"
 

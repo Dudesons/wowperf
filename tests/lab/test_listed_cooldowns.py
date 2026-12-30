@@ -22,10 +22,10 @@ from wowperf.domain.season import (
     ExternalAbility,
     Externals,
 )
-from wowperf.lab.database import Connection
 from wowperf.lab.listed_cooldowns import listed_cooldowns_view
 from wowperf.lab.raid_cooldowns import RaidCooldowns, load_raid_cooldowns
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 RALLYING_CRY, PAIN_SUPPRESSION, DISPERSION = 97462, 33206, 47585
 

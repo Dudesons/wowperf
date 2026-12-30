@@ -11,7 +11,8 @@ from wowperf.lab.cooldown_moments import Stage
 from wowperf.lab.cooldown_plan import Plan, PlanLine, read_plan
 from wowperf.lab.notes import NoteStatus
 from wowperf.lab.plan import PlanDraft, write_plan_draft
-from wowperf.lab.store import StoreError, connect
+from wowperf.lab.store import connect
+from wowperf.storage.opening import StoreError
 
 HYMN = 64843
 """Divine Hymn, which the core lists for a Holy Priest."""

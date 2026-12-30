@@ -12,7 +12,6 @@ from wowperf.adapters.wcl.queries import (
     PLAYER_DEBUFFS_QUERY,
 )
 from wowperf.adapters.wcl.repository import event_variables
-from wowperf.lab.database import Connection, Row, records
 from wowperf.lab.falls import positions_of
 from wowperf.lab.measures import Measure
 from wowperf.lab.mechanics.base import Mechanic, Request
@@ -38,6 +37,7 @@ from wowperf.lab.mechanics.eggs.tables import (
 )
 from wowperf.lab.pull import Event, PullStreams
 from wowperf.lab.reach import phase_windows
+from wowperf.storage.database import Connection, Row, records
 
 DEBUFFS = "debuffs"
 

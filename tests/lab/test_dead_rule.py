@@ -14,8 +14,8 @@ from tests.lab.test_cooldown_rows import HYMN, MAGE, PRIEST, casts, dies, our_ni
 from wowperf.domain.analysis.cooldown_reading import DEATH_ECHO_MS, dead_at
 from wowperf.domain.events import CastEvent, Death
 from wowperf.lab.cooldown_moments import State, standing_at
-from wowperf.lab.database import Connection
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 AT = DIES
 """The instant judged, from the pull's start: the death a card's externals are read at."""

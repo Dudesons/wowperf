@@ -5,10 +5,10 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import NamedTuple
 
 from wowperf.lab.cycle import Life, Row, Visit
-from wowperf.lab.database import Connection
 from wowperf.lab.measures import PullKey
 from wowperf.lab.player_measures import Alive, Seat, Span
 from wowperf.lab.player_rows import SEATS, Enemy, enemies_of, seats_of
+from wowperf.storage.database import Connection
 
 UNNAMED = 0
 """The report's own row for an ability it could not name, which it calls "Unknown Ability"."""

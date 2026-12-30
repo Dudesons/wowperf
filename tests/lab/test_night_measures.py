@@ -27,13 +27,13 @@ from tests.lab.test_judge import FOUR_DEATHS
 from tests.lab.test_store import rewrite
 from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.contacts_model import build_contacts
-from wowperf.lab.database import Connection
 from wowperf.lab.measures import Better, NightMeasures, Reading, Verdict
 from wowperf.lab.mechanics.eggs.mechanic import EGGS
 from wowperf.lab.night import read_key_figures
 from wowperf.lab.night_measures import as_json, read_measured_abilities, read_night_measures
 from wowperf.lab.nights import Tone
 from wowperf.lab.store import connect, load_report
+from wowperf.storage.database import Connection
 
 DAY = 86_400_000
 NIGHTS = ("n1", "n2", "n3", "n4")

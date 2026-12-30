@@ -6,8 +6,8 @@ from collections.abc import Iterable, Mapping
 
 from wowperf.adapters.render.icons import CdnIcons
 from wowperf.domain.base import Frozen
-from wowperf.lab.database import Connection
 from wowperf.lab.glossary import Glossary
+from wowperf.storage.database import Connection
 
 
 class Term(Frozen):

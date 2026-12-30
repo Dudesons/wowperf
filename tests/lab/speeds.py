@@ -3,7 +3,7 @@
 
 from wowperf.domain.analysis.death_kinds import DeathKind, last_of_life
 from wowperf.domain.events import DamageTakenEvent, Death
-from wowperf.lab.database import Connection
+from wowperf.storage.database import Connection
 
 Speed = tuple[str, int, int, int, int]
 """A report, a pull, a player, the time the last of their life took, and its hits."""

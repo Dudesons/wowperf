@@ -24,8 +24,8 @@ from tests.lab.rows import (
     window,
 )
 from tests.lab.view_names import LAB_VIEWS
-from wowperf.lab.database import Connection
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 
 @pytest.fixture

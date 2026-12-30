@@ -7,7 +7,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from wowperf.lab.database import Connection, Tables, create_tables, holds
+from wowperf.storage.database import Connection, Tables, create_tables, holds
 
 DECLARED: Tables = {
     "marks": (("report_code", "VARCHAR"), ("taken", "INTEGER")),

@@ -19,9 +19,9 @@ from tests.lab.life_nights import (
 from tests.lab.rows import CODE, ENCOUNTER, actor, dealt, fight, life, put, reach
 from wowperf.lab.boss_life import AddCopy, BossLives, LifeState, Moment, PullLife
 from wowperf.lab.boss_life_rows import read_add_copies, read_boss_lives, read_totals
-from wowperf.lab.database import Connection
 from wowperf.lab.measures import PullKey
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 
 @pytest.fixture

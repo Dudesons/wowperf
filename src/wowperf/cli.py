@@ -169,7 +169,6 @@ from wowperf.lab.ceiling import IN_HAND, Capped, CeilingReached
 from wowperf.lab.character_kills import fetch_character
 from wowperf.lab.comparable import DEFAULT_COUNT
 from wowperf.lab.compress import FilesDiffer, PlainFile, compress, plain_files
-from wowperf.lab.database import Connection
 from wowperf.lab.enemies import fetch_enemies, read_asked
 from wowperf.lab.export import Exported, export
 from wowperf.lab.follow import LOOK, follow_report
@@ -247,9 +246,7 @@ from wowperf.lab.share import (
 )
 from wowperf.lab.store import (
     SCHEMA_VERSION,
-    DatabaseUnavailable,
     LoadSummary,
-    StoreError,
     drop_loaded_as_theirs,
     load_into,
     open_question,
@@ -259,6 +256,8 @@ from wowperf.lab.store import (
 from wowperf.lab.strat import STRATS
 from wowperf.lab.strat_page import strategy_for, write_strat_page
 from wowperf.lab.strat_plan import refuse_night_of_two_plans
+from wowperf.storage.database import Connection
+from wowperf.storage.opening import DatabaseUnavailable, StoreError
 from wowperf.urls import CharacterRef, parse_character_url, parse_report_url
 
 app = typer.Typer(help="Analyse World of Warcraft logs and report what to improve.")

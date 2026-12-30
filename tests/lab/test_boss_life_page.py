@@ -31,9 +31,9 @@ from tests.lab.test_night_model import a_night
 from tests.lab.test_night_page import ENGLISH, tip_text, visible_text
 from wowperf.lab.boss_life import LifeState, NightLives
 from wowperf.lab.boss_life_model import BossLifeView
-from wowperf.lab.database import Connection
 from wowperf.lab.night import write_night_page
 from wowperf.lab.store import connect, load_report
+from wowperf.storage.database import Connection
 
 
 def page(drawn: BossLifeView) -> str:

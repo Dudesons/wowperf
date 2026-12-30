@@ -23,10 +23,10 @@ from wowperf.lab.contacts import (
     Toll,
     TollPair,
 )
-from wowperf.lab.database import Connection
 from wowperf.lab.measures import NightMeasures, Unit, value_text
 from wowperf.lab.night_measures import read_night_measures
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 KILL_CODES = ("k1", "k2", "k3")
 

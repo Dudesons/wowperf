@@ -14,9 +14,9 @@ from tests.lab.mechanics.doomscale.table import (
 )
 from tests.lab.rows import PULL_MS, fight, life, player, put, reach, reference, taken
 from tests.lab.test_night_measures import DAY
-from wowperf.lab.database import Connection
 from wowperf.lab.mechanics.doomscale.facts import DoomscalePull, DoomscaleRows
 from wowperf.lab.mechanics.doomscale.judge import Bystander, Egg, Fate
+from wowperf.storage.database import Connection
 
 CODE = "n1"
 EMBERKIN, STONEWAKE, BRIALA, KIRILLITSA = 11, 12, 13, 14

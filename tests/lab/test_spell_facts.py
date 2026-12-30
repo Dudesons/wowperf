@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 from tests.lab.rows import CODE, ability, actor, death, fight, life, put, reach, taken
-from wowperf.lab.database import Connection
 from wowperf.lab.death_classes import ClassCount, DeathClass
 from wowperf.lab.glossary import MELEE, MELEE_SENTENCE, NO_GLOSSARY, Glossary
 from wowperf.lab.spell_facts import (
@@ -21,6 +20,7 @@ from wowperf.lab.spell_facts import (
     spell_tips,
 )
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 OURS = "side = 'ours' AND report_code = ?"
 BOSS, RAWLING, WRETCH, ROOM = 700, 701, 702, 703

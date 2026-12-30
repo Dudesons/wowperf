@@ -28,7 +28,6 @@ from tests.lab.test_night_page import flat, tip_text
 from wowperf.adapters.config.toml import load_defensives, load_raid_cooldowns_given_back
 from wowperf.domain.season import DefensiveAbility, Defensives, ExternalAbility, Externals
 from wowperf.lab.boss_rules import load_boss_rules
-from wowperf.lab.database import Connection
 from wowperf.lab.death_classes import DeathClass
 from wowperf.lab.falls import LabKind, LossReason
 from wowperf.lab.figures import length_text
@@ -39,6 +38,7 @@ from wowperf.lab.peak_rows import read_peaks
 from wowperf.lab.reductions import BARE_HITS, COVERED_HITS, PAIRS, FatalBlow
 from wowperf.lab.store import connect
 from wowperf.lab.wipe_calls import Suicide
+from wowperf.storage.database import Connection
 
 OTHER_BOSS = 3421
 
