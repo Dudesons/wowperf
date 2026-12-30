@@ -3054,6 +3054,11 @@ EVERY_READABLE_VERSION = "every version of the bucket that can be read"
 LEFT_IN_BUCKET = (
     "The bucket holds files of other guilds that an export or a purge, stopped partway, left there"
 )
+NOTHING_REMOVED = (
+    "Nothing was removed. Add --yes to remove this for good: a kill fetched again spends quota, "
+    "and a page written again has no kills beside our nights, so a night's or a raider's note that "
+    "quotes one of their figures is refused."
+)
 REMOVED_FROM_BUCKET = (
     "The files of other guilds left in the bucket by an export or a purge, stopped partway, are "
     "removed from"
@@ -4627,6 +4632,13 @@ def _weighed(files: Sequence[PlainFile]) -> str:
     return f"{len(files)} file{'' if len(files) == 1 else 's'}, {size / 1e6:.1f} MB"
 
 
+class Where(StrEnum):
+    """The one place a purge is kept to."""
+
+    HERE = "here"
+    BUCKET = "bucket"
+
+
 @lab_app.command("purge")
 def lab_purge(
     boss: int | None = typer.Option(
@@ -4634,6 +4646,10 @@ def lab_purge(
     ),
     yes: bool = typer.Option(
         False, "--yes", help="Remove it, for good; without it, the command only says what would go"
+    ),
+    only: Where | None = typer.Option(
+        None, "--only", help="here, to leave the shared bucket as it is, or bucket, to take them "
+        "back from it alone and keep this machine's; both by default"
     ),
     data_dir: Path = typer.Option(
         DEFAULT_LAB_DIR, help="Where the raw store and the database live"
@@ -4644,8 +4660,9 @@ def lab_purge(
     The mirror of the shared base loses all it holds of them, at every boss, and what an export
     that was stopped had written before sending it goes too.
 
-    Where a bucket is named, what it holds of them goes too, after the rest: the only step that is
-    not offline. Where the bucket stops it, the same command run again finishes it.
+    Where a bucket is named, what it holds of them goes too, after the rest and for everybody who
+    reads it: the only step that is not offline. Where the bucket stops it, the same command run
+    again finishes it. --only here leaves the bucket alone, and --only bucket this machine.
 
     No guild or player is named, and no report but ours.
     """
@@ -4654,6 +4671,9 @@ def lab_purge(
 
     records = Records(data_dir)
     recorded = records.read_all()
+    if only is Where.BUCKET:
+        _purge_bucket_alone(records, recorded, boss, yes=yes)
+        return
     root = data_dir / LAB_MIRROR
     store, database = RawStore(data_dir / LAB_RAW_SUBDIR), data_dir / LAB_DATABASE
     sending = data_dir / LAB_SENDING
@@ -4668,7 +4688,7 @@ def lab_purge(
     stays = _echo_staying(store, database, sending, boss, blocked)
     if here is None:
         _echo_mirror(root, _in_mirror(root))
-        if yes:
+        if yes and only is None:
             _echo_bucket_left(records, recorded, boss)
         raise typer.Exit(1) from blocked
 
@@ -4679,6 +4699,12 @@ def lab_purge(
     emptied = mirror is not None
     if yes and known_here and mirror is not None:
         emptied = _empty_mirror(root, mirror)
+
+    if only is Where.HERE:
+        _end_purge_here(boss, here, root, mirror, known=known_here, stays=stays, yes=yes)
+        if not emptied:
+            raise typer.Exit(1)
+        return
 
     # Nothing is taken back from the bucket before what the store and the database hold has gone.
     bucket: Bucket | None = None
@@ -4723,11 +4749,7 @@ def lab_purge(
     if theirs is not None:
         listed = _echo_shared(theirs, boss) or listed
     if listed:
-        typer.echo(
-            "Nothing was removed. Add --yes to remove this for good: a kill fetched again "
-            "spends quota, and a page written again has no kills beside our nights, so a "
-            "night's or a raider's note that quotes one of their figures is refused."
-        )
+        typer.echo(NOTHING_REMOVED)
 
 
 class _Here(NamedTuple):
@@ -4739,6 +4761,52 @@ class _Here(NamedTuple):
     finished: bool
     aside: bool
     listing: tuple[str, ...]
+
+
+def _end_purge_here(
+    boss: int | None, here: _Here, root: Path, mirror: TheirsHere | None, *, known: bool,
+    stays: bool, yes: bool,
+) -> None:
+    """End a purge kept to this machine: what is left to say of it, the bucket not being asked."""
+    if boss is not None and not known:
+        _refuse_boss(boss, here, root, mirror, None, None, None, yes=yes)
+        return
+    held = here.held or mirror is None or bool(mirror.paths)
+    if not (held or here.finished or stays):
+        typer.echo(f"Nothing of other guilds{_at(boss)} is held on this machine.")
+    if yes:
+        typer.echo("The bucket was left as it is, for the rest of the raid")
+        return
+    _echo_mirror(root, mirror)
+    if held or here.aside:
+        typer.echo(NOTHING_REMOVED)
+
+
+def _purge_bucket_alone(
+    records: Records, recorded: Recorded, boss: int | None, *, yes: bool
+) -> None:
+    """Take the kills of other guilds back from the bucket and leave this machine's as they are."""
+    try:
+        bucket = shared_bucket()
+        if bucket is None:
+            raise StoreError(NO_BUCKET)
+        theirs = read_theirs(bucket)
+    except (ValueError, OSError, StoreError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    _echo_records(records, recorded, boss, theirs, bucket_named=True)
+    if boss is not None and not theirs.kills(boss):
+        held = _of_theirs(theirs, None) or "nothing of other guilds"
+        typer.echo(f"The bucket holds no kill at boss {boss}; it holds: {held}", err=True)
+        if theirs.unreadable is not None:
+            _echo_unreadable(theirs.unreadable)
+        raise typer.Exit(1)
+    if not yes:
+        if _echo_shared(theirs, boss):
+            typer.echo(NOTHING_REMOVED)
+        return
+    _purge_bucket(bucket, theirs, records, recorded, boss, emptied=False)
+    typer.echo("What this machine holds of other guilds was left as it is")
 
 
 def _purge_here(store: RawStore, database: Path, boss: int | None, *, yes: bool) -> _Here:
@@ -4956,7 +5024,7 @@ def _echo_shared(theirs: Theirs, boss: int | None) -> bool:
     """Say what a purge would take back from the bucket, and whether there is any."""
     held = _of_theirs(theirs, boss)
     if held:
-        typer.echo(f"The bucket holds {held}, to take back from it")
+        typer.echo(f"The bucket holds {held}, to take back from it for everybody who reads it")
     if theirs.unnamed:
         typer.echo(LEFT_IN_BUCKET)
     if theirs.unreadable is not None:

@@ -3533,6 +3533,56 @@ class InBatches(Bucket):
         raise BucketError("The bucket refused to remove files")
 
 
+def test_purge_only_here_leaves_the_bucket_for_the_rest_of_the_raid(
+    shared_folder: Path, tmp_path: Path
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    there = every_file(shared_folder)
+
+    counted = purged(tmp_path, "--only", "here")
+    done = purged(tmp_path, "--only", "here", "--yes")
+    again = purged(tmp_path, "--only", "here", "--yes")
+
+    assert (counted.exit_code, done.exit_code, again.exit_code) == (0, 0, 0), done.stderr
+    assert "The bucket holds" not in counted.stdout
+    assert counted.stdout.splitlines()[-1].startswith("Nothing was removed. Add --yes")
+    assert done.stdout.splitlines()[-1] == "The bucket was left as it is, for the rest of the raid"
+    assert "Nothing of other guilds is held on this machine." in again.stdout
+    assert of_theirs_here(tmp_path) == [] and every_file(shared_folder) == there
+    assert_nothing_is_understated(shared_folder, tmp_path)
+
+
+def test_purge_only_here_refuses_a_boss_held_nowhere_here(
+    shared_folder: Path, tmp_path: Path
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+
+    result = purged(tmp_path, "--only", "here", "--boss", "9999", "--yes")
+
+    assert result.exit_code == 1
+    assert "nothing of other guilds at boss 9999" in result.stderr
+
+
+def test_purge_only_bucket_leaves_what_is_here(shared_folder: Path, tmp_path: Path) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    here = [every_file(tmp_path / "raw"), fights_in(tmp_path / "lab.duckdb")]
+
+    counted = purged(tmp_path, "--only", "bucket")
+    assert kills_there(shared_folder)
+    unknown = purged(tmp_path, "--only", "bucket", "--boss", "9999", "--yes")
+    assert kills_there(shared_folder)
+    done = purged(tmp_path, "--only", "bucket", "--yes")
+
+    assert (counted.exit_code, unknown.exit_code, done.exit_code) == (0, 1, 0), done.stderr
+    assert "for everybody who reads it" in counted.stdout
+    assert "The bucket holds no kill at boss 9999; it holds: 2 kills" in unknown.stderr
+    assert not kills_there(shared_folder)
+    assert [every_file(tmp_path / "raw"), fights_in(tmp_path / "lab.duckdb")] == here
+    assert last_sent(tmp_path) == [("ours", CODE)]
+
+
 def test_purge_counts_then_takes_back_what_the_bucket_holds(
     shared_folder: Path, tmp_path: Path
 ) -> None:
@@ -3544,6 +3594,7 @@ def test_purge_counts_then_takes_back_what_the_bucket_holds(
 
     assert counted.exit_code == 0, counted.stderr
     assert "The bucket holds 2 kills of other guilds" in counted.stdout
+    assert "to take back from it for everybody who reads it" in counted.stdout
     assert counted.stdout.splitlines()[-1].startswith("Nothing was removed. Add --yes")
     assert [every_file(tmp_path / name) for name in ("bucket", "shared", "raw")] == before
     assert len(fights_in(tmp_path / "lab.duckdb")) == 3
