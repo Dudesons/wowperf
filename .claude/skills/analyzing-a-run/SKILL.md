@@ -407,7 +407,8 @@ files are, as each run was read. Give a point one `measure`: the page writes its
 point, with its median gap, its side and a link to its row.
 
 The second run is served from the cache: each run's own data is kept for good and the run list and
-reference runs live a day.
+reference runs live a day. The one thing it asks for again is the fight list of each report whose last
+event is less than a week old, at about 2 points a report.
 
 **Cost.** Measured 2026-10-14: 1090.57 points for eight dungeons read cold, about 136 for each
 dungeon, of which the two selection queries are 9.01 in all. A warm run is served from the cache.

@@ -695,6 +695,12 @@ same templates in both.
 | Permanent | `cache/` | none | our own report's responses — a finished fight never changes |
 | Transient | `cache/references/` | 24 hours | leaderboard rows and reference runs |
 
+One permanent answer is not final when it is read: the report's fight list, which grows while the
+report is logged. Until it has been read a week after the report's last event, each command asks for
+it once, at about 2 points. Where it changed, what is kept by the report or by a fight's id alone is
+asked for again too; an event stream is kept by its fight's window, so a window that moved already
+names another entry (`src/wowperf/adapters/wcl/growing_report.py`).
+
 The 24-hour figure is chosen at both ends: long enough that the `--note` re-run is served from
 cache, short enough that no standing collection of other people's logs accumulates. That second
 half cites **RPGLogs terms §5d**, and `.gitignore` backs it up with an entry commented *"other

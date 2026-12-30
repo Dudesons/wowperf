@@ -11,10 +11,9 @@ import duckdb
 from wowperf.adapters.cache.disk import write_atomically
 from wowperf.adapters.config.toml import (
     load_consumables,
-    load_defensives,
-    load_externals,
     load_raid_cooldowns_given_back,
     load_roles,
+    load_saving_tools,
     load_throughput_cooldowns,
 )
 from wowperf.domain.season import Defensives, Externals
@@ -254,7 +253,10 @@ def read_night(
         base_defensives=base_defensives, defensive_sentences=defensive_sentences,
         removed=read_removed(con, report_code, report_start_ms, listed),
         blows=read_fatal_blows(con, OURS, scope),
-        cards=read_card_rows(con, OURS, scope, load_cheat_deaths()),
+        cards=read_card_rows(
+            con, OURS, scope, load_cheat_deaths(),
+            [ability for _, held in base_defensives.own_externals for ability in held],
+        ),
         phases=read_phases(con, boss.encounter_id, difficulty),
     )
 
@@ -344,7 +346,7 @@ def write_night_page(
             f"`wowperf lab provision {report_code}` first"
         )
     rules = load_boss_rules()
-    base_defensives, externals = load_defensives(), load_externals()
+    base_defensives, externals = load_saving_tools()
     defensive_sentences = load_defensive_sentences()
     raid_cooldowns = load_raid_cooldowns(externals, load_throughput_cooldowns(), load_roles())
     potions = combat_potions(load_consumables())

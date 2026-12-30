@@ -52,6 +52,11 @@
 # The lab tells it as a cheat death (docs/plans/2026-12-29-lab-cheat-deaths-design.md).
 # Found the same day and left as it is: a Protection paladin casts Guardian of Ancient Kings under
 # 86659 or under 212641, never both, 8 of 32 the second. Theirs still reads as never pressed.
+#
+# Added 2026-12-30: Celestial Infusion, which a Brewmaster takes in place of Celestial Brew, and
+# Sentinel, which a Protection paladin takes in place of Avenging Wrath.
+# Each id is the one the raid lab's pulls cast, and each cooldown the live game's own data's, build
+# 12.1.7.71586, as SimulationCraft dumps it (docs/plans/2026-12-30-own-externals-design.md, section 4).
 verified = "2026-09-05"
 
 
@@ -203,6 +208,7 @@ abilities = [
 abilities = [
   { ability_id = 115203, name = "Fortifying Brew", cooldown_seconds = 360.0 },
   { ability_id = 322507, name = "Celestial Brew", cooldown_seconds = 90.0 },
+  { ability_id = 1241059, name = "Celestial Infusion", cooldown_seconds = 90.0 },
   { ability_id = 115176, name = "Zen Meditation", cooldown_seconds = 300.0 },
   { ability_id = 122783, name = "Diffuse Magic", cooldown_seconds = 90.0 },
   { ability_id = 122278, name = "Dampen Harm", cooldown_seconds = 120.0 },
@@ -238,6 +244,7 @@ abilities = [
   { ability_id = 31850, name = "Ardent Defender", cooldown_seconds = 90.0 },
   { ability_id = 86659, name = "Guardian of Ancient Kings", cooldown_seconds = 180.0 },
   { ability_id = 387174, name = "Eye of Tyr", cooldown_seconds = 60.0 },
+  { ability_id = 389539, name = "Sentinel", cooldown_seconds = 120.0 },
   # Lay on Hands: see Paladin/Holy above.
 ]
 

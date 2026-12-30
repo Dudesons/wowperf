@@ -105,8 +105,9 @@ def by_player[DeathT: DeathTools](deaths: Iterable[DeathT]) -> dict[Player, list
 
 
 def used_tools(deaths: Iterable[DeathTools]) -> set[ToolKey]:
-    """The tools one player pressed in some pull they died in. One never seen at any of
-    `deaths`, all theirs, is left out: a talent not taken looks like a button never pressed."""
+    """The tools one player pressed in some pull they died in, or had by their talents. One never
+    seen at any of `deaths`, all theirs, is left out: a talent not taken looks like a button never
+    pressed."""
     return {tool.key for death in deaths for tool in death.tools if tool.state != UNSEEN}
 
 

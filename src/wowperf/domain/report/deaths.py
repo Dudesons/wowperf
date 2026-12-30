@@ -96,6 +96,7 @@ from wowperf.domain.report.tooltip import (
 from wowperf.domain.season import (
     Consumables,
     Defensives,
+    ExternalAbility,
     Externals,
     Roles,
     SelfResurrections,
@@ -506,13 +507,15 @@ def _availability_tooltips(
 
     tooltips: dict[tuple[int | None, int], Tooltip] = {}
     if player is not None:
-        for defensive in defensives.for_spec(player.class_name, player.spec):
+        for tool in defensives.at_death(player.class_name, player.spec):
             tip = run_ability_tooltip(
-                defensive.ability_id, defensive.name, defensive.cooldown_seconds, death.actor_id,
+                tool.ability_id, tool.name, tool.cooldown_seconds, death.actor_id,
                 loaded.casts, auras, hits, window,
+                on_target=death.actor_id if isinstance(tool, ExternalAbility) else None,
+                also_cast_as=tool.cast_ids[1:],
             )
             if tip is not None:
-                tooltips[(None, defensive.ability_id)] = tip
+                tooltips[(None, tool.ability_id)] = tip
     for mate in loaded.players:
         if mate.actor_id == death.actor_id:
             continue

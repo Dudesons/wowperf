@@ -30,7 +30,12 @@ healing done depends on how much damage the group took.
 Everything that touches the network lives in `src/wowperf/adapters/wcl/`: OAuth client
 credentials, the GraphQL client, event pagination, and the ingest that turns a response into
 the domain model. Responses are cached to disk in two tiers — the analysed run is kept for
-good, leaderboard rows and reference runs expire after a day. An events page, or a report's
+good, leaderboard rows and reference runs expire after a day. The analysed report's fight list is
+kept for good only once it was read a week after the report's last event: until then each command
+asks for it once, because a group can log its next night into the same report. A list that changed
+has the names and actors of the report forgotten, and every answer kept by a fight's id alone where
+that fight's window moved (`growing_report.py`); a request that names a fight and not its window
+belongs in that file's list. An events page, or a report's
 list of fights, actors or abilities, that comes back null is never cached, and one found in the
 cache is asked for again (`answers.py`). Every query records what it cost from the API's own
 quota reading, so every command that touches the network closes by printing where the run's
@@ -46,7 +51,13 @@ heaviest moments of damage taken and whether a group cooldown answered each, rea
 up to its fourth roster death, the recap behind each death card, and what the other healers were
 doing when each player died. The class data they read — cooldowns, teammates' externals,
 self-resurrections, roles, and which aura ids are one cause (`aura_groups.toml`, read by the
-buff comparison alone) — is hand-maintained under `data/`.
+buff comparison alone) — is hand-maintained under `data/`. An external marked `on_self` in
+`externals.toml`, such as Lay on Hands, is its holder's own too: `load_saving_tools` hands it over
+beside the defensives, and a death alone reads it (`Defensives.at_death`), pressed on themself alone
+and spent when given to another. `talent` names what gives it: whoever hands in the talents taken, as
+the lab does, has one never pressed judged rather than never seen
+(`2026-12-30-own-externals-design.md`). `audit-data` lists beside the lab's base what a
+specialisation presses on the rhythm of a cooldown and no list holds; most of it belongs on none.
 
 ## The comparison
 

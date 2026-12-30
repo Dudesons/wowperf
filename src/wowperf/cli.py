@@ -29,6 +29,7 @@ from wowperf.adapters.config.toml import (
     load_externals,
     load_raid_cooldowns_given_back,
     load_roles,
+    load_saving_tools,
     load_season_data,
     load_self_resurrections,
     load_slot_names,
@@ -120,7 +121,15 @@ from wowperf.domain.comparison.spells import boss_seconds
 from wowperf.domain.comparison.tables import comparison_measures
 from wowperf.domain.comparison.targets import TargetRow
 from wowperf.domain.comparison.tempo import TempoMeasures, tempo_measures
-from wowperf.domain.data_audit import AuditEntry, audit_lines, by_spec, never_cast, spec_lines
+from wowperf.domain.data_audit import (
+    AuditEntry,
+    audit_lines,
+    by_spec,
+    never_cast,
+    spec_lines,
+    unlisted,
+    unlisted_lines,
+)
 from wowperf.domain.debuffs import DebuffLog
 from wowperf.domain.encounter import Encounter, LoadedEncounter
 from wowperf.domain.findings import Finding, rank_findings
@@ -143,7 +152,7 @@ from wowperf.domain.report.raid_build import build_raid_report
 from wowperf.domain.season import Consumables, Defensives, Externals, Roles, ThroughputCooldowns
 from wowperf.domain.zones import ZoneEntry, matching_zones
 from wowperf.lab.ask import ask_for_character, ask_for_kills, ask_for_pulls
-from wowperf.lab.audit import read_spec_casts
+from wowperf.lab.audit import read_pressed, read_spec_casts
 from wowperf.lab.bases import (
     Asks,
     Coverage,
@@ -261,7 +270,8 @@ REFERENCE_CACHE_SECONDS = 24 * 3600.0
 Long enough for the second run the analyzing-a-run skill relies on, the one that
 adds a run's note or a character's, to be served from cache; short
 enough that no standing store of other players' logs
-accumulates (RPGLogs terms §5d). Our own run's responses never expire. A
+accumulates (RPGLogs terms §5d). Our own run's responses never expire, but for
+its report's fight list while the report can grow (`growing_report.py`). A
 character's list of ranked runs is kept the same day: it changes with every key
 they play, and the permanent tier would freeze it.
 """
@@ -628,7 +638,8 @@ def audit_data(
 ) -> None:
     """Check the ability ids in data/defensives.toml, data/externals.toml and
     data/throughput_cooldowns.toml against the ids the cached logs cast, then each against what
-    its own specialisation casts in the raid lab's database, where there is one. Offline.
+    its own specialisation casts in the raid lab's database, where there is one, and list what
+    that specialisation presses on the rhythm of a cooldown and no list holds. Offline.
     """
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -661,11 +672,14 @@ def audit_data(
         return
     try:
         with closing(open_reading(database)) as con:
-            read = read_spec_casts(con)
+            read, pressed = read_spec_casts(con), read_pressed(con)
     except StoreError as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
     for line in spec_lines(by_spec(entries, read.casts, read.named)):
+        typer.echo(line)
+    consumables = {one for group in load_consumables().categories for one in group.ability_ids}
+    for line in unlisted_lines(unlisted(entries, pressed, consumables)):
         typer.echo(line)
     typer.echo(f"Read {read.pulls} raid pulls: {len(read.casts)} specialisations played.")
 
@@ -1804,13 +1818,12 @@ def analyse_run(
     loaded = load_run_with_auras(repository, code, loaded.run.fight_id, loaded)
     # Loaded once and shared: the analysers and the death cards must read
     # the same cooldowns, or the page and the findings disagree.
-    defensives = load_defensives()
+    defensives, externals = load_saving_tools()
     consumables = load_consumables()
     consumable_buffs = load_consumable_buffs()
     aura_groups = load_aura_groups()
     throughput = load_throughput_cooldowns()
     roles = load_roles()
-    externals = load_externals()
     slot_names = load_slot_names()
     # The comparison's combat-potion family reads this one category rather
     # than all of `consumables`: `for_survival()` excludes it (it shares no
@@ -2411,13 +2424,12 @@ def raid(
         # analysers and its report builder -- there is no report builder here
         # yet, but a later plan that adds one must still read the same data
         # this command already paid for.
-        defensives = load_defensives()
+        defensives, externals = load_saving_tools()
         consumables = load_consumables()
         roles = load_roles()
-        # Both answer the raid's heaviest moments, and the second also feeds
-        # the death recaps: one read each, shared by the analysis and the page.
+        # It answers the raid's heaviest moments with the externals, which also
+        # feed the death recaps: one read each, shared by the analysis and the page.
         throughput = load_throughput_cooldowns()
-        externals = load_externals()
         # Loaded once and passed to both `analyse_encounter` and
         # `build_raid_report` below, so the per-player pace windows and the
         # death recaps read the same self-resurrection list.
@@ -2840,11 +2852,10 @@ def night(
         )
         # Loaded once and shared between the pull analyser and the page builder
         # below, exactly as `raid` shares them between its own two readers.
-        defensives = load_defensives()
+        defensives, externals = load_saving_tools()
         consumables = load_consumables()
         roles = load_roles()
         throughput = load_throughput_cooldowns()
-        externals = load_externals()
         # One length for the pulls' findings, the bosses' pooled finding and
         # the cards, as `raid` reads it for its own two readers.
         given_back_seconds = load_raid_cooldowns_given_back()

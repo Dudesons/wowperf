@@ -44,6 +44,12 @@
 # Amended 2026-12-29: Deep Breath is 433874 for Devastation, which cast it 583 times on the raid
 # lab's pulls and 357210 never. Doom Winds stays 384352, though never cast: 469270 is its pulse,
 # logged once a second for ten seconds, and no press (docs/plans/2026-12-29-lab-cheat-deaths-design.md).
+#
+# Added 2026-12-30: Time Skip, Grimoire: Imp Lord, Goremaw's Bite, Restoration Shaman's Nature's
+# Swiftness and Frost's Reaper's Mark. Each id is the one the raid lab's pulls cast, and
+# each cooldown the live game's own data's, build 12.1.7.71586, as SimulationCraft dumps it
+# (docs/plans/2026-12-30-own-externals-design.md, section 4).
+# Moonlight Chakram is left out: that data gives it no cooldown of its own.
 verified = "2026-09-06"
 
 
@@ -61,6 +67,7 @@ abilities = [
 abilities = [
   { ability_id = 51271, name = "Pillar of Frost", cooldown_seconds = 45.0 },
   { ability_id = 279302, name = "Frostwyrm's Fury", cooldown_seconds = 90.0 },
+  { ability_id = 439843, name = "Reaper's Mark", cooldown_seconds = 45.0 },
   { ability_id = 1249658, name = "Breath of Sindragosa", cooldown_seconds = 120.0 },  # log id 2026-09-30, was 152279
 ]
 
@@ -120,6 +127,7 @@ abilities = [
 ["Evoker/Augmentation"]
 abilities = [
   { ability_id = 403631, name = "Breath of Eons", cooldown_seconds = 120.0 },
+  { ability_id = 404977, name = "Time Skip", cooldown_seconds = 180.0 },
   { ability_id = 370553, name = "Tip the Scales", cooldown_seconds = 120.0 },
 ]
 
@@ -259,6 +267,7 @@ abilities = [
 ["Rogue/Subtlety"]
 abilities = [
   { ability_id = 121471, name = "Shadow Blades", cooldown_seconds = 90.0 },
+  { ability_id = 426591, name = "Goremaw's Bite", cooldown_seconds = 45.0 },
 ]
 
 ["Shaman/Elemental"]
@@ -277,6 +286,7 @@ abilities = [
 abilities = [
   { ability_id = 108280, name = "Healing Tide Totem", cooldown_seconds = 180.0, group = true },
   { ability_id = 114052, name = "Ascendance", cooldown_seconds = 180.0, group = true },
+  { ability_id = 378081, name = "Nature's Swiftness", cooldown_seconds = 60.0 },
 ]
 
 ["Warlock/Affliction"]
@@ -290,6 +300,7 @@ abilities = [
 abilities = [
   { ability_id = 265187, name = "Summon Demonic Tyrant", cooldown_seconds = 60.0 },
   { ability_id = 1276672, name = "Summon Doomguard", cooldown_seconds = 120.0 },
+  { ability_id = 1276452, name = "Grimoire: Imp Lord", cooldown_seconds = 120.0 },
 ]
 
 ["Warlock/Destruction"]

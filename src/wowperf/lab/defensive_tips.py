@@ -45,8 +45,9 @@ class OwnDeath(DeathTools):
 
 
 class DefensiveTip(Frozen):
-    """A player's defensive. `cooldowns` are the project list's, without talents, one for each
-    it has in the specialisations they died in, none where the list has no such ability.
+    """A player's defensive, or an external they can cast on themself. `cooldowns` are the
+    project list's, without talents, one for each it has in the specialisations they died in, none
+    where the list has no such ability.
     `reductions` are what our hits say it takes off, one for each too: None where the lab does not
     measure it, and none where too few hits, or too uneven, were found. `ready` and `untouched`
     together are the deaths the players' table counts for the defensive."""
@@ -138,7 +139,7 @@ def _tip(
         (ability.cooldown_seconds, ability.charges)
         for death in deaths
         if death.class_name is not None and death.spec is not None
-        for ability in base.for_spec(death.class_name, death.spec)
+        for ability in base.at_death(death.class_name, death.spec)
         if ability.ability_id == ability_id
     }
 

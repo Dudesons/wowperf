@@ -1,15 +1,20 @@
 # ABOUTME: The data audit's rule: an entry never cast, and what the logs cast under its name.
 # ABOUTME: Ids and names here are made up; the rule is about their relation, not any real spell.
 
+import pytest
+
 from wowperf.domain.data_audit import (
     AuditEntry,
     NeverCast,
     OtherIds,
+    Pressed,
     SpecAudit,
     audit_lines,
     by_spec,
     never_cast,
     spec_lines,
+    unlisted,
+    unlisted_lines,
 )
 
 SHIELD = AuditEntry(file="defensives", spec="Mage/Arcane", ability_id=100, name="Ice Shield")
@@ -107,6 +112,59 @@ def test_the_lines_by_specialisation_say_each_finding_and_who_was_never_seen() -
         "  defensives  Mage/Arcane  Ice Shield  100 x40: also cast as 200 x7, 201 x2",
         "by specialisation: nobody played Rogue/Outlaw, Hunter/Survival",
     )
+
+
+SKIP = Pressed(
+    spec="Evoker/Augmentation", ability_id=400, name="Time Leap", presses=94, players=12,
+    gap_seconds=130.8, classes=1,
+)
+"""What a specialisation presses on the rhythm of a cooldown, and no entry names."""
+
+
+def test_what_a_specialisation_presses_on_the_rhythm_of_a_cooldown_is_reported() -> None:
+    assert unlisted((SHIELD, BURST), (SKIP,)) == (SKIP,)
+
+
+@pytest.mark.parametrize(
+    ("changes", "is_reported"),
+    [
+        ({"gap_seconds": 45.0}, True), ({"gap_seconds": 44.9}, False),
+        # Never pressed twice in a pull: no rhythm to read.
+        ({"gap_seconds": None}, False),
+        ({"players": 5}, True), ({"players": 4}, False),
+        ({"classes": 2}, True), ({"classes": 3}, False),
+    ],
+)
+def test_a_button_is_reported_from_each_floor_on(
+    changes: dict[str, float | None], is_reported: bool
+) -> None:
+    pressed = SKIP.model_copy(update=changes)
+    assert unlisted((), (pressed,)) == ((pressed,) if is_reported else ())
+
+
+def test_a_button_an_entry_of_the_specialisation_names_by_id_or_by_name_is_not_reported() -> None:
+    entry = AuditEntry(
+        file="externals", spec=SKIP.spec, ability_id=399, name="Hands", also_cast_as=(400,)
+    )
+    assert unlisted((entry,), (SKIP,)) == ()
+    assert unlisted((entry.model_copy(update={"also_cast_as": (), "name": "TIME LEAP"}),),
+                    (SKIP,)) == ()
+    elsewhere = entry.model_copy(update={"spec": "Evoker/Devastation"})
+    assert unlisted((elsewhere,), (SKIP,)) == (SKIP,)
+
+
+def test_a_potion_is_not_reported() -> None:
+    assert unlisted((), (SKIP,), consumables=frozenset({400})) == ()
+
+
+def test_the_lines_of_what_no_list_holds_say_how_it_is_pressed() -> None:
+    nameless = SKIP.model_copy(update={"name": None, "gap_seconds": 45.0})
+    assert unlisted_lines((SKIP, nameless)) == (
+        "on no list: 2 buttons pressed at least 45 s apart by 5 players or more",
+        "  Evoker/Augmentation  Time Leap  400 x94: 12 players, 130.8 s apart",
+        "  Evoker/Augmentation  unnamed  400 x94: 12 players, 45.0 s apart",
+    )
+    assert unlisted_lines((SKIP,))[0].startswith("on no list: 1 button pressed")
 
 
 def test_with_nothing_to_say_by_specialisation_both_counts_are_nought() -> None:
