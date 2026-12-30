@@ -176,9 +176,12 @@ of zone 55 for DeathKnight/Blood, two dungeons, keystone levels 18 to 23. No pla
 - **Between 56 and 89 rows in 100 carry a report**, by page and level. The others cannot be read.
 - **`playerscore` rates the party's key**, by its level and its time: rows with the same score had the same duration.
   It does not rate how the player played.
-- **Two logs of one key do not give it one length.** Read 2026-12-31 in cached answers, on the rows of a character's
-  rankings, by level and score: 8 pairs under different reports started 0.15 to 35 s apart and lasted 4 to 117 ms apart.
-  The 100 board rows cached held no such pair.
+- **A party's key stands under one report on a board, as far as seen.** Read 2026-12-31 on 1,992 rows of `LogsOnly`
+  boards, one dungeon at one level, EU, two tank and two healer specialisations:
+  - 209 pairs of rows name one report and fight, with one duration each time.
+  - 160 pairs of other logs start within two minutes of one another, the nearest in length 1,214 ms apart, so none is
+    one key logged twice.
+  - 41 pairs of other logs within 12 hours last within 200 ms of one another, hours apart.
 - **A row gives no item level.** `includeCombatantInfo: true` adds `gear`, whose 18 items hold only `icon`, `id`, `name`
   and `quality`, and a `talents` list that came back empty. The item level comes from the report's own fight list.
 - **`metric: dps` answers too**, and mixes in untimed keys (scores down to 319).

@@ -13,13 +13,16 @@ from wowperf.keys.people import KeyId, Person
 SAME_START_MS = 60_000
 """How far apart two logs may put the start of one key: each is dated by its logger's clock.
 
-A logger whose clock is minutes off gives a second key: a character's own ranked keys carry no
-duration here to tell it by."""
+A logger whose clock is minutes off gives a second key, and that is left open: the start is all
+that tells two keys of one length apart. A character's own ranked keys carry no duration here at
+all."""
 
 SAME_LENGTH_MS = 200
-"""How far apart two logs may put the length of one key. In the cached rankings answers, read
-2026-12-31, 8 pairs of rows at one level and score under different reports start 0.15 to 35 s
-apart and last 4 to 117 ms apart."""
+"""How far apart two logs may put the length of one key.
+
+Two logs of one raid kill last 4 to 117 ms apart (8 pairs, cached rankings, read 2026-12-31). No
+key was seen logged twice on a board, in 1,992 rows measured the same day, so the check is a
+precaution. Length alone does not say it: 41 pairs of other keys within 12 hours were this close."""
 
 
 def plain(name: str) -> str:
