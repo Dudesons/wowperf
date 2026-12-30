@@ -514,7 +514,7 @@ def test_a_guest_is_counted_then_removed(api: KeysApi) -> None:
     keys("add", GUEST_URL, "--guest", "--level", "15")
 
     counted = keys("purge", "--character", GUEST_URL)
-    assert "0 keys to remove, 1 kept for somebody else too" in counted.output
+    assert "0 keys to remove, 1 kept for another reason too" in counted.output
     assert "Nothing was removed" in counted.output
     assert len(read_people(Path("keys-data/people.toml"))) == 2
 

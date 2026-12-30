@@ -163,7 +163,7 @@ from wowperf.keys.fetch import FIRST_KEY_CEILING, fetch_keys
 from wowperf.keys.load import LoadSummary as KeysLoaded
 from wowperf.keys.load import keys_to_load, load_keys
 from wowperf.keys.people import Kind, Person, keep, read_people, with_key, write_people
-from wowperf.keys.purge import leaving, on_disk, remove_guest
+from wowperf.keys.purge import leaving, on_disk, references_leaving, remove
 from wowperf.keys.raw import COMPLETED_BY, is_fetched, key_files
 from wowperf.keys.raw import keys_held as keys_in
 from wowperf.keys.samples import Sample, read_samples
@@ -5771,39 +5771,54 @@ def keys_query(
 @keys_app.command("purge")
 def keys_purge(
     ctx: typer.Context,
-    character: str = typer.Option(
-        ..., "--character", help="The guest to remove, by their Warcraft Logs page URL"
+    character: str | None = typer.Option(
+        None, "--character", help="The guest to remove, by their Warcraft Logs page URL; with "
+        "--references, whose samples to remove"
+    ),
+    references: bool = typer.Option(
+        False, "--references", help="Remove the players drawn for comparison, and no character"
+    ),
+    zone: int | None = typer.Option(
+        None, "--zone", help="With --references, only the samples of this zone"
     ),
     yes: bool = typer.Option(
         False, "--yes", help="Remove them, for good; without it, only say what would go"
     ),
     data_dir: Path = typer.Option(DEFAULT_KEYS_DIR, help="Where the keys and the base live"),
 ) -> None:
-    """Remove a guest: their name and their keys, but for those kept for somebody else too.
-    Offline."""
+    """Remove a guest, their name, their keys and their samples, or the samples alone. A key
+    somebody else needs stays. Offline."""
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
 
+    if character is None and not references:
+        raise typer.BadParameter("give --character, --references or both")
+    if zone is not None and not references:
+        raise typer.BadParameter("--zone goes with --references")
     try:
         if yes:
             ctx.with_resource(alone(data_dir))
         kept = _keys_held(data_dir)
-        gone = leaving(kept.people, parse_character_url(character))
+        ref = None if character is None else parse_character_url(character)
+        if references:
+            gone = references_leaving(kept.people, kept.samples, ref, zone)
+        elif ref is not None:
+            gone = leaving(kept.people, kept.samples, ref)
         held = on_disk(kept.files, gone.keys)
         if yes:
-            remove_guest(kept.people_file, kept.database, kept.files, kept.people, gone)
+            remove(kept.people_file, kept.samples_file, kept.database, kept.files, gone)
     except (ValueError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
     keys = quantity(len(gone.keys), "key", "keys")
-    shared = f"{len(gone.shared)} kept for somebody else too"
+    shared = f"{len(gone.shared)} kept for another reason too"
     partly = held != len(gone.keys)
     if yes:
         on_it = f", {held} of them on disk" if partly else ""
-        typer.echo(f"{gone.person.name}: {keys} removed{on_it}, {shared}")
+        typer.echo(f"{gone.who}: {keys} removed{on_it}, {shared}")
         return
-    typer.echo(f"{gone.person.name}: {keys} to remove, {shared}")
+    typer.echo(f"{gone.who}: {keys} to remove, {shared}")
     if partly:
         typer.echo(
             f"{held} of those {len(gone.keys)} {'is' if held == 1 else 'are'} on disk: the rest "

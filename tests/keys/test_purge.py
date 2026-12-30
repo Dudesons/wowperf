@@ -7,13 +7,23 @@ from pathlib import Path
 
 import pytest
 
-from tests.keys.fixture import CODE, FIRST, SECOND, WHEN, KeysApi, files_under, no_wait
+from tests.keys.fixture import (
+    CODE,
+    FIRST,
+    SECOND,
+    WHEN,
+    KeysApi,
+    a_sample,
+    files_under,
+    no_wait,
+)
 from tests.lab.holding import held
 from wowperf.keys import load, purge
 from wowperf.keys.fetch import fetch_keys, refresh_fight_list
 from wowperf.keys.load import load_keys
 from wowperf.keys.people import KeyId, Person, read_people, write_people
-from wowperf.keys.purge import leaving, remove_guest
+from wowperf.keys.purge import Leaving, dropping, leaving, references_leaving, remove
+from wowperf.keys.samples import read_samples, write_samples
 from wowperf.keys.tables import SCHEMA_VERSION, open_base, open_question
 from wowperf.storage.database import Connection
 from wowperf.storage.files import RawFiles
@@ -28,22 +38,22 @@ THEM = CharacterRef("eu", "hyjal", "stonewake", None)
 
 
 def test_a_key_kept_for_somebody_else_too_stays() -> None:
-    assert leaving([OURS, GUEST], THEM) == (GUEST, (TWO,), (ONE,))
+    assert leaving([OURS, GUEST], (), THEM) == ("Stonewake", (TWO,), (ONE,), (OURS,), ())
 
 
 def test_one_s_own_character_is_not_removed() -> None:
     with pytest.raises(ValueError, match="kept as yours"):
-        leaving([OURS], CharacterRef("eu", "argent-dawn", "Emberkin", None))
+        leaving([OURS], (), CharacterRef("eu", "argent-dawn", "Emberkin", None))
 
 
 def test_nobody_of_that_name_is_said() -> None:
     with pytest.raises(ValueError, match="No key is kept for stonewake"):
-        leaving([OURS], THEM)
+        leaving([OURS], (), THEM)
 
 
 def test_somebody_of_that_name_kept_elsewhere_is_named_with_where() -> None:
     with pytest.raises(ValueError, match="one of that name is kept at eu, argent-dawn"):
-        leaving([OURS], CharacterRef("eu", "hyjal", "emberkin", None))
+        leaving([OURS], (), CharacterRef("eu", "hyjal", "emberkin", None))
 
 
 def kept(tmp_path: Path, people: tuple[Person, ...]) -> tuple[RawFiles, Path, Path]:
@@ -62,6 +72,10 @@ def asked(base: Path, sql: str) -> list[tuple[object, ...]]:
         return con.execute(sql).fetchall()
     finally:
         con.close()
+
+
+def take_out(path: Path, base: Path, files: RawFiles, gone: Leaving) -> None:
+    remove(path, path.with_name("samples.json"), base, files, gone)
 
 
 def stop(*_: object) -> None:
@@ -89,13 +103,13 @@ def test_a_stop_in_the_base_leaves_everything_and_the_same_removal_finishes(
     with monkeypatch.context() as broken:
         broken.setattr(purge, "forget_keys", stop)
         with pytest.raises(StoreError, match="full"):
-            remove_guest(path, base, files, people, leaving(people, THEM))
+            take_out(path, base, files, leaving(people, (), THEM))
     assert files.fight_ids(CODE) == (FIRST, SECOND)
     assert read_people(path) == people
     assert base.read_bytes() == before
     assert sorted(one.name for one in tmp_path.iterdir()) == ["keys.duckdb", "people.toml", "raw"]
 
-    remove_guest(path, base, files, people, leaving(read_people(path), THEM))
+    take_out(path, base, files, leaving(read_people(path), (), THEM))
 
     assert_gone(files, path, base)
 
@@ -113,7 +127,7 @@ def test_an_error_inside_the_change_names_the_base_and_says_it_was_left(
     monkeypatch.setattr(load, "_forget", fail)
 
     with pytest.raises(StoreError) as refused:
-        remove_guest(path, base, files, people, leaving(people, THEM))
+        take_out(path, base, files, leaving(people, (), THEM))
 
     said = str(refused.value)
     assert str(base) in said
@@ -138,11 +152,11 @@ def test_a_stop_after_the_base_is_finished_by_the_same_removal(
         else:
             broken.setattr(purge, "write_people", stop)
         with pytest.raises(OSError, match="full"):
-            remove_guest(path, base, files, people, leaving(people, THEM))
+            take_out(path, base, files, leaving(people, (), THEM))
     assert read_people(path) == people
     assert asked(base, "SELECT fight_id FROM keys") == [(FIRST,)]
 
-    remove_guest(path, base, files, people, leaving(read_people(path), THEM))
+    take_out(path, base, files, leaving(read_people(path), (), THEM))
 
     assert_gone(files, path, base)
 
@@ -165,7 +179,7 @@ def test_a_base_that_is_refused_is_said_by_its_path_and_nothing_is_removed(
         else (DatabaseUnavailable, held(base, "reading", 60))
     )
     with meanwhile, pytest.raises(refused_as) as refused:
-        remove_guest(path, base, files, people, leaving(people, THEM))
+        take_out(path, base, files, leaving(people, (), THEM))
 
     assert str(base) in str(refused.value)
     assert ".purging" not in str(refused.value)
@@ -195,7 +209,7 @@ def test_nothing_of_a_guest_is_left_in_the_base_s_file(tmp_path: Path) -> None:
     answered = [asked(base, sql) for sql in others[1:]]
     mine = asked(base, "SELECT * FROM runs WHERE character = 'Emberkin' ORDER BY ALL")
 
-    remove_guest(path, base, files, people, leaving(people, CharacterRef(
+    take_out(path, base, files, leaving(people, (), CharacterRef(
         "eu", "ysondre", "Кириллица", None
     )))
 
@@ -212,9 +226,8 @@ def test_a_key_that_was_never_fetched_leaves_nothing_of_its_report(tmp_path: Pat
     refresh_fight_list(api.client(), files, CODE, lambda: WHEN)
     assert files.directory(CODE, None).is_dir()
 
-    remove_guest(
-        tmp_path / "people.toml", tmp_path / "keys.duckdb", files, [GUEST],
-        leaving([GUEST], THEM),
+    take_out(
+        tmp_path / "people.toml", tmp_path / "keys.duckdb", files, leaving([GUEST], (), THEM)
     )
 
     assert not files.directory(CODE, None).exists()
@@ -224,10 +237,63 @@ def test_a_guest_s_last_key_takes_its_report_s_folder_with_it(tmp_path: Path) ->
     files = files_under(tmp_path)
     fetch_keys(KeysApi().client(), files, [ONE, TWO], sleep=no_wait, now=lambda: WHEN)
 
-    remove_guest(
-        tmp_path / "people.toml", tmp_path / "keys.duckdb", files, [GUEST],
-        leaving([GUEST], THEM),
+    take_out(
+        tmp_path / "people.toml", tmp_path / "keys.duckdb", files, leaving([GUEST], (), THEM)
     )
 
     assert files.reports() == ()
     assert not (tmp_path / "keys.duckdb").exists()
+
+
+US = CharacterRef("eu", "argent-dawn", "Emberkin", None)
+GUEST_SAMPLE = a_sample(TWO, region="eu", realm="hyjal", name="Stonewake")
+
+
+def test_a_guest_s_samples_go_with_them_and_a_key_of_another_sample_stays() -> None:
+    ours = a_sample(TWO)
+
+    gone = leaving([OURS, GUEST], [ours, GUEST_SAMPLE], THEM)
+
+    # The first is one of our keys, the second one of our references.
+    assert (gone.keys, gone.shared) == ((), (ONE, TWO))
+    assert (gone.people, gone.samples) == ((OURS,), (ours,))
+
+
+def test_the_samples_go_without_the_keys_somebody_followed_holds() -> None:
+    gone = references_leaving([OURS], [a_sample(ONE, TWO)])
+
+    assert gone == ("every sample", (TWO,), (ONE,), (OURS,), ())
+
+
+def test_the_samples_of_one_character_or_of_one_season_go_alone() -> None:
+    ours, best = a_sample(ONE), a_sample(TWO, kind="best", zone_id=46)
+    samples = (ours, best, GUEST_SAMPLE)
+
+    assert references_leaving([OURS, GUEST], samples, US).samples == (GUEST_SAMPLE,)
+    assert references_leaving([OURS, GUEST], samples, None, 46).samples == (ours, GUEST_SAMPLE)
+    assert references_leaving([OURS, GUEST], samples, THEM, 46).samples == samples
+
+
+def test_samples_to_draw_again_leave_the_keys_another_sample_holds() -> None:
+    ours, best = a_sample(ONE, TWO), a_sample(TWO, kind="best")
+
+    gone = dropping([], [ours, best], OURS, [ours])
+
+    assert (gone.keys, gone.shared, gone.samples) == ((ONE,), (TWO,), (best,))
+
+
+def test_a_reference_leaves_nothing_behind_it(tmp_path: Path) -> None:
+    files, path, base = kept(tmp_path, (OURS,))
+    fetch_keys(KeysApi().client(), files, [TWO], sleep=no_wait, now=lambda: WHEN)
+    samples = tmp_path / "samples.json"
+    write_samples(samples, [a_sample(TWO)])
+    load_keys(base, files, [OURS], read_samples(samples))
+    assert asked(base, "SELECT player_name FROM reference_runs") == [("Stonewake",)]
+
+    remove(path, samples, base, files, references_leaving([OURS], read_samples(samples)))
+
+    assert read_samples(samples) == ()
+    assert files.fight_ids(CODE) == (FIRST,)
+    assert asked(base, "SELECT fight_id FROM keys") == [(FIRST,)]
+    assert asked(base, "SELECT * FROM reference_keys") == asked(base, "SELECT * FROM samples") == []
+    assert read_people(path) == (OURS,)
