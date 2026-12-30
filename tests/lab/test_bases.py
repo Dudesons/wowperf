@@ -6,6 +6,7 @@ import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
+import duckdb
 import pytest
 from obstore.store import LocalStore
 
@@ -304,6 +305,57 @@ def test_a_shared_file_found_damaged_as_the_two_are_compared_names_no_file(
 
     assert KILLS[0] not in str(refused.value)
     assert ".parquet" not in str(refused.value)
+
+
+def rewrite(file: Path, column: str, value: str) -> None:
+    """Write a file of the mirror again, whole and readable, with this SQL as one column."""
+    con = duckdb.connect()
+    con.execute(f"CREATE TABLE held AS SELECT * REPLACE ({value} AS {column}) FROM '{file}'")
+    con.execute(f"COPY held TO '{file}' (FORMAT parquet)")
+    con.close()
+
+
+@pytest.mark.parametrize("table", ["fights", "reference_kills"])
+@pytest.mark.parametrize("code", [KILLS[0], KILLS[-1]])
+def test_a_fight_id_of_the_mirror_that_holds_sql_is_refused_and_never_run(
+    tmp_path: Path, table: str, code: str
+) -> None:
+    here = a_lab(tmp_path / "here", build_kills_alone)
+    there = a_lab(tmp_path / "there", build_kills_alone)
+    both(here, there, tmp_path).close()
+    [file] = (tmp_path / "mirror").glob(f"*/others/{code}/*/{table}.parquet")
+    ran = tmp_path / "ran.csv"
+    sql = f"0)); COPY (SELECT 1) TO '{ran.as_posix()}'; --"
+    rewrite(file, "fight_id", "'" + sql.replace("'", "''") + "'")
+
+    refused: StoreError | None = None
+    try:
+        both(here, there, tmp_path).close()
+    except StoreError as error:
+        refused = error
+
+    assert not ran.exists()
+    assert refused is not None and "missing or damaged" in str(refused)
+    assert code not in str(refused)
+    assert ".parquet" not in str(refused)
+
+
+@pytest.mark.parametrize(("column", "value"), [
+    ("fight_id", "fight_id::VARCHAR"), ("fight_id", "NULL::INTEGER"),
+    ("report_code", "NULL::VARCHAR"),
+])
+@pytest.mark.parametrize("table", ["fights", "reference_kills"])
+def test_a_pull_of_the_mirror_that_is_no_text_and_whole_number_is_refused(
+    tmp_path: Path, table: str, column: str, value: str
+) -> None:
+    here = a_lab(tmp_path / "here", build_kills_alone)
+    there = a_lab(tmp_path / "there", build_kills_alone)
+    both(here, there, tmp_path).close()
+    [file] = (tmp_path / "mirror").glob(f"*/others/{KILLS[0]}/*/{table}.parquet")
+    rewrite(file, column, value)
+
+    with pytest.raises(StoreError, match="missing or damaged"):
+        both(here, there, tmp_path)
 
 
 def test_the_boards_keep_each_guild_s_oldest_kill_and_one_name_a_partition(tmp_path: Path) -> None:

@@ -344,12 +344,19 @@ def pulls_in_files(
 ) -> frozenset[tuple[str, int]]:
     """The pulls a table has a row for in the mirror's files of these reports, by report and fight
     id. They are read here and now, before any view stands over them, so a file that cannot be
-    read is said as `open_mirror` says it."""
+    read is said as `open_mirror` says it. So are columns of another type than those declared, and
+    a value left out: the caller writes these ids into a view's text, and whoever may write to the
+    bucket chose them."""
     files = rows_in_files(PULL_KEY, table_files(root, manifest, table))
     try:
-        return frozenset(con.execute(files).fetchall())
+        cursor = con.execute(files)
+        kinds = tuple((column[0], str(column[1])) for column in cursor.description or ())
+        pulls = frozenset(cursor.fetchall())
     except (duckdb.Error, UnicodeDecodeError) as error:
         raise _damaged(root) from error
+    if kinds != PULL_KEY or any(None in pull for pull in pulls):
+        raise _damaged(root)
+    return pulls
 
 
 def _reads_whole(con: Connection) -> bool:
