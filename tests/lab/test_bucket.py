@@ -20,7 +20,6 @@ from wowperf.lab.bucket import (
     FileGone,
     _s3_bucket,
     _s3_store,
-    _tag_of,
     open_bucket,
 )
 
@@ -441,22 +440,14 @@ def test_a_file_is_written_only_over_the_version_that_was_read(
 
 
 def test_the_condition_is_the_bucket_s_to_judge(server: Answering) -> None:
-    server.body = b"read"
-    assert server.bucket().write_over("v1/manifest.json", b"{}", _tag_of(b"read"))
-    # The content is read first and sent over under the store's own tag of that very read.
-    read, over = server.seen
-    assert (read.method, over.method) == ("GET", "PUT")
-    assert (over.headers["if-match"], over.headers.get("if-none-match")) == ('"tag"', None)
-
-    server.body = b"another"
-    assert not server.bucket().write_over("v1/manifest.json", b"{}", _tag_of(b"read"))
-    assert [request.method for request in server.seen[2:]] == ["GET"]
-
     server.status = 412
-    server.body = b""
+
+    assert not server.bucket().write_over("v1/manifest.json", b"{}", '"tag"')
     assert not server.bucket().write_over("v1/manifest.json", b"{}", None)
-    first = server.seen[-1]
-    assert (first.method, first.headers["if-none-match"]) == ("PUT", "*")
+
+    over, first = (request.headers for request in server.seen)
+    assert (over["if-match"], over.get("if-none-match")) == ('"tag"', None)
+    assert (first.get("if-match"), first["if-none-match"]) == (None, "*")
 
 
 def test_a_first_write_to_a_bucket_that_is_not_there_is_gone(server: Answering) -> None:
