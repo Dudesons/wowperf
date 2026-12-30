@@ -3582,27 +3582,37 @@ def _open_shared(root: Path) -> Connection:
     return open_mirror(root, _bring_up_to_date(root).manifest)
 
 
-WITHOUT_KILLS = (
-    "too few kills of other guilds are here to set the page beside: `wowperf lab references "
-    "<encounter id>` fetches some"
+WITHOUT_KILLS = "not enough kills of other guilds were found near our night to set the page beside"
+"""True of a night with no item level too, which no kill can be near."""
+
+DRAWS_KILLS = "`wowperf lab references <encounter id>` is what draws them, and spends quota"
+
+SHARED_ALONE = (
+    "`--source bucket` reads the shared base alone, which may hold a kill this page was read "
+    "without"
 )
 
 
 class Opened(NamedTuple):
     """The base a page is read from: the connection, None for the local base, which the page opens
-    itself; the line that says which answered, None where there was no other to ask; and how much
-    of the page it holds, None where the source was named and nobody looked."""
+    itself; the line that says which answered, None where there was no other to ask; how much of
+    the page it holds, None where the source was named and nobody looked; and whether it is the
+    two bases read as one."""
 
     con: Connection | None
     answered: str | None = None
     covers: Coverage | None = None
+    both: bool = False
 
 
 def _echo_opened(opened: Opened) -> None:
     if opened.answered is not None:
         typer.echo(opened.answered, err=True)
     if opened.covers is Coverage.OURS_ALONE:
-        typer.secho(WITHOUT_KILLS, err=True, fg="yellow")
+        # Of a report both hold, one side alone is read: a kill may be in the bucket all the same,
+        # and that is asked before quota is spent.
+        remedy = f"{SHARED_ALONE}; {DRAWS_KILLS}" if opened.both else DRAWS_KILLS
+        typer.secho(f"{WITHOUT_KILLS}: {remedy}", err=True, fg="yellow")
 
 
 def _bucket_is_named() -> bool:
@@ -3669,7 +3679,7 @@ def _opened_for_page(data_dir: Path, source: Source | None, asks: Asks) -> Itera
     else:
         with closing(con), drawing_from_mirror(con, root):
             answered = "the local base and the shared one" if beside else "the shared base"
-            yield Opened(con, f"{answered} answered", held)
+            yield Opened(con, f"{answered} answered", held, both=beside)
         return
     yield Opened(None, alone, covers)
 
@@ -4461,8 +4471,8 @@ def lab_export(
     ),
 ) -> None:
     """Send the lab's base to the private bucket, for the raid's officers to read with
-    `lab query`: each report whose rows the bucket lacks or holds otherwise, the kills of other
-    guilds included, unless --ours-only is given.
+    `lab query` and the lab's pages: each report whose rows the bucket lacks or holds otherwise,
+    the kills of other guilds included, unless --ours-only is given.
 
     Run it once the raid is over: it holds the base open until it ends, and a load or a page
     started meanwhile waits a minute at most, then fails; `lab follow` says so and tries again.
@@ -4870,7 +4880,8 @@ def _echo_mirror(root: Path, mirror: TheirsHere | None) -> None:
     if mirror is not None and mirror.paths:
         typer.echo(
             f"The mirror of the shared base at {root} holds files of other guilds: a purge removes "
-            "them all, at every boss, and `lab query` fetches again what the bucket still holds"
+            "them all, at every boss, and the next `lab query` or page of the lab that reads the "
+            "shared base fetches again what the bucket still holds"
         )
 
 
@@ -5060,7 +5071,10 @@ def _purge_bucket(
     place = "the bucket" if unreadable is None else EVERY_READABLE_VERSION
     named = _counted(taken.kills, taken.board, boss)
     if named:
-        mirrors = "an officer's mirror drops them at its next `wowperf lab query`"
+        mirrors = (
+            "an officer's mirror drops them the next time `wowperf lab query` or a page of the lab "
+            "reads the shared base"
+        )
         typer.echo(f"{named} taken back from {place}; {mirrors}")
     if theirs.unnamed:
         typer.echo(f"{REMOVED_FROM_BUCKET} {place}")

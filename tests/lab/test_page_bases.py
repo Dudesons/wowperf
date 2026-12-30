@@ -32,7 +32,7 @@ from wowperf.lab.bucket import (
     open_bucket,
 )
 from wowperf.lab.raw_store import RawStore
-from wowperf.lab.store import SCHEMA_VERSION, load_into
+from wowperf.lab.store import SCHEMA_VERSION, connect, load_into
 
 runner = CliRunner()
 
@@ -158,14 +158,70 @@ def test_a_local_base_that_is_enough_asks_the_shared_one_nothing(
     assert "the local base answered; --source bucket asks the shared one" in result.stderr
 
 
+NOT_ENOUGH = "not enough kills of other guilds were found near our night to set the page beside"
+
+
 def test_with_no_bucket_named_a_night_without_kills_is_drawn_and_says_what_brings_them(
     tmp_path: Path
 ) -> None:
     result = draw(a_lab(tmp_path / "here", build_night_alone), "night")
 
     assert result.exit_code == 0, result.stderr
+    assert NOT_ENOUGH in result.stderr
     assert "wowperf lab references" in result.stderr
+    assert "--source bucket" not in result.stderr
     assert "answered" not in result.stderr
+
+
+def test_a_night_with_no_item_level_is_not_told_that_too_few_kills_are_here(
+    tmp_path: Path
+) -> None:
+    here = a_lab(tmp_path / "here", build_shared_night)
+    con = connect(here / "lab.duckdb")
+    con.execute("UPDATE players SET item_level = NULL WHERE report_code = ?", [CODE])
+    con.close()
+
+    result = draw(here, "night")
+
+    assert result.exit_code == 0, result.stderr
+    assert NOT_ENOUGH in result.stderr
+
+
+def test_a_night_without_kills_in_both_bases_names_the_shared_one_before_a_draw(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    share(monkeypatch, tmp_path, build_night_alone)
+
+    result = draw(a_lab(tmp_path / "here", build_night_alone), "night")
+
+    assert result.exit_code == 0, result.stderr
+    assert "the local base and the shared one answered" in result.stderr
+    said = result.stderr[result.stderr.index(NOT_ENOUGH):]
+    assert 0 < said.index("--source bucket") < said.index("wowperf lab references")
+
+
+def test_a_night_without_kills_in_the_shared_base_alone_names_a_draw_alone(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    share(monkeypatch, tmp_path, build_night_alone)
+
+    result = draw(a_lab(tmp_path / "here", None), "night", "--source", "bucket")
+
+    assert result.exit_code == 0, result.stderr
+    assert NOT_ENOUGH in result.stderr
+    assert "wowperf lab references" in result.stderr
+    assert "--source bucket" not in result.stderr
+
+
+def test_an_item_level_given_for_a_boss_we_pulled_is_refused_and_asks_the_shared_base_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    share(monkeypatch, tmp_path, build_shared_night, Refusing)
+
+    result = draw(a_lab(tmp_path / "here", build_night_alone), "boss", "--item-level", "700")
+
+    check_refused(result, "--item-level is for a boss we have not pulled")
+    assert "wowperf lab references" not in result.stderr
 
 
 @pytest.mark.parametrize("why", [Away, Revoked])

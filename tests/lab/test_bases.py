@@ -251,6 +251,9 @@ ASKED: dict[str, tuple[Asks, Coverage, Coverage, Coverage]] = {
     "a boss": (
         asks_boss(TWINS, None, None), Coverage.ENOUGH, Coverage.OURS_ALONE, Coverage.NOTHING
     ),
+    "a boss we pulled, near a level, which the page refuses": (
+        asks_boss(TWINS, 4, 700.0), Coverage.ENOUGH, Coverage.ENOUGH, Coverage.NOTHING
+    ),
     "a boss at a difficulty we have no pull at, near a level": (
         asks_boss(TWINS, 5, 700.0), Coverage.NOTHING, Coverage.NOTHING, Coverage.NOTHING
     ),

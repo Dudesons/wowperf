@@ -163,7 +163,7 @@ character page URL instead, with `?zone=` or `--zone` naming the season. Each pr
 the run spent from the hourly point budget, broken down by operation. `audit-data` reads only
 the local cache and the lab's base, and spends nothing.
 Of the lab's commands, those whose row says so spend quota and print it the same way. The others
-are offline, but for the shared base, which those with `--source` can read.
+are offline, but for the raid's bucket.
 
 `.github/workflows/gate.yml` runs the lint, the type check, the offline suite in parts and the build of
 the wheel on every push to `main` and every pull request (`.claude/rules/ci.md`). A pull request that

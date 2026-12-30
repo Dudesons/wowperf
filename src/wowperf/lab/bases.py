@@ -87,6 +87,9 @@ def asks_boss(encounter_id: int, difficulty: int | None, item_level: float | Non
             [encounter_id, difficulty],
         ).fetchone()
         ours = Coverage.OURS_ALONE if pulled is not None and pulled[0] else Coverage.NOTHING
+        # An item level is for a boss we have not pulled: the page refuses it, from here.
+        if ours is Coverage.OURS_ALONE and item_level is not None:
+            return Coverage.ENOUGH
         try:
             point = starting_point(con, encounter_id, difficulty, item_level)
         except ValueError:

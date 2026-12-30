@@ -81,7 +81,9 @@ A connection in memory, as a mirror's is, where each table is the union of the m
 attached to read alone. The code's own views and functions are then made over it. No page's query changes.
 
 - **A report comes whole from one side**, never pull by pull. One held on both is taken where it is ours before
-  another guild's, then where it holds the most pulls, then from the local base.
+  another guild's, then where it holds the most pulls, then from the local base. Where both hold one report of another
+  guild for two different bosses, the kill on the side left out is not seen. `--source bucket` reads the shared base
+  alone, with the kills it holds.
 - **The kill boards' tables belong to no report.** `guild_first_kills` keeps each guild's oldest kill over the two, which
   is what the table means; `partitions` keeps one name for each partition, the shared one's first.
 - **A mechanic's tables written by another version of it are left out**, on the local side as the mirror already does
@@ -143,7 +145,8 @@ without a word asked.
   goes on giving them the local base: it writes there what it reads.
 - **`cli.py` composes**: it opens, and where the night is missing, fetches and opens again. The five commands share one
   function for it.
-- **The two queries of section 2 gain their last sort key**, so that a page is the same file whichever base answers.
+- **The two queries of section 2 gain their last sort key**, so that the same rows give the same file whichever
+  base they come from.
 
 ## 8. How it is checked
 

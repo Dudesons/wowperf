@@ -280,8 +280,9 @@ def theirs_in(root: Path) -> TheirsHere:
 
 def drop_theirs(root: Path) -> None:
     """Remove all the mirror holds of other guilds, at every schema version, whatever the boss:
-    it is a copy, and the next question with a connection fetches what the bucket still holds.
-    Until then it is marked, and not read. What cannot be removed keeps nothing else from going."""
+    it is a copy, and the next `lab query` or page of the lab that reads the shared base with a
+    connection fetches what the bucket still holds. Until then it is marked, and not read. What
+    cannot be removed keeps nothing else from going."""
     paths = theirs_in(root).paths
     if not paths:
         return
@@ -381,9 +382,10 @@ def reading_mirror(con: Connection, root: Path) -> Iterator[None]:
 
 @contextmanager
 def drawing_from_mirror(con: Connection, root: Path) -> Iterator[None]:
-    """`reading_mirror` for a page, whose reader wrote no query: nothing DuckDB says comes out as
-    it is, and an error that names a file of the mirror, and with it a report, is said without
-    it."""
+    """`reading_mirror` for a page, whose reader wrote no query. An error that names a file of the
+    mirror, and with it a report, is said without it, and any other error of DuckDB's own becomes
+    a `StoreError` that quotes it. A `StoreError` that names no such file, as one the page's own
+    code raised, is left as it is."""
     try:
         with reading_mirror(con, root):
             yield
