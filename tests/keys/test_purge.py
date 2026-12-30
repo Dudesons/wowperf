@@ -9,12 +9,13 @@ import pytest
 
 from tests.keys.fixture import CODE, FIRST, SECOND, WHEN, KeysApi, files_under, no_wait
 from tests.lab.holding import held
-from wowperf.keys import purge
+from wowperf.keys import load, purge
 from wowperf.keys.fetch import fetch_keys, refresh_fight_list
 from wowperf.keys.load import load_keys
 from wowperf.keys.people import KeyId, Person, read_people, write_people
 from wowperf.keys.purge import leaving, remove_guest
 from wowperf.keys.tables import SCHEMA_VERSION, open_base, open_question
+from wowperf.storage.database import Connection
 from wowperf.storage.files import RawFiles
 from wowperf.storage.opening import DatabaseUnavailable, SchemaOutdated, StoreError
 from wowperf.urls import CharacterRef
@@ -97,6 +98,31 @@ def test_a_stop_in_the_base_leaves_everything_and_the_same_removal_finishes(
     remove_guest(path, base, files, people, leaving(read_people(path), THEM))
 
     assert_gone(files, path, base)
+
+
+def test_an_error_inside_the_change_names_the_base_and_says_it_was_left(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    people = (OURS, GUEST)
+    files, path, base = kept(tmp_path, people)
+    before = base.read_bytes()
+
+    def fail(con: Connection, *_: object) -> None:
+        con.execute("SELECT * FROM nothing_here")
+
+    monkeypatch.setattr(load, "_forget", fail)
+
+    with pytest.raises(StoreError) as refused:
+        remove_guest(path, base, files, people, leaving(people, THEM))
+
+    said = str(refused.value)
+    assert str(base) in said
+    assert "left as it was" in said
+    assert "nothing_here" in said
+    assert "purging" not in said
+    assert base.read_bytes() == before
+    assert files.fight_ids(CODE) == (FIRST, SECOND)
+    assert read_people(path) == people
 
 
 @pytest.mark.parametrize("stopped", ["the raw answers", "the file of people"])

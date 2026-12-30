@@ -59,10 +59,15 @@ def remove_guest(
         open_base(database).close()
         try:
             rewrite(database, lambda working: forget_keys(working, staying, gone.keys))
-        except (duckdb.Error, OSError) as error:
+        except (duckdb.Error, StoreError, OSError) as error:
+            # What failed inside was working on a copy, gone by now: the reader is told of
+            # the base alone.
+            said = str(error)
+            for suffix in ("purging", "fresh"):
+                said = said.replace(f"{database.name}.{suffix}", database.name)
             raise StoreError(
                 f"Writing the base of keys at {database} without {gone.person.name} failed, and "
-                f"it was left as it was, as was every raw file: {error}"
+                f"it was left as it was, as was every raw file: {said}"
             ) from error
     for key in gone.keys:
         files.remove_fight(*key)

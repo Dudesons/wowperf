@@ -1,7 +1,7 @@
 # ABOUTME: Changes a database by writing it afresh, so that no deleted row stays in its file.
 # ABOUTME: The new file takes the old one's place in one move: whole, or not at all.
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 import duckdb
@@ -16,8 +16,18 @@ def _copy(database: Path, target: Path) -> None:
             quoted = path.as_posix().replace("'", "''")
             con.execute(f"ATTACH '{quoted}' AS {name}{options}")
         con.execute("COPY FROM DATABASE held TO copy")
+        # A small copy sits in its `.wal` until a checkpoint, and DuckDB 2.0.1 says nothing of
+        # one that fails as the connection closes: asked for here, the failure raises.
+        con.execute("CHECKPOINT copy")
     finally:
         con.close()
+
+
+def _discard(paths: Iterable[Path]) -> None:
+    """Remove these temporary files, each with the `.wal` DuckDB keeps beside it."""
+    for path in paths:
+        path.unlink(missing_ok=True)
+        path.with_name(f"{path.name}.wal").unlink(missing_ok=True)
 
 
 def rewrite(database: Path, change: Callable[[Path], None]) -> None:
@@ -29,14 +39,12 @@ def rewrite(database: Path, change: Callable[[Path], None]) -> None:
         database.with_name(f"{database.name}.{suffix}") for suffix in ("purging", "fresh")
     )
     try:
-        for path in (working, fresh):
-            path.unlink(missing_ok=True)
+        _discard((working, fresh))
         _copy(database, working)
         change(working)
         _copy(working, fresh)
         working.unlink()
         fresh.replace(database)
     except BaseException:
-        for path in (working, fresh):
-            path.unlink(missing_ok=True)
+        _discard((working, fresh))
         raise
