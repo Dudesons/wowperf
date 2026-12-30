@@ -58,7 +58,8 @@ def held_copy(
 ) -> Copy:
     """The local base's copy of a report, `without` the pulls named, over `tables`, those an
     export sends, `sent` being the mechanics among them."""
-    # The report's code is a literal: COPY takes no parameter (DuckDB 2.0.1).
+    # The report's code is a literal: a copy's queries are put inside other queries, and those
+    # carry no parameters.
     code = "'" + report_code.replace("'", "''") + "'"
     left_out = ", ".join(str(fight_id) for fight_id in sorted(without))
     return Copy({
@@ -89,9 +90,10 @@ def fetched_copy(root: Path, report: Shared, tables: Collection[str]) -> Copy:
     }, readable)
 
 
-def read_parts(con: Connection, copy: Copy) -> Parts:
+def read_parts(con: Connection, copy: Copy, *, every: bool = False) -> Parts:
     """What was read of each pull of a copy. What it says of a mechanic whose tables it cannot
-    give is not counted."""
+    give is not counted, unless `every`: that is asked of a copy that is to be replaced whole, so
+    that a part another version read still counts against the copy replacing it."""
     found: dict[int, dict[tuple[str, str], int]] = {}
     for table, (part, version) in READ.items():
         if table not in copy.rows:
@@ -107,7 +109,7 @@ def read_parts(con: Connection, copy: Copy) -> Parts:
                 "base does"
             ) from error
         for fight_id, name, read_by in rows:
-            if table != "mechanic_pulls" or name in copy.mechanics:
+            if table != "mechanic_pulls" or every or name in copy.mechanics:
                 found.setdefault(fight_id, {})[(table, name)] = read_by
     return found
 
@@ -148,8 +150,8 @@ def joined(here: Copy, there: Copy, parts_here: Parts, parts_there: Parts) -> Co
                 "(PARTITION BY fight_id ORDER BY first_drawn_at, side) = 1"
             )
         elif table in ("abilities", "reference_kills"):
-            if ours or theirs:
-                rows[table] = ours or theirs or ""
+            if only := ours or theirs:
+                rows[table] = only
         else:
             kept = [f"SELECT {names} FROM ({ours}) WHERE fight_id NOT IN ({chosen})"] if (
                 ours and from_there
