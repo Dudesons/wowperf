@@ -1,8 +1,7 @@
 # The lab's pages read the bases first, and Warcraft Logs for a missing night
 
-**Status:** the order of the three sources, the automatic fetch of the night asked for and the other choices of section
-10 marked "agreed" were agreed to by the owner on 2026-12-30, in conversation, as was reading every page of the lab this
-way. The written text waits for the owner's reading. Nothing is built.
+**Status:** agreed to by the owner on 2026-12-30, every choice of section 10 included. Its plan is
+`2026-12-30-lab-pages-from-bases-plan.md`. Nothing is built.
 
 **Amends:** `2026-12-28-lab-shared-base-design.md` §5, where `lab query` alone reads the shared base; and the rule that
 the lab's pages are offline and spend nothing, stated in `CLAUDE.md`, `.claude/rules/lab.md`, `README.md` and the
@@ -178,10 +177,11 @@ Test first, each test seen failing before its code.
 
 1. **The night asked for is fetched without asking**, its cost said first. Agreed.
 2. **The kills and the nights before are never fetched of themselves.** Agreed.
-3. **`--source` keeps to one base.** Agreed. That a named source never fetches is this text's.
+3. **`--source` keeps to one base.** A source that is named never fetches a night. Agreed.
 4. **Every page of the lab follows the order**, `lab plan` and `lab strat` included. Agreed.
-5. **Nothing is paid where the shared base did not answer** (section 5). To confirm.
-6. **A report with none of our raiders is refused before it is paid for** (section 6). To confirm.
+5. **Nothing is paid where the shared base did not answer** (section 5). Agreed. An older mirror kept on
+   the disk changes nothing to it: the page may be drawn from that mirror, and nothing is fetched.
+6. **A report with none of our raiders is refused before it is paid for** (section 6). Agreed.
 
 ## 11. Delivery
 
