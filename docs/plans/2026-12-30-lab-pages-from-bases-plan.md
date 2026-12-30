@@ -12,7 +12,7 @@
 
 **Where this code comes from.** Every block below was built and run in a throwaway copy of the repository at commit `64161460`, task after task, each test seen failing first. The outputs quoted are those of that run. The end-to-end test of task 6 alone was never run, since it spends quota.
 
-**Tasks 1 to 4 are built**, on 2026-12-30, and there the code is the record, not the blocks below. Their reviews changed four things: the local base is attached first and read through that one attachment, so that it is held from the decision to the end; `look` names the base it could not read; a shared base found damaged as the page's need is asked of it leaves the page to the local one; and nothing DuckDB says over the mirror comes out as it is, since a path there holds a report's code (`drawing_from_mirror`, `mirror.py`). Task 5's change to `cli.py` was cut again over that code and its tests run on it.
+**Tasks 1 to 4 are built**, on 2026-12-30, and there the code is the record, not the blocks below. Their reviews, and the owner's word on the last one, changed five things: the local base is attached first and read through that one attachment, so that it is held from the decision to the end; `look` names the base it could not read; another guild's report held on both sides is read pull by pull; a shared base found damaged as the page's need is asked of it leaves the page to the local one; and nothing DuckDB says over the mirror comes out as it is, since a path there holds a report's code (`drawing_from_mirror`, `mirror.py`). Task 5's change to `cli.py` was cut again over that code and its tests run on it.
 
 ## Global Constraints
 
@@ -2379,25 +2379,24 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
  PAGE_SOURCE = "Keep to one base: the local one, or the one shared in the bucket. By default the " \
      "local one where it holds what the page needs, or else both, where a bucket is named"
  
-@@ -3596,13 +3602,15 @@ SHARED_ALONE = (
+@@ -3590,12 +3596,14 @@ DRAWS_KILLS = "`wowperf lab references <encounter id>` is what draws them, and s
+ 
  class Opened(NamedTuple):
      """The base a page is read from: the connection, None for the local base, which the page opens
-     itself; the line that says which answered, None where there was no other to ask; how much of
--    the page it holds, None where the source was named and nobody looked; and whether it is the
--    two bases read as one."""
-+    the page it holds, None where the source was named and nobody looked; whether it is the two
-+    bases read as one; and whether it is read from a mirror the bucket did not answer for, so that
-+    the bucket may hold more."""
+-    itself; the line that says which answered, None where there was no other to ask; and how much
+-    of the page it holds, None where the source was named and nobody looked."""
++    itself; the line that says which answered, None where there was no other to ask; how much of
++    the page it holds, None where the source was named and nobody looked; and whether it is read
++    from a mirror the bucket did not answer for, so that the bucket may hold more."""
  
      con: Connection | None
      answered: str | None = None
      covers: Coverage | None = None
-     both: bool = False
 +    is_old: bool = False
  
  
  def _echo_opened(opened: Opened) -> None:
-@@ -3623,21 +3631,76 @@ def _bucket_is_named() -> bool:
+@@ -3613,21 +3621,76 @@ def _bucket_is_named() -> bool:
          return True
  
  
@@ -2481,7 +2480,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
      if database is None:
          con = open_mirror(root, manifest)
      else:
-@@ -3648,7 +3711,7 @@ def _ask_shared(root: Path, database: Path | None, asks: Asks) -> tuple[Connecti
+@@ -3638,7 +3701,7 @@ def _ask_shared(root: Path, database: Path | None, asks: Asks) -> tuple[Connecti
      except BaseException:
          con.close()
          raise
@@ -2490,7 +2489,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
  
  
  @contextmanager
-@@ -3671,7 +3734,7 @@ def _opened_for_page(data_dir: Path, source: Source | None, asks: Asks) -> Itera
+@@ -3661,7 +3724,7 @@ def _opened_for_page(data_dir: Path, source: Source | None, asks: Asks) -> Itera
          return
      beside = source is None and database.is_file()
      try:
@@ -2499,16 +2498,16 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
      except StoreError as error:
          if covers is Coverage.NOTHING:
              raise
-@@ -3679,7 +3742,7 @@ def _opened_for_page(data_dir: Path, source: Source | None, asks: Asks) -> Itera
+@@ -3669,7 +3732,7 @@ def _opened_for_page(data_dir: Path, source: Source | None, asks: Asks) -> Itera
      else:
          with closing(con), drawing_from_mirror(con, root):
              answered = "the local base and the shared one" if beside else "the shared base"
--            yield Opened(con, f"{answered} answered", held, both=beside)
-+            yield Opened(con, f"{answered} answered", held, both=beside, is_old=is_old)
+-            yield Opened(con, f"{answered} answered", held)
++            yield Opened(con, f"{answered} answered", held, is_old)
          return
      yield Opened(None, alone, covers)
  
-@@ -3698,8 +3761,9 @@ def lab_night(
+@@ -3688,8 +3751,9 @@ def lab_night(
      out: Path = typer.Option(DEFAULT_LAB_OUT, help="Where to write the page"),
  ) -> None:
      """Write one boss's night page, in French, from the lab's database, and its measures as
@@ -2520,7 +2519,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
      if hasattr(sys.stdout, "reconfigure"):
          sys.stdout.reconfigure(encoding="utf-8")
      # A note or a plan refused is quoted on stderr, in its own French.
-@@ -3708,9 +3772,10 @@ def lab_night(
+@@ -3698,9 +3762,10 @@ def lab_night(
  
      try:
          code, _ = parse_report_url(report)
@@ -2533,7 +2532,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
          typer.echo(str(error), err=True)
          raise typer.Exit(1) from error
  
-@@ -3740,8 +3805,9 @@ def lab_plan(
+@@ -3730,8 +3795,9 @@ def lab_plan(
      ),
  ) -> None:
      """Draft a plan of raid cooldowns from what one of our nights did, for the raid leader to
@@ -2545,7 +2544,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
      if hasattr(sys.stdout, "reconfigure"):
          sys.stdout.reconfigure(encoding="utf-8")
      # A plan refused is quoted on stderr, with the names it holds.
-@@ -3750,9 +3816,13 @@ def lab_plan(
+@@ -3740,9 +3806,13 @@ def lab_plan(
  
      try:
          code, _ = parse_report_url(report)
@@ -2561,7 +2560,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
          typer.echo(str(error), err=True)
          raise typer.Exit(1) from error
  
-@@ -3778,8 +3848,9 @@ def lab_strat(
+@@ -3768,8 +3838,9 @@ def lab_strat(
      out: Path = typer.Option(DEFAULT_LAB_OUT, help="Where to write the page"),
  ) -> None:
      """Set one of our nights at a boss against the strategy raid-strats exported, in French and for
@@ -2573,7 +2572,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
      if hasattr(sys.stdout, "reconfigure"):
          sys.stdout.reconfigure(encoding="utf-8")
      # A strategy refused is quoted on stderr, with the names it holds.
-@@ -3788,10 +3859,13 @@ def lab_strat(
+@@ -3778,10 +3849,13 @@ def lab_strat(
  
      try:
          code, _ = parse_report_url(report)
@@ -2589,7 +2588,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
          typer.echo(str(error), err=True)
          raise typer.Exit(1) from error
  
-@@ -3873,8 +3947,10 @@ def lab_player(
+@@ -3863,8 +3937,10 @@ def lab_player(
      """Write one raider's page at a boss, in French, from the lab's database, and its measures
      as JSON beside it: what others gave them, their damage, their cycle and their survival,
      beside the players of their specialisation in the kills near the night, and what moved
@@ -2602,7 +2601,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
      if hasattr(sys.stdout, "reconfigure"):
          sys.stdout.reconfigure(encoding="utf-8")
      # A refusal lists our raiders, whose names the console's own encoding may not hold.
-@@ -3883,9 +3959,10 @@ def lab_player(
+@@ -3873,9 +3949,10 @@ def lab_player(
  
      try:
          code = None if night is None else parse_report_url(night)[0]
@@ -2620,7 +2619,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
 - [ ] **Step 7: See them pass**
 
 Run: `uv run pytest -q -n auto tests/lab/test_missing_night.py tests/lab/test_page_bases.py tests/lab/test_lab_cli.py`
-Expected: `379 passed`. Then `uv run ruff check .` and `uv run mypy`.
+Expected: `385 passed`. Then `uv run ruff check .` and `uv run mypy`.
 
 - [ ] **Step 8: Commit**
 
@@ -2788,7 +2787,7 @@ Run: `uv run python -m tests.design_index docs/plans`. Expected: `the index and 
 
 - [ ] **Step 6: Run everything, commit, open the pull request**
 
-Run: `uv run ruff check .`, `uv run mypy`, `uv run pytest -q -n auto --dist worksteal`. Expected: all clean, `9765 passed`.
+Run: `uv run ruff check .`, `uv run mypy`, `uv run pytest -q -n auto --dist worksteal`. Expected: all clean, `9800 passed`.
 
 ```bash
 git add CLAUDE.md .claude/rules/lab.md README.md .claude/skills/drafting-a-lab-note/SKILL.md .claude/skills/drafting-a-player-note/SKILL.md tests/test_skills.py .env.example tests/e2e/test_lab_missing_night_e2e.py docs/plans/README.md docs/plans/2026-12-30-lab-pages-from-bases-design.md
