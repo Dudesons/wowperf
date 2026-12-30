@@ -1,10 +1,9 @@
 # Several people send to the shared base, and nothing is lost
 
-**Status:** approved by the owner on 2026-12-30, the four choices of section 9 included, and built, in the pull request
-this line came with. Not yet run on the real bucket: the rehearsal on the real base, the live test and the first export
-are task 6 of its plan, `2026-12-30-lab-several-exporters-plan.md`, which stays until then. The owner decided that day
-that the officers send to the bucket too, the kills of other guilds included. Writing the plan corrected sections 3, 4,
-5, 6 and 8, each where it says so; what the build settled is under "What its plans settled".
+**Status:** approved by the owner on 2026-12-30, the four choices of section 9 included, and built the same day by
+pull request #201. It has run on the real bucket since (section 8). The owner decided that day that the officers send to
+the bucket too, the kills of other guilds included. Writing the plan corrected sections 3, 4, 5, 6 and 8, each
+where it says so; what the build settled is under "What its plans settled".
 
 **Amends:** `2026-12-28-lab-shared-base-design.md`: section 4 ("One person exports at a time", the sweep, and what
 `--ours-only` takes back), section 6 (the purge and the way back), section 7 (who holds a token that writes) and two
@@ -175,10 +174,12 @@ they are, eight kills the bucket lacks, one report of another guild that goes fr
 replaced, 16 MB, 3.4 seconds.
 
 **On the real bucket**, on the owner's word, in the test bucket: creating twice, writing over the right tag and over an
-old one, and writing over a manifest that has gone, for which Cloudflare's page gives no status. The conditional write
-has been tried in memory alone.
+old one, and writing over a manifest that has gone, for which Cloudflare's page gives no status. Run the same day: it
+takes the first of two creations and the write over the right tag, and refuses the three others.
 
-**On the real base**, again on the day it is built, before anything is sent: the same rehearsal.
+**On the real base**, again once it was built: the same rehearsal, with the same figures. The first export with this code
+then sent what it had said, nine reports of other guilds and 16.2 MB, in fifteen seconds. Every file the manifest names
+was there after it, the bucket and the base held the same reports and pulls, and a second export sent nothing.
 
 ## 9. Choices the owner confirmed
 
@@ -200,8 +201,7 @@ has been tried in memory alone.
 
 ## What its plans settled
 
-What the build settled against the text above, beside the notes in it. The plan is still beside this design, for its
-task 6.
+What the build settled against the text above, beside the notes in it.
 
 - **A purge under way is noted on the machine that makes it**, in `shared/purge-<boss>.txt`, or `purge-all.txt` for
   every boss, from before anything goes until every schema version remembers it. What tells the boss of a purge goes
