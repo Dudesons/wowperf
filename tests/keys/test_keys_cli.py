@@ -23,6 +23,7 @@ from tests.keys.fixture import (
     fight,
     files_under,
 )
+from tests.test_cli import plain
 from wowperf.adapters.wcl.client import RateLimit, WclClient
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.cli import app
@@ -30,7 +31,7 @@ from wowperf.keys.alone import alone
 from wowperf.keys.fetch import fetch_keys
 from wowperf.keys.people import KeyId, read_people, with_key, write_people
 from wowperf.keys.raw import COMPLETED_BY
-from wowperf.keys.samples import write_samples
+from wowperf.keys.samples import read_samples, write_samples
 from wowperf.keys.tables import open_base
 
 runner = CliRunner()
@@ -521,6 +522,48 @@ def test_a_guest_is_counted_then_removed(api: KeysApi) -> None:
     removed = keys("purge", "--character", GUEST_URL, "--yes")
     assert removed.exit_code == 0 and "0 keys removed" in removed.output
     assert [one.name for one in read_people(Path("keys-data/people.toml"))] == ["Emberkin"]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "said"),
+    [
+        ((), "give --character, --references or both"),
+        (("--zone", "47"), "give --character, --references or both"),
+        (("--character", GUEST_URL, "--zone", "47"), "--zone goes with --references"),
+    ],
+)
+def test_a_purge_that_does_not_say_what_goes_is_refused(
+    api: KeysApi, arguments: tuple[str, ...], said: str
+) -> None:
+    keys("add", GUEST_URL, "--guest", "--level", "15")
+
+    refused = keys("purge", *arguments, "--yes")
+
+    assert refused.exit_code == 2
+    assert said in plain(refused.stderr)
+    assert len(read_people(Path("keys-data/people.toml"))) == 1
+
+
+def test_samples_are_removed_as_asked_and_a_guest_takes_their_own_alone(api: KeysApi) -> None:
+    keys("add", CHARACTER_URL)
+    keys("add", GUEST_URL, "--guest", "--level", "15")
+    ours = a_sample(KeyId("zzTheirReport", FIRST))
+    theirs = a_sample(KeyId("zzTheirReport", SECOND), name="Stonewake")
+    earlier = a_sample(KeyId("zzTheirReport", 3), name="Stonewake", kind="best", zone_id=46)
+    file = Path("keys-data/samples.json")
+    write_samples(file, [ours, theirs, earlier])
+
+    removed = keys("purge", "--references", "--character", GUEST_URL, "--zone", "47", "--yes")
+
+    assert removed.exit_code == 0, removed.output
+    assert "the samples of Stonewake: 1 key removed" in removed.output
+    assert read_samples(file) == (ours, earlier)
+    assert len(read_people(Path("keys-data/people.toml"))) == 2
+
+    guest = keys("purge", "--character", GUEST_URL, "--yes")
+
+    assert guest.exit_code == 0, guest.output
+    assert read_samples(file) == (ours,)
 
 
 def test_one_s_own_keys_are_not_purged(api: KeysApi) -> None:

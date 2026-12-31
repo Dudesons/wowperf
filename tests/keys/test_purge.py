@@ -272,6 +272,8 @@ def test_the_samples_of_one_character_or_of_one_season_go_alone() -> None:
     assert references_leaving([OURS, GUEST], samples, US).samples == (GUEST_SAMPLE,)
     assert references_leaving([OURS, GUEST], samples, None, 46).samples == (ours, GUEST_SAMPLE)
     assert references_leaving([OURS, GUEST], samples, THEM, 46).samples == samples
+    named = references_leaving([OURS, GUEST], samples, US)
+    assert (named.who, named.people) == ("the samples of Emberkin", (OURS, GUEST))
 
 
 def test_samples_to_draw_again_leave_the_keys_another_sample_holds() -> None:
@@ -297,3 +299,45 @@ def test_a_reference_leaves_nothing_behind_it(tmp_path: Path) -> None:
     assert asked(base, "SELECT fight_id FROM keys") == [(FIRST,)]
     assert asked(base, "SELECT * FROM reference_keys") == asked(base, "SELECT * FROM samples") == []
     assert read_people(path) == (OURS,)
+
+
+@pytest.mark.parametrize(
+    "stopped", ["the base", "the raw answers", "the file of samples", "the file of people"]
+)
+def test_a_guest_with_a_sample_is_removed_by_the_same_command_wherever_it_stopped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stopped: str
+) -> None:
+    """The guest's second key is held by their sample alone: were the sample forgotten before
+    the key is gone, nothing would say any longer that it has to go."""
+    guest = Person("eu", "hyjal", "Stonewake", "guest", DAY, {})
+    files, path, base = kept(tmp_path, (OURS,))
+    fetch_keys(KeysApi().client(), files, [TWO], sleep=no_wait, now=lambda: WHEN)
+    ours, theirs = a_sample(ONE), a_sample(TWO, realm="hyjal", name="Stonewake")
+    samples = tmp_path / "samples.json"
+    write_samples(samples, [ours, theirs])
+    write_people(path, (OURS, guest))
+    load_keys(base, files, (OURS, guest), (ours, theirs))
+
+    def again() -> None:
+        gone = leaving(read_people(path), read_samples(samples), THEM)
+        remove(path, samples, base, files, gone)
+
+    with monkeypatch.context() as broken:
+        if stopped == "the raw answers":
+            broken.setattr(files, "remove_fight", stop)
+        else:
+            broken.setattr(purge, {
+                "the base": "forget_keys",
+                "the file of samples": "write_samples",
+                "the file of people": "write_people",
+            }[stopped], stop)
+        with pytest.raises((OSError, StoreError), match="full"):
+            again()
+
+    again()
+
+    assert read_people(path) == (OURS,)
+    assert read_samples(samples) == (ours,)
+    assert files.fight_ids(CODE) == (FIRST,)
+    assert asked(base, "SELECT fight_id FROM keys") == [(FIRST,)]
+    assert asked(base, "SELECT name FROM samples") == [("Emberkin",)]
