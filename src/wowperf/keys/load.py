@@ -45,6 +45,12 @@ def actor_of(name: str, realm: str, players: Sequence[Row]) -> int | None:
     return int(named[0]["actor_id"]) if len(named) == 1 else None
 
 
+def _keys_of(con: Connection) -> frozenset[KeyId]:
+    """The keys the base holds rows of."""
+    rows = con.execute("SELECT report_code, fight_id FROM keys").fetchall()
+    return frozenset(KeyId(code, fight_id) for code, fight_id in rows)
+
+
 def _put_holders(con: Connection, people: Iterable[Person], samples: Iterable[Sample]) -> None:
     """Fill again the tables of who the keys are kept for, each with who that player is in it."""
     parties: dict[KeyId, list[Row]] = {}
@@ -54,6 +60,7 @@ def _put_holders(con: Connection, people: Iterable[Person], samples: Iterable[Sa
         parties.setdefault(KeyId(code, fight_id), []).append(
             {"actor_id": actor_id, "name": name, "server": server}
         )
+    in_base = _keys_of(con)
     rows: dict[str, list[Row]] = {
         "people": [], "people_keys": [], "samples": [], "reference_keys": [],
     }
@@ -75,6 +82,7 @@ def _put_holders(con: Connection, people: Iterable[Person], samples: Iterable[Sa
         }
         rows["samples"].append({
             **sample.model_dump(exclude={"references"}), "held": len(sample.references),
+            "loaded": sum(one.key in in_base for one in sample.references),
             "missing": sample.missing or None,
         })
         rows["reference_keys"] += [
@@ -189,12 +197,11 @@ def keys_in_base(database: Path) -> frozenset[KeyId]:
         return frozenset()
     con = open_question(database)
     try:
-        rows = con.execute("SELECT report_code, fight_id FROM keys").fetchall()
+        return _keys_of(con)
     except duckdb.Error as error:
         raise StoreError(f"Reading the keys of {database} failed: {error}") from error
     finally:
         con.close()
-    return frozenset(KeyId(code, fight_id) for code, fight_id in rows)
 
 
 def keys_to_load(

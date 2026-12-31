@@ -364,6 +364,19 @@ def test_a_reference_leaves_nothing_behind_it(tmp_path: Path) -> None:
     assert read_people(path) == (OURS,)
 
 
+def test_a_sample_that_stays_still_says_how_many_of_its_keys_are_loaded(tmp_path: Path) -> None:
+    files, path, base = kept(tmp_path, (OURS,))
+    fetch_keys(KeysApi().client(), files, [TWO], sleep=no_wait, now=lambda: WHEN)
+    samples = tmp_path / "samples.json"
+    stays, goes = a_sample(ONE, KeyId(CODE, 999)), a_sample(TWO, kind="best")
+    write_samples(samples, [stays, goes])
+    load_keys(base, files, [OURS], [stays, goes])
+
+    remove(path, samples, base, files, dropping([OURS], [stays, goes], OURS, [goes]))
+
+    assert asked(base, "SELECT kind, held, loaded FROM samples") == [("level", 2, 1)]
+
+
 @pytest.mark.parametrize(
     "stopped", ["the base", "the raw answers", "the file of samples", "the file of people"]
 )

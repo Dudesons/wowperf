@@ -462,9 +462,9 @@ def test_a_sample_is_read_with_who_its_players_were(files: RawFiles, base: Path)
     assert summary.lacking == ()
     assert ask(base, "SELECT * FROM samples ORDER BY kind DESC") == [
         ("eu", "argent-dawn", "Emberkin", 47, 12660, "Arcane", "level", "Den of Nalorakk", 16,
-         "Mage", 460.0, 2, 1, 0, None),
+         "Mage", 460.0, 2, 1, 1, 0, None),
         ("eu", "argent-dawn", "Emberkin", 47, 12660, "Arcane", "best", "Den of Nalorakk", 16,
-         "Mage", 460.0, 10, 0, 3, "the board holds no key with a public log"),
+         "Mage", 460.0, 10, 0, 0, 3, "the board holds no key with a public log"),
     ]
     assert ask(
         base,
@@ -522,6 +522,19 @@ def test_the_tables_of_samples_say_what_the_file_says_now(files: RawFiles, base:
 
     assert ask(base, "SELECT count(*) FROM samples") == [(0,)]
     assert ask(base, "SELECT count(*) FROM reference_keys") == [(0,)]
+
+
+def test_a_sample_says_how_many_of_its_keys_the_base_holds(files: RawFiles, base: Path) -> None:
+    sample, counts = a_sample(TWO, KeyId(CODE, 999)), "SELECT held, loaded FROM samples"
+
+    load_keys(base, files, [OURS], (sample,))
+    assert ask(base, counts) == [(2, 1)]
+
+    forget_keys(base, [OURS], (sample,), [TWO])
+    assert ask(base, counts) == [(2, 0)]
+
+    load_keys(base, files, [OURS], (sample,), [TWO])
+    assert ask(base, counts) == [(2, 1)]
 
 
 def test_two_samples_of_two_seasons_are_told_apart(files: RawFiles, base: Path) -> None:

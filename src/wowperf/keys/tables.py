@@ -209,7 +209,9 @@ board."""
 
 SAMPLE_TABLES: dict[str, tuple[Column, ...]] = {
     # `score` is the character's own when the sample was first drawn. `held` under `wanted` is a
-    # sample that came up short, and `missing` says why one could not be drawn, NULL otherwise.
+    # sample that came up short, and `missing` says why the board gave nobody, NULL otherwise: a
+    # sample with no player always says it. `loaded` counts the players held whose key the base
+    # has rows of: under `held`, the others were not fetched yet, or could not be read.
     # `unreadable` counts the players drawn whose key was refused before the base held it.
     "samples": (
         *_SAMPLE,
@@ -219,6 +221,7 @@ SAMPLE_TABLES: dict[str, tuple[Column, ...]] = {
         ("score", "DOUBLE"),
         ("wanted", "INTEGER"),
         ("held", "INTEGER"),
+        ("loaded", "INTEGER"),
         ("unreadable", "INTEGER"),
         ("missing", "VARCHAR"),
     ),
@@ -274,13 +277,17 @@ VIEWS = {
 NOTES = {
     "keys": "`keystone_time_ms` is the key's official time, what its deaths added included, and "
     "not the dungeon's time limit, which the log does not give",
-    "samples": "one row for each sample drawn for a character: `held` under `wanted` is one that "
-    "came up short, and `missing` says why one could not be drawn",
+    "samples": "one row for each sample drawn for a character: `held` counts its players, and "
+    "under `wanted` is one that came up short; `loaded` counts those whose key the base holds, "
+    "the only ones `reference_runs` has a row for; `missing` says why one holds nobody",
     "runs": "one row for each key of each character followed: the key, who they were in it, "
-    "and the deaths, their own and the party's; `actor_id` and `own_deaths` are NULL where the "
-    "party holds no one of their name",
+    "and the deaths, their own and the party's; a key that is not loaded has no row here, and is "
+    "in `people_keys` alone; `actor_id` and `own_deaths` are NULL where the party holds no one of "
+    "their name",
     "reference_runs": "one row for each player of each sample drawn for a character: the key of "
     "theirs the sample holds, who they were in it, and the deaths, their own and the party's; "
+    "a player whose key is not loaded has no row here, so a median over a sample is read against "
+    "`loaded`, in `samples`; "
     "`sample` is `level`, the players nearest the character's score in their region, or `best`, "
     "the first of the world's board, and `sample_zone_id` the season it was drawn in",
 }

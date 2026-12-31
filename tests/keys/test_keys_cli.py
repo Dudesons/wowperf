@@ -670,6 +670,23 @@ def test_the_schema_names_every_table_and_every_view(api: KeysApi) -> None:
     assert "view reference_runs\n  one row for each player" in schema.output
 
 
+@pytest.mark.parametrize(("relation", "said"), [
+    ("table samples", "`loaded` counts those whose key the base holds"),
+    ("view reference_runs", "a player whose key is not loaded has no row here"),
+    ("view reference_runs", "read against `loaded`, in `samples`"),
+    ("view runs", "a key that is not loaded has no row here"),
+])
+def test_the_schema_says_that_a_key_not_loaded_has_no_row(
+    api: KeysApi, relation: str, said: str
+) -> None:
+    keys("add", CHARACTER_URL)
+
+    schema = keys("query", "--schema").output
+
+    note = schema.split(f"{relation}\n", 1)[1].split("\nview ", 1)[0].split("\ntable ", 1)[0]
+    assert said in " ".join(note.split())
+
+
 @pytest.mark.parametrize(
     ("arguments", "said"),
     [
