@@ -95,7 +95,12 @@ from wowperf.domain.character.patterns import (
     consistent_directions,
     repeated_judgements,
 )
-from wowperf.domain.character.selection import LEVELS_BELOW_TOP, require_mythic_plus, select_runs
+from wowperf.domain.character.selection import (
+    LEVELS_BELOW_TOP,
+    choose_spec,
+    require_mythic_plus,
+    select_runs,
+)
 from wowperf.domain.comparison.alignment import align_pulls
 from wowperf.domain.comparison.key_debuffs import KeyDebuffs, key_debuffs
 from wowperf.domain.comparison.measures import PlayerMeasures
@@ -159,14 +164,21 @@ from wowperf.domain.season import Consumables, Defensives, Externals, Roles, Thr
 from wowperf.domain.zones import ZoneEntry, matching_zones
 from wowperf.keys.alone import alone
 from wowperf.keys.chosen import choose_keys
-from wowperf.keys.fetch import FIRST_KEY_CEILING, fetch_keys
+from wowperf.keys.draw import starts
+from wowperf.keys.fetch import FIRST_KEY_CEILING, after_the_reserve, fetch_keys
 from wowperf.keys.load import LoadSummary as KeysLoaded
-from wowperf.keys.load import keys_to_load, load_keys
+from wowperf.keys.load import classes_played, keys_to_load, load_keys
 from wowperf.keys.people import Kind, Person, keep, read_people, with_key, write_people
-from wowperf.keys.purge import leaving, on_disk, references_leaving, remove
+from wowperf.keys.purge import dropping, leaving, on_disk, references_leaving, remove
 from wowperf.keys.raw import COMPLETED_BY, is_fetched, key_files
 from wowperf.keys.raw import keys_held as keys_in
-from wowperf.keys.samples import Sample, read_samples
+from wowperf.keys.references import (
+    REFERENCE_POINTS,
+    drawings,
+    fetch_samples,
+    outdated,
+)
+from wowperf.keys.samples import Sample, put, read_samples, write_samples
 from wowperf.keys.streams import KEY_POINTS
 from wowperf.keys.tables import open_question as open_keys
 from wowperf.keys.tables import relations as key_relations
@@ -267,7 +279,14 @@ from wowperf.lab.store import (
 from wowperf.lab.strat import STRATS
 from wowperf.lab.strat_page import strategy_for, write_strat_page
 from wowperf.lab.strat_plan import refuse_night_of_two_plans
-from wowperf.storage.budget import DEFAULT_RESERVE, IN_HAND, Capped, CeilingReached, spent
+from wowperf.storage.budget import (
+    DEFAULT_RESERVE,
+    IN_HAND,
+    Capped,
+    CeilingReached,
+    spent,
+    wait_for_reserve,
+)
 from wowperf.storage.database import Connection
 from wowperf.storage.files import DamagedRawFile, NotInRawStore, RawFiles
 from wowperf.storage.opening import DatabaseUnavailable, StoreError
@@ -5553,7 +5572,10 @@ def _echo_loaded(summary: KeysLoaded) -> None:
         )
 
 
-def _echo_left(left: int, max_points: float | None, further: bool, run_spent: float) -> None:
+def _echo_left(
+    left: int, max_points: float | None, further: bool, run_spent: float,
+    first: float = FIRST_KEY_CEILING,
+) -> None:
     """Say what a ceiling left out, and whether the same command would get any further. Where it
     would not, name about what ceiling would: what this run spent, and room for one key."""
     if not left:
@@ -5565,7 +5587,7 @@ def _echo_left(left: int, max_points: float | None, further: bool, run_spent: fl
         if further else
         f"{keys} left: no key fits under --max-points {max_points:g} after what the run spends "
         "first; about "
-        f"{math.ceil(max(FIRST_KEY_CEILING, run_spent + KEY_POINTS + IN_HAND))} would fetch one",
+        f"{math.ceil(max(first, run_spent + KEY_POINTS + IN_HAND))} would fetch one",
         err=True, fg="yellow",
     )
 
@@ -5702,6 +5724,180 @@ def keys_add(
     _echo_spent(client)
     if not summary.loaded:
         raise typer.Exit(1)
+
+
+def _describe(sample: Sample) -> str:
+    """One sample in a line: where it was drawn, how many players it holds, and why no more."""
+    side = "at their level" if sample.kind == "level" else "the best"
+    held, scores = len(sample.references), [one.score for one in sample.references]
+    of = f"{held} of {quantity(sample.wanted, 'player', 'players')}"
+    ranged = f", scores {min(scores):.1f} to {max(scores):.1f}" if scores else ""
+    unread = f", {sample.unreadable} passed over, unreadable" if sample.unreadable else ""
+    why = f": {sample.missing}" if sample.missing else ""
+    return f"{sample.dungeon} +{sample.keystone_level}, {side}: {of}{ranged}{unread}{why}"
+
+
+@keys_app.command("references")
+def keys_references(
+    ctx: typer.Context,
+    url: str = typer.Argument(
+        ..., help="Warcraft Logs page URL of a character whose keys are kept"
+    ),
+    zone: int | None = typer.Option(None, help="Zone id; defaults to the URL's ?zone="),
+    spec: str | None = typer.Option(
+        None, help="The specialisation compared; defaults to the one most of their keys are in"
+    ),
+    count: int = typer.Option(
+        10, "--count", min=1, max=20, help="Players a sample, two samples a dungeon"
+    ),
+    ask: bool = typer.Option(
+        False, "--ask", help="Keep nothing: say what would be drawn, and about what it costs"
+    ),
+    max_points: float | None = typer.Option(
+        None, "--max-points", help="Points this run may spend at most, whatever the hour: "
+        f"{IN_HAND:g} are kept in hand, and a new key takes about {REFERENCE_POINTS:.0f}"
+    ),
+    reserve: float = typer.Option(
+        DEFAULT_RESERVE,
+        help="Share of the hourly point budget left unspent, so other commands can still "
+        "run; at least 0 and below 1",
+    ),
+    data_dir: Path = typer.Option(DEFAULT_KEYS_DIR, help="Where the keys and the base live"),
+) -> None:
+    """Draw and keep the two samples a character is compared with, in each dungeon: the players
+    nearest their score in their region, and the best of the world, at the level of their best key.
+
+    A sample stays as it was drawn until that level changes. A command that was stopped goes on
+    where it was when it is run again. `keys purge --references` removes them.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+
+    _check_reserve(reserve)
+    _check_max_points(max_points)
+    say = functools.partial(typer.echo, err=True)
+    try:
+        ref = parse_character_url(url)
+        zone_id = zone if zone is not None else ref.zone_id
+        if zone_id is None:
+            raise ValueError(NO_ZONE_MESSAGE)
+        if not ask:
+            ctx.with_resource(alone(data_dir))
+        kept = _keys_held(data_dir)
+        person = next((one for one in kept.people if one.is_at(ref)), None)
+        if person is None or not person.keys.get(zone_id):
+            raise ValueError(
+                f"No key of {ref.name} is kept for zone {zone_id}: `wowperf keys add` keeps them, "
+                "and the samples are drawn from the best one of each dungeon"
+            )
+        classes = classes_played(kept.database, person)
+        client = build_client()
+        client.rate_limit()  # opens the ledger that _quota_sentence sums
+        capped = client if max_points is None else Capped(client, max_points)
+        found_zone = build_zone(capped.execute(ZONE_QUERY, {"zoneId": zone_id}))
+        require_mythic_plus(found_zone)
+        ranked = build_ranked_runs(
+            capped.execute(
+                character_runs_query([one.encounter_id for one in found_zone.dungeons]),
+                {"name": ref.name, "serverSlug": ref.realm, "serverRegion": ref.region},
+            ),
+            found_zone.dungeons,
+        )
+        holds = frozenset(person.keys[zone_id])
+        mine = [one for one in ranked if (one.report_code, one.fight_id) in holds]
+        played = choose_spec(mine, spec)
+        if played not in classes:
+            raise ValueError(
+                f"The base does not say which class {ref.name} plays {played} with: "
+                "`wowperf keys load` fills it again"
+            )
+        best, best_logged = starts(ranked, played, holds)
+        for dungeon in found_zone.dungeons:
+            kept_best, any_best = (
+                one.get(dungeon.encounter_id) for one in (best, best_logged)
+            )
+            if kept_best is None:
+                typer.echo(f"{dungeon.name}: no key as {played} is kept, so nothing is drawn")
+            elif any_best is not None and any_best.keystone_level != kept_best.keystone_level:
+                say(
+                    f"{dungeon.name}: their best key with a log, a +{any_best.keystone_level}, is "
+                    f"not kept, and the +{kept_best.keystone_level} is compared instead: `wowperf "
+                    "keys add` keeps it"
+                )
+        old = outdated(kept.samples, person, zone_id, played, best)
+        samples = tuple(one for one in kept.samples if one not in old)
+        waiting = after_the_reserve(
+            capped.execute, lambda: wait_for_reserve(capped, reserve, time.sleep, say),
+            lambda: None,
+        )
+        drawn = drawings(
+            capped.execute if ask else waiting, person, found_zone, classes[played], played, best,
+            ranked, samples, count,
+        )
+        for drawing in drawn:
+            drawing.fill(datetime.now().date())
+            samples = put(samples, drawing.sample)
+            typer.echo(_describe(drawing.sample))
+        gone = dropping(kept.people, kept.samples, person, old)
+        if old:
+            typer.echo(
+                f"{quantity(len(old), 'sample was', 'samples were')} drawn at another key level: "
+                f"{quantity(len(gone.keys), 'key goes', 'keys go')} with them"
+            )
+        for season in sorted({
+            one.zone_id for one in samples if one.is_for(person) and one.zone_id != zone_id
+        }):
+            say(
+                f"Samples of zone {season} are still here: `wowperf keys purge --references "
+                f"--character {url} --zone {season} --yes` removes them"
+            )
+        if ask:
+            absent = {
+                key for one in drawn for key in one.sample.held if not is_fetched(kept.files, key)
+            }
+            typer.echo(
+                f"{quantity(len(absent), 'key', 'keys')} to fetch, about "
+                f"{len(absent) * REFERENCE_POINTS:.0f} points"
+            )
+            _echo_spent(client)
+            return
+
+        if old:
+            remove(kept.people_file, kept.samples_file, kept.database, kept.files, gone)
+        answers: list[None] = []
+        fetched = fetch_samples(
+            capped, kept.files, kept.people, gone.samples, drawn,
+            functools.partial(write_samples, kept.samples_file), reserve=reserve, say=say,
+            answered=lambda: answers.append(None),
+        )
+        loading = keys_to_load(
+            kept.database, kept.files, kept.people, fetched.samples, fetched.renewed, fetched.left
+        )
+        summary = load_keys(kept.database, kept.files, kept.people, fetched.samples, loading)
+    except (ValueError, WclError, httpx.HTTPError, OSError, StoreError, CeilingReached) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+    _echo_loaded(summary)
+    for key, why in fetched.unreadable:
+        typer.secho(
+            f"{key} could not be read, and its player was left: {why}", err=True, fg="yellow"
+        )
+    for key, why in fetched.unreached:
+        typer.secho(f"{key} was not fetched whole: {why}", err=True, fg="yellow")
+    slots = {one.sample.slot for one in drawn}
+    short = [
+        one for one in fetched.samples
+        if one.slot in slots and len(one.references) < one.wanted
+    ]
+    typer.echo(
+        f"{len(slots) - len(short)} of {quantity(len(slots), 'sample', 'samples')} drawn whole"
+    )
+    for one in short:
+        typer.echo(f"  short: {_describe(one)}")
+    _echo_left(len(fetched.left), max_points, bool(answers), spent(client), first=0.0)
+    _echo_spent(client)
 
 
 @keys_app.command("load")

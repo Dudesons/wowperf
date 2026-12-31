@@ -175,8 +175,21 @@ below, or at each `--level` given. A key costs about 30 points of the hourly 360
 whole is not fetched again: `--ask` says which would be fetched and keeps none, and `--max-points` caps a
 run, which the same command then goes on from, given about 52 points for a first key.
 `--guest` keeps somebody else's keys, who asked you to read them, and `keys purge --character <url> --yes`
-removes them again, but for a key kept for somebody else too. `keys query --schema` lists what can be
-asked, and `keys load` rebuilds the database from the answers already fetched. Nothing leaves your machine.
+removes them again, but for a key kept for somebody else too.
+
+```bash
+uv run wowperf keys references https://www.warcraftlogs.com/character/eu/<realm>/<name>?zone=<id> --ask
+```
+
+`keys references` keeps the players a character is compared with. For each dungeon, at the level of the best key
+kept there, it draws ten players of the same specialisation whose score is nearest in the character's region, and
+the ten best of the world. A whole draw over eight dungeons costs about 4,300 points, so it runs into a second hour;
+`--count 5` halves it. The players stay the same until the character's best key changes level.
+
+`keys purge --references` counts the samples and says whose they are, and `--yes` removes them: every one, or with
+`--character <url>` that character's, of the season the address or `--zone` names, if one does. `keys query --schema`
+lists what can be asked, and `keys load` rebuilds the database from the answers already fetched. Nothing leaves your
+machine.
 
 ## The raid lab
 

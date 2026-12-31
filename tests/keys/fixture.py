@@ -132,13 +132,16 @@ class KeysApi:
     `asked` lists each operation with the fight it names, 0 where it names none. `outages` maps
     such a pair to how many times it fails, by an error of the API's. `null` names the operations
     whose table comes back null. `gone` answers a null report, as one not found or not accessible
-    does; an archived one fails its query with an error instead. `ranks` is what the character's
-    rankings hold, by dungeon."""
+    does; an archived one fails its query with an error instead, and `gone_reports` names those of
+    one report alone. `ranks` is what the character's rankings hold, by dungeon. `boards` holds
+    the rows of each score board, best first, by region, None being the world's."""
 
     def __init__(self) -> None:
         self.asked: list[tuple[str, int]] = []
         self.outages: dict[tuple[str, int], int] = {}
         self.gone = False
+        self.gone_reports: set[str] = set()
+        self.boards: dict[str | None, list[dict[str, Any]]] = {"EU": [], None: []}
         self.null: set[str] = set()
         self.started = ENDED_LONG_AGO
         self.fights = [fight(FIRST, 0, 16), fight(SECOND, HOUR_MS, 15)]
@@ -147,10 +150,13 @@ class KeysApi:
         self.cost = 1.0
 
     def rank(
-        self, fight_id: int | None, level: int, start: int, code: str = CODE
+        self, fight_id: int | None, level: int, start: int, code: str = CODE,
+        score: float | None = None,
     ) -> dict[str, Any]:
+        """One ranked key, whose score is 300 and ten a level unless told otherwise."""
         return {
             "bracketData": level, "spec": "Arcane", "startTime": ENDED_LONG_AGO + start,
+            "score": 300.0 + 10 * level if score is None else score,
             "report": {"code": code, "fightID": fight_id},
         }
 
@@ -159,13 +165,13 @@ class KeysApi:
 
     def answer(self, name: str, variables: dict[str, Any]) -> dict[str, Any]:
         """The `data` block of one operation."""
-        if self.gone and "code" in variables:
+        if "code" in variables and (self.gone or variables["code"] in self.gone_reports):
             return {"reportData": {"report": None}}
         of_fight = {one["id"]: one["startTime"] for one in self.fights}
         start = of_fight.get(variables.get("fightId"), 0)
         whole: dict[str, Callable[[], dict[str, Any]]] = {
             "Fights": lambda: report_of(
-                code=CODE, title="Keys", startTime=self.started,
+                code=variables["code"], title="Keys", startTime=self.started,
                 endTime=self.started + max(one["endTime"] for one in self.fights),
                 fights=self.fights,
                 masterData={"actors": [
@@ -218,6 +224,12 @@ class KeysApi:
             "CharacterRuns": lambda: {"characterData": {"character": {
                 "id": 1, "hidden": False, "e12660": {"ranks": self.ranks},
             }}},
+            "ScoreBoard": lambda: {"worldData": {"encounter": {"characterRankings": {
+                "page": variables["page"], "hasMorePages": False, "rankings": [
+                    row for row in self.boards[variables["serverRegion"]]
+                    if row["bracketData"] == variables["bracket"] + 1
+                ],
+            }}}},
             "RateLimit": dict,
         }
         if name in self.null:

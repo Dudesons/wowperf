@@ -25,10 +25,14 @@ Everything is under `keys-data/`, which git ignores, and the base is rebuilt fro
   file holds is read whole or refused with the reason: an unknown name, a field of another type, a character twice. Read
   as nothing, it would be erased by the next write. It is written before a key is fetched and after one is removed: no
   command leaves a key here for nobody, which only a change to the file by hand does.
+- **`samples.json`** (`samples.py`): which players each character is compared with, and their keys: whose sample, at
+  which dungeon, key level and specialisation, how many were wanted, how many could not be read, why one is missing,
+  and each player by their row on the board and the day they were drawn. Written by the program alone, whole, and read
+  as strictly as the file of people. No page of a board is kept: it names a hundred players for the ten taken.
 - **`keys.duckdb`** (`tables.py`). One schema version: a change to a table, or to what fills it, raises
   `SCHEMA_VERSION`, and a base of another version is refused with the command that rebuilds it.
 
-`keys add`, but for `--ask`, `keys load` and `keys purge --yes` run one at a time over a data folder: each holds a lock of
+`keys add` and `keys references`, but for `--ask`, `keys load` and `keys purge --yes` run one at a time over a data folder: each holds a lock of
 the operating system on `keys.lock` there (`alone.py`), which goes with the program however it ends, and another is
 refused while it does.
 
@@ -39,6 +43,10 @@ them: `keys add` runs it over the API and records what it asks for, `keys load` 
 part is `assemble_run`, which `analyze` runs too, so a key reads here as it reads on the core's page. Beside it: the
 aura tables, the debuffs on enemies, and the party's damage by ability, asked for in one table: its `sources` stop at
 five, which is a whole party.
+
+A key here to be compared with, and for nobody followed, is not asked for its healing, which only the cards of one's own
+deaths read (`unhealed`, `fetch_keys`). `missing_streams` names it and no command complains of it. `keys add` asks for
+it the day the key is kept for itself.
 
 A stream in `DONE_WITHOUT`, the auras, the debuffs and the damage by ability may be missing: the key is loaded without
 it and `missing_streams` names it, so that an empty table is not read as nothing having happened. A key without the
@@ -51,7 +59,7 @@ fault may be in our own code (`why`). Nothing is deleted by the program.
 
 `keys add` loads the keys it has fetched, and every key on disk the base does not hold, as one a stopped run paid for or
 one that failed, which is loaded if it can be read and named if not. It leaves out those left under a ceiling, and one
-nobody in `people.toml` holds (`keys_to_load`, `load.py`). A key that failed and is in the base already stays there as
+neither `people.toml` nor `samples.json` holds (`keys_to_load`, `load.py`). A key that failed and is in the base already stays there as
 it was.
 
 **A query whose text changes** is asked again, and what was stored under the older text goes only once the whole key is
@@ -80,6 +88,36 @@ The findings are the core's own, by `analyse`, each with its badge. A key's find
 data files when it was last loaded, and `keys load` renews them all. None is written again in SQL, and a figure read
 through `keys query` is exploratory.
 
+## The two samples
+
+`keys references` (`references.py`) draws, for each dungeon and one specialisation, from the character's **best key
+among those kept**: the highest score, not the highest level, since a key over time scores under one of a lower level
+done in time. A better one that is not kept is said. Both samples are at that dungeon, that level, that
+specialisation.
+
+- `level`: the board of the character's region (`board.py`). The page their score falls on is found by halving, then
+  pages are read on either side while one may hold a row as near as the last one wanted. Rows go by distance in score,
+  to a tenth, and ties, which are many, to the key played nearest in time to theirs.
+- `best`: the first rows of the world's board.
+
+The board is asked for rows with a public log alone (`leaderboard: LogsOnly`), and its 20 pages are 2,000 keys: a
+character under the last of them has no `level` sample, and `missing` says so. The last rows it gives are better keys
+than theirs, not equal ones.
+
+`usable` (`draw.py`) takes one key a player and one player a key, never the character, nor a key they were in: told by
+its report and fight, and by its start within a minute, since another of the party may have logged it. A key logged
+twice, by two of its players, is told by a start within a minute and a length within 200 ms: a precaution, never seen
+needed in 1,992 rows. A row that names no player is passed over.
+
+**A sample stays as it was drawn** until the character's best key in that dungeon changes level. The same command then
+removes the players drawn at the old level before it draws again. Until then it only completes: a sample stopped
+partway, or asked for with a larger `--count`. The file is written before a key is fetched, as `people.toml` is.
+
+**A player whose key cannot be read** gives their place to the next of the board, what was fetched of the key is
+removed, and the sample counts them (`unreadable`). The raw answers go before `samples.json` stops naming the key: the
+other way round, a run stopped between the two would leave another player's log that no purge finds. A key Warcraft Logs did not answer for, by an error of the network,
+stays in its sample for the next run: that error says nothing of the key.
+
 ## What it costs
 
 About 30 points a key (`KEY_POINTS`), and 10 for the opening quota read, the zone and the rankings, asked for afresh at
@@ -89,8 +127,15 @@ every `keys add`, `--ask` included. Under `--max-points` a key that does not fit
 ceiling is not refused, since it can finish a key stopped partway. In what `--ask` says, a key stopped partway counts as
 here, and so does one whose log has grown since it was fetched, which is fetched whole: neither is in the price.
 
+A reference costs about 27 points (`REFERENCE_POINTS`), 26.7 over 30 real ones on 2026-12-30, and a draw about 3 more a
+sample for its board pages.
+
 ## What a removal takes
 
-`keys purge` (`purge.py`) takes the base first, written afresh so that nothing of the guest stays in its file
-(`storage/rewriting.py`), then the raw answers, then their name, so that the same command finishes a removal that was
-stopped. A key somebody else keeps stays, and the rows naming its party with it.
+`keys purge` (`purge.py`) takes the base first, written afresh so that nothing of whoever leaves stays in its file
+(`storage/rewriting.py`), then the raw answers, then the samples, then a guest's name, so that the same command
+finishes a removal that was stopped. A guest leaves whole, with their samples of every season. `--references` takes
+the samples alone: everybody's, or those of the character at `--character`, followed or not; and those of one season,
+which `--zone` names, or else the address's `?zone=`. It says whose samples go, and how many, and refuses a choice that
+matches none, naming the zones that hold some. A key somebody followed or another sample holds stays, and the rows
+naming its party with it. A file is written only where what it holds changes.

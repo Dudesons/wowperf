@@ -118,8 +118,8 @@ What each part of the lab reads and decides, and each of its commands in full, i
 
 `src/wowperf/keys/`, run as `wowperf keys`, keeps a player's Mythic+ keys, and a guest's, in a base of
 their own under `keys-data/` (`docs/plans/2026-12-30-mplus-keys-base-design.md`). Neither it nor the lab
-imports the other. Every invariant above binds it but one: it keeps other players' logs, on this machine
-alone and with a purge, by the owner's decision of 2026-12-30.
+imports the other. Every invariant above binds it but one: it keeps other players' logs, guests' and
+references', on this machine alone and with a purge, by the owner's decision of 2026-12-30.
 
 ## Commands
 
@@ -142,9 +142,10 @@ alone and with a purge, by the owner's decision of 2026-12-30.
 | `uv run wowperf zones [<zone>] [--json] [--cache-dir DIR]` | List Warcraft Logs' zones, or the bosses and encounter ids of those a name or an id finds, an unopened one by id alone; spends quota |
 | `uv run wowperf audit-data [--cache-dir DIR] [--data-dir DIR]` | Check the ids in `data/defensives.toml`, `data/externals.toml` and `data/throughput_cooldowns.toml` against the cached logs, naming each entry never cast and what its name was cast as, then by specialisation in the lab's base, if any, with buttons on no list; offline |
 | `uv run wowperf keys add <character-url> [--zone ID] [--guest] [--level N]... [--ask] [--max-points N] [--reserve F] [--data-dir DIR]` | Keep a character's ranked keys that have a public log, under `--data-dir` (default `keys-data/`); spends quota, leaving `--reserve`; `--ask` only counts |
+| `uv run wowperf keys references <character-url> [--zone ID] [--spec NAME] [--count N] [--ask] [--max-points N] [--reserve F] [--data-dir DIR]` | Keep, per dungeon, two samples of `--count` players at a character's best kept key level: the nearest in score in their region, the world's best; spends quota, leaving `--reserve`; `--ask` only counts |
 | `uv run wowperf keys load [--data-dir DIR]` | Rebuild the base of keys from the raw answers; offline |
 | `uv run wowperf keys query [<sql>] [--file FILE] [--schema] [--out FILE] [--limit N] [--data-dir DIR]` | Ask the base of keys one `SELECT`, read-only; offline |
-| `uv run wowperf keys purge --character URL [--yes] [--data-dir DIR]` | Remove a guest and the keys nobody else needs; without `--yes` it only counts; for good |
+| `uv run wowperf keys purge [--character URL] [--references] [--zone ID] [--yes] [--data-dir DIR]` | Remove a guest, or with `--references` samples, of `--zone` or the address's zone if any; a key needed elsewhere stays; no match is refused; without `--yes` it only counts; for good |
 | `uv run wowperf lab provision <url> [--fight N]... [--others] [--max-points N] [--ask] [--reserve F] [--data-dir DIR]` | Fetch every boss pull of one of our reports, or the named ones, into the lab's raw store under `--data-dir` (default `lab-data/`), then into `lab.duckdb` beside it; `--others` files the named ones as another guild's; spends quota, leaving `--reserve`; `--ask` only counts |
 | `uv run wowperf lab follow <url> [--boss ID] [--reserve F] [--data-dir DIR] [--out DIR]` | Follow one of our reports while it is being logged: read each boss pull once it is over, and write its boss's night page again; spends quota, until Ctrl+C or an hour without a change |
 | `uv run wowperf lab load <url> [--data-dir DIR]` | Rebuild one report's rows in the lab's database from its raw store; offline |
@@ -162,9 +163,9 @@ alone and with a purge, by the owner's decision of 2026-12-30.
 | `uv run wowperf lab compress [--yes] [--data-dir DIR]` | Gzip the raw store's large streams still in plain JSON; only counts without `--yes` |
 | `uv run wowperf lab purge [--boss ID] [--only here\|bucket] [--yes] [--data-dir DIR]` | Remove what the lab holds of other guilds, at one boss or at every one, then in the shared bucket too, for everybody; without `--yes` it only counts; for good |
 
-Five commands read a report and take a report URL or a bare report code; `character` and `keys add`
-take a character page URL instead, with `?zone=` or `--zone` naming the season, and `keys purge` takes one
-in `--character`. All but `keys purge` print what they spent of the hourly points, by operation.
+Five commands read a report and take a report URL or a bare report code; `character`, `keys add` and
+`keys references` take a character page URL instead, with `?zone=` or `--zone` naming the season, and
+`keys purge` takes one in `--character`. All but `keys purge` print what they spent of the hourly points, by operation.
 Of the lab's commands and the keys', those whose row says so spend quota and print it the same way. A
 page of the lab may fetch a night no base holds, unless given `--source`. The others are offline, but
 for the raid's bucket.
