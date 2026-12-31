@@ -87,6 +87,56 @@ def test_a_row_that_names_no_server_is_passed_over() -> None:
     assert (page.top, page.bottom) == (460.0, 459.0)
 
 
+def test_a_row_without_a_name_is_passed_over() -> None:
+    nameless = board_row(1, 459.0)
+    del nameless["name"]
+
+    page = read_page(page_of([board_row(0, 460.0), nameless]), 16)
+
+    assert [row.score for row in page.rows] == [460.0]
+
+
+@pytest.mark.parametrize("lack", ["absent", "null", "another type"])
+@pytest.mark.parametrize(
+    ("within", "field"),
+    [
+        (None, "score"), (None, "startTime"), (None, "duration"), ("server", "name"),
+        ("server", "region"), ("report", "fightID"),
+    ],
+)
+def test_a_row_without_a_field_that_is_read_is_refused_by_the_field_s_name(
+    within: str | None, field: str, lack: str
+) -> None:
+    broken = board_row(1, 459.0)
+    held = broken if within is None else broken[within]
+    if lack == "absent":
+        del held[field]
+    else:
+        held[field] = None if lack == "null" else {}
+
+    with pytest.raises(WclError, match=f"`{field}`"):
+        read_page(page_of([board_row(0, 460.0), broken, board_row(2, 458.0)]), 16)
+
+
+@pytest.mark.parametrize("place", [0, 1])
+def test_a_page_whose_first_or_last_row_has_no_score_is_refused_though_it_names_no_player(
+    place: int,
+) -> None:
+    rows = [board_row(0, 460.0), board_row(1, 459.0)]
+    del rows[place]["score"], rows[place]["server"]
+
+    with pytest.raises(WclError, match="`score`"):
+        read_page(page_of(rows), 16)
+
+
+def test_a_page_that_does_not_say_whether_more_follow_is_refused() -> None:
+    page = page_of([board_row(0, 460.0)])
+    del page["worldData"]["encounter"]["characterRankings"]["hasMorePages"]
+
+    with pytest.raises(WclError, match="`hasMorePages`"):
+        read_page(page, 16)
+
+
 def test_a_page_of_another_key_level_is_refused() -> None:
     with pytest.raises(BracketMismatch):
         read_page(page_of([board_row(0, 460.0)]), 17)

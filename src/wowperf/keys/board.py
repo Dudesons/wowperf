@@ -1,9 +1,10 @@
 # ABOUTME: Reads the score board of one specialisation at one dungeon and one key level.
 # ABOUTME: Its first rows, or those nearest a score, asking for as few pages as will do.
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, NamedTuple
 
+from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.pagination import Execute
 from wowperf.adapters.wcl.queries import SCORE_BOARD_QUERY
 from wowperf.adapters.wcl.rankings import assert_bracket, bracket_for, rankings_block, report_of
@@ -38,28 +39,50 @@ class BoardPage(NamedTuple):
     more: bool
 
 
+def _text(value: Any) -> str:
+    if not isinstance(value, str):
+        raise TypeError(f"{value!r} is no text")
+    return value
+
+
+def _field[T](held: dict[str, Any], name: str, read: Callable[[Any], T]) -> T:
+    """One field of a page, a row or what a row holds, refused by its name where it is absent or
+    of another type."""
+    try:
+        return read(held[name])
+    except (KeyError, TypeError, ValueError) as error:
+        raise WclError(
+            f"Warcraft Logs answered a score board with no readable `{name}`"
+        ) from error
+
+
 def read_page(payload: dict[str, Any], keystone_level: int) -> BoardPage:
-    """Read one page of `SCORE_BOARD_QUERY`, refusing one of another key level."""
+    """Read one page of `SCORE_BOARD_QUERY`, refusing one of another key level, and one without a
+    field that is read. A row that names no player, or no log, is passed over."""
     block = rankings_block(payload)
     listed = list(block.get("rankings") or ())
     assert_bracket(listed, keystone_level)
     rows = []
     for row in listed:
         report, server = report_of(row), row.get("server")
-        if report is None or not server or not REPORT_CODE.fullmatch(report["code"]):
+        if (
+            report is None or not server or not row.get("name")
+            or not REPORT_CODE.fullmatch(report["code"])
+        ):
             continue
         rows.append(
             BoardRow(
-                str(row["name"]), str(server["name"]), str(server["region"]).lower(),
-                float(row["score"]), int(row["startTime"]), int(row["duration"]),
-                KeyId(report["code"], int(report["fightID"])),
+                _field(row, "name", _text), _field(server, "name", _text),
+                _field(server, "region", _text).lower(), _field(row, "score", float),
+                _field(row, "startTime", int), _field(row, "duration", int),
+                KeyId(report["code"], _field(report, "fightID", int)),
             )
         )
     return BoardPage(
         tuple(rows),
-        float(listed[0]["score"]) if listed else None,
-        float(listed[-1]["score"]) if listed else None,
-        bool(block["hasMorePages"]),
+        _field(listed[0], "score", float) if listed else None,
+        _field(listed[-1], "score", float) if listed else None,
+        _field(block, "hasMorePages", bool),
     )
 
 
@@ -113,7 +136,10 @@ def _page_of(board: Board, score: float) -> int | None:
 def rows_near(board: Board, score: float, wanted: int) -> tuple[BoardRow, ...] | None:
     """Rows on either side of a score, enough that the `wanted` nearest are among them with every
     row as near as the last of those, or all the board holds. None where the board stops above
-    the score: the rows it gives are then not the nearest there are."""
+    the score: the rows it gives are then not the nearest there are.
+
+    At the end of the last page the board answers, only the rows above the score can be read:
+    those under it, on the page it refuses, may be nearer than some of those given."""
     start = _page_of(board, score)
     if start is None:
         return None
