@@ -683,6 +683,31 @@ def test_a_stop_at_the_boards_keeps_the_old_sample_of_what_was_not_drawn(
     assert in_base("SELECT DISTINCT report_code FROM keys ORDER BY 1") == [CODE, "best0", "best1"]
 
 
+def test_a_board_that_fails_is_the_last_one_asked_for(api: KeysApi) -> None:
+    api.outages[("ScoreBoard", 0)] = 1
+
+    failed = draw()
+
+    assert failed.exit_code == 1
+    assert "the query failed" in failed.output
+    assert api.count("ScoreBoard") == 1
+
+
+def test_keys_left_by_a_board_that_fails_are_not_laid_to_the_ceiling(api: KeysApi) -> None:
+    write_samples(SAMPLES, [
+        a_sample(KeyId("lost", 1), wanted=1),
+        a_sample(KeyId("best0", FIRST), kind="best", wanted=1),
+    ])
+    api.gone_reports = {"lost"}
+    api.outages[("ScoreBoard", 0)] = 1
+
+    stopped = keys("references", CHARACTER_URL, "--count", "1", "--max-points", "200")
+
+    assert "A board could not be read: the query failed" in stopped.output
+    assert "1 key left for another run, under --max-points 200" in stopped.output
+    assert "no key fits" not in stopped.output
+
+
 def test_what_is_left_is_counted_without_the_keys_already_here(api: KeysApi) -> None:
     keys("references", CHARACTER_URL, "--count", "1")
 
