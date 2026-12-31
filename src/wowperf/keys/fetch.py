@@ -59,13 +59,14 @@ def _utc_now() -> datetime:
 class Fetched(NamedTuple):
     """What a fetch did, key by key: those whole on disk, those left out under a ceiling, and
     those that failed, with why. `renewed` are those of the first that got an answer in this
-    run, and `unreached` those of the last that Warcraft Logs did not answer for."""
+    run, and `refused` those of the last that Warcraft Logs itself refused: any other failure, of
+    the network, of a file here or of what reads an answer, says nothing of the key."""
 
     here: tuple[KeyId, ...]
     left: tuple[KeyId, ...]
     failed: tuple[tuple[KeyId, str], ...]
     renewed: tuple[KeyId, ...] = ()
-    unreached: tuple[KeyId, ...] = ()
+    refused: tuple[KeyId, ...] = ()
 
 
 def _asking(client: Client) -> Execute:
@@ -312,7 +313,7 @@ def fetch_keys(
     left: list[KeyId] = []
     failed: list[tuple[KeyId, str]] = []
     renewed: list[KeyId] = []
-    unreached: list[KeyId] = []
+    refused: list[KeyId] = []
     lists = _ReportLists(client, files, say, now)
     affixes_asked = False
     waiting = list(dict.fromkeys(keys))
@@ -344,12 +345,13 @@ def fetch_keys(
             raise
         except httpx.HTTPError as error:
             failed.append((key, str(error)))
-            unreached.append(key)
             continue
         except UNREADABLE as error:
             failed.append((key, why(error, files, key)))
+            if isinstance(error, (WclError, IngestError)):
+                refused.append(key)
             continue
         here.append(key)
     return Fetched(
-        tuple(here), tuple(left), tuple(failed), tuple(renewed), tuple(unreached)
+        tuple(here), tuple(left), tuple(failed), tuple(renewed), tuple(refused)
     )

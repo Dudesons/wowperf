@@ -196,6 +196,24 @@ def _keys_in_base(database: Path) -> frozenset[KeyId]:
     return frozenset(KeyId(code, fight_id) for code, fight_id in rows)
 
 
+def base_names(database: Path, keys: Collection[KeyId]) -> bool:
+    """Whether the base says anything of one of these keys: its rows, or who it is kept for."""
+    if not keys or not database.exists():
+        return False
+    con = open_question(database)
+    try:
+        rows = con.execute(
+            "SELECT report_code, fight_id FROM keys "
+            "UNION SELECT report_code, fight_id FROM people_keys "
+            "UNION SELECT report_code, fight_id FROM reference_keys"
+        ).fetchall()
+    except duckdb.Error as error:
+        raise StoreError(f"Reading the keys of {database} failed: {error}") from error
+    finally:
+        con.close()
+    return not frozenset(keys).isdisjoint(KeyId(code, fight_id) for code, fight_id in rows)
+
+
 def keys_to_load(
     database: Path, files: RawFiles, people: Sequence[Person], samples: Sequence[Sample],
     fetched: Collection[KeyId], left: Collection[KeyId],

@@ -2,6 +2,8 @@
 # ABOUTME: What it draws, what it says it cannot, what a second run does, and what a purge takes.
 
 import re
+import shutil
+import time
 from datetime import date
 from pathlib import Path
 
@@ -14,14 +16,16 @@ from tests.keys.fixture import (
     CODE,
     FIRST,
     HOUR_MS,
+    SECOND,
     KeysApi,
     a_sample,
     board_row,
     fight,
+    files_under,
 )
 from wowperf.cli import app
 from wowperf.keys.alone import alone
-from wowperf.keys.fetch import FIRST_KEY_CEILING
+from wowperf.keys.fetch import FIRST_KEY_CEILING, fetch_keys
 from wowperf.keys.people import KeyId, Person, read_people, write_people
 from wowperf.keys.samples import Kind, Sample, read_samples, write_samples
 
@@ -237,28 +241,165 @@ def test_a_reference_somebody_comes_to_follow_is_completed_with_its_healing(api:
     assert in_base(lacking) == []
 
 
-def test_a_run_stopped_before_it_drops_a_player_has_removed_their_log(
-    api: KeysApi, monkeypatch: pytest.MonkeyPatch
+def lose_the_casts_of(code: str) -> None:
+    """Take one stream of this report's key off the disk, as a query whose text changed would:
+    the key is asked for again."""
+    Path(f"keys-data/raw/{code}/{FIRST}/Casts.json.gz").unlink()
+
+
+@pytest.mark.parametrize("stopped", ["the base", "the raw answers", "the file of samples"])
+def test_a_player_refused_since_leaves_the_base_then_the_disk_then_the_file(
+    api: KeysApi, monkeypatch: pytest.MonkeyPatch, stopped: str
 ) -> None:
-    """The file still names them then, so a purge or the next run finds whatever is left."""
-    fail_partway(api, "near1")
-    named: list[bool] = []
+    """Wherever it stops, the file still names them, so the same command finishes."""
+    draw()
+    lose_the_casts_of("near1")
+    api.gone_reports = {"near1"}
+
+    def stop(*_: object) -> None:
+        raise OSError("the disk is full")
 
     def stopping(path: Path, samples: tuple[Sample, ...]) -> None:
-        held = {key.report_code for sample in samples for key in sample.held}
-        named.append("near1" in held)
-        if not named[-1]:
-            raise OSError("the disk is full")
+        if not any(key.report_code == "near1" for sample in samples for key in sample.held):
+            stop()
         write_samples(path, samples)
 
-    monkeypatch.setattr("wowperf.cli.write_samples", stopping)
-    stopped = draw()
+    with monkeypatch.context() as broken:
+        if stopped == "the base":
+            broken.setattr("wowperf.keys.purge.rewrite", stop)
+        elif stopped == "the raw answers":
+            broken.setattr("wowperf.storage.files.RawFiles.remove_fight", stop)
+        else:
+            broken.setattr("wowperf.cli.write_samples", stopping)
+        halted = draw()
 
-    assert stopped.exit_code == 1
-    assert "the disk is full" in stopped.output
-    assert named == [True, False]
-    assert "near1" not in on_disk()
+    assert halted.exit_code == 1
+    assert "the disk is full" in halted.output
     assert reports("level") == ["near1", "near0"]
+    assert ("near1" in on_disk()) == (stopped != "the file of samples")
+    held = in_base("SELECT count(*) FROM keys WHERE report_code = 'near1'")
+    assert held == ["1" if stopped == "the base" else "0"]
+
+    assert "2 of 2 samples drawn whole" in draw().output
+    assert reports("level") == ["near0", "near2"]
+    assert "near1" not in on_disk()
+    assert in_base("SELECT DISTINCT report_code FROM keys ORDER BY 1") == [
+        CODE, "best0", "best1", "near0", "near2",
+    ]
+
+
+def test_a_player_refused_before_they_were_loaded_leaves_the_base_unwritten(
+    api: KeysApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fail_partway(api, "near1")
+    monkeypatch.setattr("wowperf.keys.purge.rewrite", None)
+
+    drawn = draw()
+
+    assert drawn.exit_code == 0, drawn.output
+    assert reports("level") == ["near0", "near2"]
+
+
+def test_a_player_refused_before_their_key_came_leaves_no_trace_in_the_base(api: KeysApi) -> None:
+    """The base names them from the first load, with no row of their key."""
+    base = Path("keys-data/keys.duckdb")
+    draw("--max-points", "20")
+    assert b"near1" in base.read_bytes()
+    # Nothing of the report is held, so its list is asked for.
+    shutil.rmtree("keys-data/raw/near1")
+    api.gone_reports = {"near1"}
+
+    draw()
+
+    assert b"near1" not in base.read_bytes()
+
+
+@pytest.mark.parametrize("fault", ["our reader", "a damaged file"])
+def test_a_fault_that_may_be_our_own_replaces_nobody_and_removes_nothing(
+    api: KeysApi, monkeypatch: pytest.MonkeyPatch, fault: str
+) -> None:
+    draw()
+    samples, codes = SAMPLES.read_bytes(), on_disk()
+
+    def broken(*_: object) -> None:
+        raise KeyError("our own fault")
+
+    if fault == "our reader":
+        monkeypatch.setattr("wowperf.keys.fetch.read_key", broken)
+    else:
+        for code in codes[1:]:
+            Path(f"keys-data/raw/{code}/{FIRST}/Casts.json.gz").write_bytes(b"not gzip")
+    folders = sorted(Path("keys-data/raw").rglob("*"))
+
+    again = draw()
+
+    assert (SAMPLES.read_bytes(), on_disk()) == (samples, codes)
+    assert sorted(Path("keys-data/raw").rglob("*")) == folders
+    assert again.output.count("was not fetched whole") == 4
+    assert "its player was left" not in again.output
+    assert len(in_base("SELECT DISTINCT report_code FROM keys")) == 5
+
+
+def test_a_player_lost_from_a_whole_sample_is_not_drawn_again_and_is_counted(
+    api: KeysApi,
+) -> None:
+    keys("references", CHARACTER_URL, "--count", "1")
+    lose_the_casts_of("near1")
+    api.gone_reports = {"near1"}
+
+    keys("references", CHARACTER_URL, "--count", "1")
+
+    assert reports("level") == ["near0"]
+    assert in_base("SELECT unreadable FROM samples WHERE kind = 'level'") == ["1"]
+
+
+def test_another_key_of_a_report_that_fails_is_no_player_left(api: KeysApi) -> None:
+    """A guest is followed in a second key of the same report, whose bounds moved."""
+    api.started = int(time.time() * 1000) - 2 * HOUR_MS  # the report can still grow
+    draw()
+    path = Path("keys-data/people.toml")
+    second = KeyId("near1", SECOND)
+    guest = Person("eu", "hyjal", "Stonewake", "guest", date(2026, 12, 30), {47: (second,)})
+    write_people(path, [*read_people(path), guest])
+    fetch_keys(api.client(), files_under(Path("keys-data")), [second])
+    api.fights[1]["endTime"] += 1_000
+    whole = api.answer
+
+    def refusing(name: str, variables: dict[str, object]) -> dict[str, object]:
+        if (variables.get("code"), variables.get("fightId")) == second:
+            return {"reportData": {"report": None}}
+        return whole(name, variables)
+
+    api.answer = refusing  # type: ignore[method-assign]
+
+    drawn = draw()
+
+    assert f"{second} was not fetched whole: Report near1 was not found" in drawn.output
+    assert "its player was left" not in drawn.output
+    assert reports("level") == ["near1", "near0"]
+    assert files_under(Path("keys-data")).fight_ids("near1") == (FIRST, SECOND)
+
+
+def test_a_board_that_fails_while_a_player_is_replaced_stops_the_drawing_alone(
+    api: KeysApi,
+) -> None:
+    """Both samples were drawn by a run stopped before their keys. What is fetched is loaded."""
+    write_samples(SAMPLES, [
+        a_sample(KeyId("near1", FIRST), KeyId("lost", 1)),
+        a_sample(KeyId("best0", FIRST), kind="best", wanted=1),
+    ])
+    api.gone_reports = {"lost"}
+    api.outages[("ScoreBoard", 0)] = 9
+
+    stopped = keys("references", CHARACTER_URL, "--count", "1")
+
+    assert stopped.exit_code == 0, stopped.output
+    assert "1 key loaded" in stopped.output
+    assert "lost/1 could not be read, and its player was left" in stopped.output
+    assert "A board could not be read: the query failed" in stopped.output
+    assert "1 key left for another run: the same command goes on from here" in stopped.output
+    assert (reports("level"), reports("best")) == (["near1"], ["best0"])
+    assert api.count("ScoreBoard") == 1
 
 
 def test_a_sample_that_came_up_short_is_said_so(api: KeysApi) -> None:
@@ -424,7 +565,7 @@ def test_a_ceiling_reached_at_the_board_is_said(api: KeysApi) -> None:
     stopped = keys("references", CHARACTER_URL, "--count", "1", "--max-points", "10")
 
     assert (api.count("Fights"), api.count("ScoreBoard")) == (1, 0)
-    assert "1 key left" in stopped.output
+    assert "A board could not be read: --max-points 10 is reached" in stopped.output
     assert reports("best") == []
 
 

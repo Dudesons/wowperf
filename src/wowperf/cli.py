@@ -169,7 +169,7 @@ from wowperf.keys.fetch import FIRST_KEY_CEILING, after_the_reserve, fetch_keys
 from wowperf.keys.load import LoadSummary as KeysLoaded
 from wowperf.keys.load import classes_played, keys_to_load, load_keys
 from wowperf.keys.people import Kind, Person, keep, read_people, with_key, write_people
-from wowperf.keys.purge import dropping, leaving, on_disk, references_leaving, remove
+from wowperf.keys.purge import dropping, leaving, on_disk, references_leaving, remove, take_out
 from wowperf.keys.raw import COMPLETED_BY, is_fetched, key_files
 from wowperf.keys.raw import keys_held as keys_in
 from wowperf.keys.references import (
@@ -5576,15 +5576,16 @@ def _echo_left(
     left: int, max_points: float | None, further: bool, run_spent: float,
     first: float = FIRST_KEY_CEILING,
 ) -> None:
-    """Say what a ceiling left out, and whether the same command would get any further. Where it
-    would not, name about what ceiling would: what this run spent, and room for one key."""
+    """Say what a ceiling left out, or a board that could not be read where there is none, and
+    whether the same command would get any further. Where it would not, name about what ceiling
+    would: what this run spent, and room for one key."""
     if not left:
         return
     keys = quantity(left, "key", "keys")
+    under = "" if max_points is None else f", under --max-points {max_points:g}"
     typer.secho(
-        f"{keys} left for another run, under --max-points {max_points:g}: the same command goes "
-        "on from here"
-        if further else
+        f"{keys} left for another run{under}: the same command goes on from here"
+        if further or max_points is None else
         f"{keys} left: no key fits under --max-points {max_points:g} after what the run spends "
         "first; about "
         f"{math.ceil(max(first, run_spent + KEY_POINTS + IN_HAND))} would fetch one",
@@ -5868,7 +5869,9 @@ def keys_references(
         answers: list[None] = []
         fetched = fetch_samples(
             capped, kept.files, kept.people, gone.samples, drawn,
-            functools.partial(write_samples, kept.samples_file), reserve=reserve, say=say,
+            functools.partial(write_samples, kept.samples_file),
+            functools.partial(take_out, kept.database, kept.files, where_named=True),
+            reserve=reserve, say=say,
             answered=lambda: answers.append(None),
         )
         loading = keys_to_load(
@@ -5880,12 +5883,16 @@ def keys_references(
         raise typer.Exit(1) from error
 
     _echo_loaded(summary)
-    for key, why in fetched.unreadable:
+    for key, why in fetched.refused:
         typer.secho(
             f"{key} could not be read, and its player was left: {why}", err=True, fg="yellow"
         )
-    for key, why in fetched.unreached:
-        typer.secho(f"{key} was not fetched whole: {why}", err=True, fg="yellow")
+    for key, why in fetched.unfetched:
+        # An answer that breaks its reader does so at the load too, and is said once.
+        if (key, why) not in summary.left_out:
+            typer.secho(f"{key} was not fetched whole: {why}", err=True, fg="yellow")
+    if fetched.stopped is not None:
+        typer.secho(f"A board could not be read: {fetched.stopped}", err=True, fg="yellow")
     slots = {one.sample.slot for one in drawn}
     short = [
         one for one in fetched.samples

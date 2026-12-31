@@ -134,6 +134,7 @@ def test_a_key_that_fails_with_no_answer_on_disk_names_no_folder(
     fetched = fetch(api.client(), files, ONE)
 
     assert fetched.failed == ((ONE, "KeyError: 'startTime'"),)
+    assert fetched.refused == ()
     assert "Resurrects" not in names(api)
 
 
@@ -569,10 +570,10 @@ def test_a_fight_list_that_cannot_be_asked_for_and_is_not_held_is_asked_for_once
 
     fetched = fetch(api.client(), files, ONE, TWO)
 
-    # Only an error of the network's says nothing of the keys themselves.
-    unreached = (ONE, TWO) if isinstance(error, httpx.HTTPError) else ()
+    # An error of the network's says nothing of the keys themselves.
+    refused = () if isinstance(error, httpx.HTTPError) else (ONE, TWO)
     assert fetched == Fetched(
-        (), (), ((ONE, str(error)), (TWO, str(error))), unreached=unreached
+        (), (), ((ONE, str(error)), (TWO, str(error))), refused=refused
     )
     assert names(api) == ["Fights"]
 

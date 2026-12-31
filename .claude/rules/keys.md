@@ -55,7 +55,8 @@ game's affixes names its own by their ids. Any other missing stream leaves the k
 An answer that breaks its reader leaves its key out too, at the fetch and at the load, named with the error, and the
 others go on (`UNREADABLE`, `streams.py`). It stays stored, so it does so on every run: the message names the folder of
 the key's answers, to set aside and never to delete, and what fetching them again costs, as a possibility, since the
-fault may be in our own code (`why`). Nothing is deleted by the program.
+fault may be in our own code (`why`). Nothing is deleted by the program, but for the key of a sample's player that
+Warcraft Logs refused ("The two samples", below).
 
 `keys add` loads the keys it has fetched, and every key on disk the base does not hold, as one a stopped run paid for or
 one that failed, which is loaded if it can be read and named if not. It leaves out those left under a ceiling, and one
@@ -113,10 +114,16 @@ needed in 1,992 rows. A row that names no player is passed over.
 removes the players drawn at the old level before it draws again. Until then it only completes: a sample stopped
 partway, or asked for with a larger `--count`. The file is written before a key is fetched, as `people.toml` is.
 
-**A player whose key cannot be read** gives their place to the next of the board, what was fetched of the key is
-removed, and the sample counts them (`unreadable`). The raw answers go before `samples.json` stops naming the key: the
-other way round, a run stopped between the two would leave another player's log that no purge finds. A key Warcraft Logs did not answer for, by an error of the network,
-stays in its sample for the next run: that error says nothing of the key.
+**A player whose key Warcraft Logs refused** (`WclError`, `IngestError`: `Fetched.refused`) gives their place to the next
+of the board, is not drawn again in that run, and is counted (`unreadable`). Once more are lost than are wanted, no more
+are drawn. The key goes, unless somebody else needs it: from the base first, by the rewrite a purge uses, then from the
+raw answers (`take_out`, `purge.py`), and only then does `samples.json` stop naming it. The other way round, a run
+stopped in between would leave another player's log that no purge finds.
+
+**A key that failed otherwise** stays in its sample with its answers, and is named with why: an error of the network, a
+damaged file, an answer that breaks our own reader say nothing of the key. So is another key of the same report that was
+fetched again since its bounds moved, and failed. A board that cannot be read again stops the run there: what was
+fetched is loaded, and the next run goes on.
 
 ## What it costs
 

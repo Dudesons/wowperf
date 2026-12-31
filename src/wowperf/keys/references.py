@@ -2,18 +2,22 @@
 # ABOUTME: A sample stays as drawn until the character's key level changes; one cut short goes on.
 
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from datetime import UTC, date, datetime
 from itertools import islice
 from typing import NamedTuple
 
+import httpx
+
+from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.pagination import Execute
 from wowperf.domain.character.model import RankedRun, Zone
 from wowperf.keys.board import LAST_PAGE, Board, BoardRow, best_rows, rows_near
 from wowperf.keys.draw import Start, nearest_first, usable
 from wowperf.keys.fetch import fetch_keys
 from wowperf.keys.people import KeyId, Person
-from wowperf.keys.samples import Kind, Sample, held_by, only_references, put, reference
+from wowperf.keys.purge import Leaving, losing
+from wowperf.keys.samples import Kind, Sample, only_references, put, reference
 from wowperf.storage.budget import CeilingReached, Client
 from wowperf.storage.files import RawFiles
 
@@ -26,6 +30,9 @@ SPARE = 3
 one that cannot be read."""
 
 KINDS: tuple[Kind, ...] = ("level", "best")
+
+STOPS = (CeilingReached, WclError, httpx.HTTPError)
+"""What stops a board from being read, and no fault of ours."""
 
 
 class Drawing:
@@ -42,6 +49,7 @@ class Drawing:
         self._person = person
         self._own = own
         self._rows: Iterator[BoardRow] | None = None
+        self._lost: list[BoardRow] = []
 
     def _read(self) -> Sequence[BoardRow]:
         """The rows in the order they are taken, saying in the sample why there are none."""
@@ -59,8 +67,10 @@ class Drawing:
             )
         elif not rows:
             missing = "the board holds no key with a public log"
-        # The board is walked from its start again, over whoever could not be read before.
-        self.sample = self.sample.model_copy(update={"missing": missing, "unreadable": 0})
+        # The board is walked from its start again, over whoever an earlier run could not read.
+        self.sample = self.sample.model_copy(
+            update={"missing": missing, "unreadable": len(self._lost)}
+        )
         if self.sample.kind == "best":
             return rows or ()
         return nearest_first(rows or (), self._start)
@@ -73,20 +83,23 @@ class Drawing:
         if self._rows is None:
             self._rows = usable(
                 self._read(), self._person, self._own,
-                [one.row for one in self.sample.references],
+                [*(one.row for one in self.sample.references), *self._lost],
             )
         found = tuple(reference(row, today) for row in islice(self._rows, short))
         self.sample = self.sample.model_copy(
             update={"references": (*self.sample.references, *found)}
         )
 
-    def drop(self, keys: frozenset[KeyId]) -> None:
-        """Leave out the players whose key could not be read, and count them."""
-        staying = tuple(one for one in self.sample.references if one.key not in keys)
+    def drop(self, keys: Collection[KeyId]) -> None:
+        """Leave out the players whose key was refused, count them, and draw none of them
+        again."""
+        lost = [one.row for one in self.sample.references if one.key in keys]
+        self._lost += lost
         self.sample = self.sample.model_copy(update={
-            "references": staying,
-            "unreadable":
-                self.sample.unreadable + len(self.sample.references) - len(staying),
+            "references": tuple(
+                one for one in self.sample.references if one.key not in keys
+            ),
+            "unreadable": self.sample.unreadable + len(lost),
         })
 
 
@@ -139,14 +152,16 @@ def drawings(
 
 class Fetching(NamedTuple):
     """What became of the samples' keys: every sample as it now stands, the keys that got an
-    answer, those left under a ceiling, those Warcraft Logs did not answer for, with why, and
-    those that could not be read, whose players were replaced."""
+    answer, those left for another run, those not fetched whole though nobody refused them, with
+    why, and those Warcraft Logs refused, whose players were left. `stopped` is what stopped a
+    board from being read again, and the run with it."""
 
     samples: tuple[Sample, ...]
     renewed: frozenset[KeyId]
     left: frozenset[KeyId]
-    unreached: tuple[tuple[KeyId, str], ...]
-    unreadable: tuple[tuple[KeyId, str], ...]
+    unfetched: tuple[tuple[KeyId, str], ...]
+    refused: tuple[tuple[KeyId, str], ...]
+    stopped: Exception | None
 
 
 def _utc_now() -> datetime:
@@ -160,6 +175,7 @@ def fetch_samples(
     samples: Sequence[Sample],
     drawn: Sequence[Drawing],
     write: Callable[[tuple[Sample, ...]], None],
+    take_out: Callable[[Leaving], None],
     *,
     reserve: float,
     sleep: Callable[[float], None] = time.sleep,
@@ -168,14 +184,15 @@ def fetch_samples(
     answered: Callable[[], None] = lambda: None,
 ) -> Fetching:
     """Fetch the keys of these samples, one sample after another, and replace each player whose
-    key cannot be read by the next of the board, as many times at most as players are wanted.
+    key Warcraft Logs refused by the next of the board, until more are lost than are wanted.
 
     `write` is given every sample before a key of it is fetched, so that no key is ever here for
-    nobody. What was fetched of a key that cannot be read is removed before `write` is given
-    samples that no longer name it: a run stopped between the two leaves a name without a log,
-    which the next run fetches again, and never another player's log that no purge finds. A key
-    Warcraft Logs did not answer for stays in its sample, for the next run. Under a ceiling, the
-    first key that does not fit ends the run: what is left is in the file."""
+    nobody. A key refused goes by `take_out`, before `write` is given samples that no longer name
+    it: a run stopped between the two leaves a name without a log, which the next run asks for
+    again, and never another player's log that no purge finds. A key that failed otherwise stays
+    in its sample with its answers, for the next run: the fault may be the network's, or this
+    program's own. The first key that does not fit under a ceiling ends the run, as does a board
+    that cannot be read again: what is left is in the file."""
     standing = tuple(samples)
     for drawing in drawn:
         standing = put(standing, drawing.sample)
@@ -183,16 +200,18 @@ def fetch_samples(
     here: set[KeyId] = set()
     renewed: set[KeyId] = set()
     left: set[KeyId] = set()
-    unreached: dict[KeyId, str] = {}
-    unreadable: dict[KeyId, str] = {}
+    faulty: set[KeyId] = set()
+    unfetched: dict[KeyId, str] = {}
+    refused: dict[KeyId, str] = {}
+    stopped: Exception | None = None
     for drawing in drawn:
         replaced = 0
         while True:
             asked = [
                 one.key for one in drawing.sample.references
-                if one.key not in here and one.key not in unreached
+                if one.key not in here and one.key not in faulty
             ]
-            if left or not asked:
+            if left or stopped or not asked:
                 left |= set(asked)
                 break
             fetched = fetch_keys(
@@ -202,25 +221,25 @@ def fetch_samples(
             here |= set(fetched.here)
             renewed |= set(fetched.renewed)
             left |= set(fetched.left)
-            failed = dict(fetched.failed)
-            unreached |= {key: failed[key] for key in fetched.unreached}
-            lost = {key: why for key, why in failed.items() if key not in unreached}
+            lost = frozenset(asked) & frozenset(fetched.refused)
+            for key, why in fetched.failed:
+                # Not every one was asked for here: another key of a report may have moved.
+                (refused if key in lost else unfetched)[key] = why
+            faulty |= {key for key, _ in fetched.failed if key in asked and key not in lost}
             if not lost:
                 break
-            unreadable |= lost
-            drawing.drop(frozenset(lost))
+            drawing.drop(lost)
             replaced += len(lost)
             if replaced <= drawing.sample.wanted and not left:
                 try:
                     drawing.fill(now().date())
-                except CeilingReached:
-                    # Only a sample complete before this run has a board still to read.
-                    left |= set(lost)
+                except STOPS as error:
+                    stopped = error
             standing = put(standing, drawing.sample)
-            for key in frozenset(lost) - held_by(people, standing):
-                files.remove_fight(*key)
+            take_out(losing(people, standing, lost))
             write(standing)
     return Fetching(
-        standing, frozenset(renewed), frozenset(left), tuple(unreached.items()),
-        tuple(unreadable.items()),
+        standing, frozenset(renewed), frozenset(left),
+        tuple(one for one in unfetched.items() if one[0] not in refused),
+        tuple(refused.items()), stopped,
     )
