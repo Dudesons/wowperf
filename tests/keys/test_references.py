@@ -253,6 +253,18 @@ def test_a_smaller_count_does_not_make_a_short_sample_whole(api: KeysApi) -> Non
     assert in_base("SELECT kind, wanted, held FROM samples ORDER BY 1") == ["best,3,3", "level,3,2"]
 
 
+def test_a_sample_with_no_player_wants_as_many_as_are_asked_for_now(api: KeysApi) -> None:
+    whole, api.boards["EU"] = api.boards["EU"], []
+    keys("references", CHARACTER_URL, "--count", "3")
+    api.boards["EU"] = whole
+
+    smaller = keys("references", CHARACTER_URL, "--count", "1")
+
+    assert reports("level") == ["near1"]
+    assert "2 of 2 samples have all their players" in smaller.output
+    assert in_base("SELECT kind, wanted, held FROM samples ORDER BY 1") == ["best,3,3", "level,1,1"]
+
+
 def test_a_reference_in_a_report_of_one_s_own_is_fetched_again_without_its_healing(
     api: KeysApi,
 ) -> None:

@@ -208,10 +208,11 @@ and `level`, the players nearest their score in their region, or `best`, the fir
 board."""
 
 SAMPLE_TABLES: dict[str, tuple[Column, ...]] = {
-    # `score` is the character's own when the sample was first drawn. `held` under `wanted` is a
-    # sample that came up short, and `missing` says why the board gave nobody, NULL otherwise: a
-    # sample with no player always says it. `loaded` counts the players held whose key the base
-    # has rows of: under `held`, the others were not fetched yet, or could not be read.
+    # `score` is the character's own when the sample's first players were drawn. `held` under
+    # `wanted` is a sample that came up short, and `missing` says why the board gave no more where
+    # it is known, NULL otherwise: a sample with no player always says it. `loaded` counts the
+    # players held whose key the base has rows of: under `held`, the others were not fetched yet,
+    # or could not be read.
     # `unreadable` counts the players drawn whose key was refused before the base held it.
     "samples": (
         *_SAMPLE,
@@ -279,7 +280,8 @@ NOTES = {
     "not the dungeon's time limit, which the log does not give",
     "samples": "one row for each sample drawn for a character: `held` counts its players, and "
     "under `wanted` is one that came up short; `loaded` counts those whose key the base holds, "
-    "the only ones `reference_runs` has a row for; `missing` says why one holds nobody",
+    "the only ones `reference_runs` has a row for; `missing` says why the board gave "
+    "no more, where it is known, and always for one that holds nobody",
     "runs": "one row for each key of each character followed: the key, who they were in it, "
     "and the deaths, their own and the party's; a key that is not loaded has no row here, and is "
     "in `people_keys` alone; `actor_id` and `own_deaths` are NULL where the party holds no one of "

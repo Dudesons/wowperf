@@ -216,9 +216,9 @@ def drawings(
     """Both samples of each dungeon the character has a best key in, as `samples` holds them at
     the level of that key, or empty. Nothing is asked for yet.
 
-    One that holds players is completed around the score they were drawn at, and one that holds
-    none is drawn around the score of today. A smaller `count` leaves what it wanted, so that a
-    sample that came up short still says so."""
+    One that holds players is completed around the score they were drawn at, and a smaller
+    `count` leaves what it wanted, so that it still says it came up short. One that holds none
+    is drawn around the score of today, for as many players as are asked for now."""
     held = {(one.slot, one.keystone_level): one for one in samples}
     found = []
     for dungeon in zone.dungeons:
@@ -235,13 +235,15 @@ def drawings(
             )
             begun = held.get((empty.slot, empty.keystone_level))
             sample = begun or empty
-            score = sample.score if sample.references else start.score
+            score, wanted = start.score, count
+            if sample.references:
+                score, wanted = sample.score, max(count, sample.wanted)
             board = Board(
                 ask, dungeon.encounter_id, start.keystone_level, class_name, spec,
                 person.region if kind == "level" else None,
             )
             found.append(Drawing(
-                sample.model_copy(update={"wanted": max(count, sample.wanted), "score": score}),
+                sample.model_copy(update={"wanted": wanted, "score": score}),
                 start._replace(score=score), board, person, own, begun=begun is not None,
             ))
     return found

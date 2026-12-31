@@ -26,9 +26,10 @@ Everything is under `keys-data/`, which git ignores, and the base is rebuilt fro
   as nothing, it would be erased by the next write. It is written before a key is fetched and after one is removed: no
   command leaves a key here for nobody, which only a change to the file by hand does.
 - **`samples.json`** (`samples.py`): which players each character is compared with, and their keys: whose sample, at
-  which dungeon, key level and specialisation, how many were wanted, how many could not be read, why one holds nobody,
-  and each player by their row on the board and the day they were drawn. Written by the program alone, whole, and read
-  as strictly as the file of people. No page of a board is kept: it names a hundred players for the ten taken.
+  which dungeon, key level and specialisation, how many were wanted, how many could not be read, why the board
+  gave no more where it is known, and each player by their row on the board and the day they were drawn. Written by the
+  program alone, whole, and read as strictly as the file of people. No page of a board is kept: it names a hundred
+  players for the ten taken.
 - **`keys.duckdb`** (`tables.py`). One schema version: a change to a table, or to what fills it, raises
   `SCHEMA_VERSION`, and a base of another version is refused with the command that rebuilds it. A key that is not loaded
   has no row in `runs` nor in `reference_runs`: `loaded`, in the table `samples`, counts the players whose key is, and a
@@ -118,11 +119,11 @@ the board, named with the field. A sample that ends with nobody says why in `mis
 **A sample stays as it was drawn** until the character's best key in that dungeon changes level. The same command then
 draws again, and removes the players of the old level once the new board is read; where the level went down, it says so,
 and whether that is for want of a public log. Until then it only completes: a sample stopped partway, or asked for with
-a larger `--count`, around the score its players were drawn at. One that holds nobody is drawn around the score of
-today. A smaller `--count` takes nobody out, nor lowers what the sample wanted. Each zone has samples of its own
-(`Sample.slot`): they stand side by side until `keys purge --references --zone` takes some, and a run says which other
-zones have samples here, with the command that would remove them. The file is written before a key is fetched, as
-`people.toml` is.
+a larger `--count`, around the score its players were drawn at. A smaller `--count` takes nobody out of it, nor lowers
+what it wanted. One that holds nobody is drawn around the score of today, for the `--count` of today. Each zone has
+samples of its own (`Sample.slot`): they stand side by side until `keys purge --references --zone` takes some, and a run
+says which other zones have samples here, with the command that would remove them. The file is written before a key is
+fetched, as `people.toml` is.
 
 **A run stopped at the boards keeps what it drew** (`draw`). A ceiling goes on to the end of the run: the samples drawn
 are written, fetched as far as it allows and loaded, and a ceiling that would read the other boards is named. An error
