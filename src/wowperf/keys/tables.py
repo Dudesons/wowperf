@@ -210,7 +210,7 @@ board."""
 SAMPLE_TABLES: dict[str, tuple[Column, ...]] = {
     # `score` is the character's own when the sample was first drawn. `held` under `wanted` is a
     # sample that came up short, and `missing` says why one could not be drawn, NULL otherwise.
-    # `unreadable` counts the players drawn whose key Warcraft Logs refused.
+    # `unreadable` counts the players drawn whose key was refused before the base held it.
     "samples": (
         *_SAMPLE,
         ("dungeon", "VARCHAR"),

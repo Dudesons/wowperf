@@ -17,9 +17,8 @@ from wowperf.keys.board import LAST_PAGE, Board, BoardRow, best_rows, rows_near
 from wowperf.keys.draw import Start, nearest_first, usable
 from wowperf.keys.fetch import fetch_keys
 from wowperf.keys.people import KeyId, Person
-from wowperf.keys.purge import Leaving, losing
 from wowperf.keys.raw import is_fetched
-from wowperf.keys.samples import Kind, Sample, only_references, put, reference
+from wowperf.keys.samples import Kind, Sample, held_by, only_references, put, reference
 from wowperf.storage.budget import CeilingReached, Client
 from wowperf.storage.files import RawFiles
 
@@ -245,8 +244,8 @@ def draw(asked: Sequence[Drawing], today: date) -> Draw:
 
 class Fetching(NamedTuple):
     """What became of the samples' keys: every sample as it now stands, the keys that got an
-    answer, those left for another run, those not fetched whole though nobody refused them, with
-    why, and those Warcraft Logs refused, whose players were left. `stopped` is what stopped a
+    answer, those left for another run, those not fetched whole whose players stay, with why, and
+    those refused before the base held them, whose players were left. `stopped` is what stopped a
     board from being read again, and the run with it."""
 
     samples: tuple[Sample, ...]
@@ -264,7 +263,7 @@ def fetch_samples(
     samples: Sequence[Sample],
     drawn: Sequence[Drawing],
     write: Callable[[tuple[Sample, ...]], None],
-    take_out: Callable[[Leaving], None],
+    loaded: Collection[KeyId],
     *,
     today: date,
     reserve: float,
@@ -273,11 +272,14 @@ def fetch_samples(
     answered: Callable[[], None] = lambda: None,
 ) -> Fetching:
     """Fetch the keys of these samples, one sample after another, and replace each player whose
-    key Warcraft Logs refused by the next of the board, until more are lost than are wanted.
+    key was refused by the next of the board, until more are lost than are wanted.
+
+    Whatever fails, a key of `loaded`, those the base holds, stays in its sample with its rows and
+    its answers: a refusal may come from our own reader, over what was read before.
 
     `write` is given every sample before a key of it is fetched, so that no key is ever here for
-    nobody. A key refused goes by `take_out`, before `write` is given samples that no longer name
-    it: a run stopped between the two leaves a name without a log, which the next run asks for
+    nobody. A key refused leaves the disk before `write` is given samples that no longer name it:
+    a run stopped between the two leaves a name without a log, which the next run asks for
     again, and never another player's log that no purge finds. A key that failed otherwise stays
     in its sample with its answers, for the next run: the fault may be the network's, or this
     program's own. The first key that does not fit under a ceiling ends the run, as does a board
@@ -309,7 +311,7 @@ def fetch_samples(
             here |= set(fetched.here)
             renewed |= set(fetched.renewed)
             left |= set(fetched.left)
-            lost = frozenset(asked) & frozenset(fetched.refused)
+            lost = (frozenset(asked) & frozenset(fetched.refused)) - frozenset(loaded)
             for key, why in fetched.failed:
                 # Not every one was asked for here: another key of a report may have moved.
                 (refused if key in lost else unfetched)[key] = why
@@ -324,7 +326,8 @@ def fetch_samples(
                 except STOPS as error:
                     stopped = error
             standing = put(standing, drawing.sample)
-            take_out(losing(people, standing, lost))
+            for key in lost - held_by(people, standing):
+                files.remove_fight(*key)
             write(standing)
     return Fetching(
         standing, frozenset(renewed), frozenset(left),

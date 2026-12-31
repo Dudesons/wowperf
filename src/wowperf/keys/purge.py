@@ -1,13 +1,13 @@
 # ABOUTME: Takes out a guest, or the players of samples, with the keys nobody else needs.
 # ABOUTME: Counts before it removes, and can be run again where it was stopped.
 
-from collections.abc import Collection, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from typing import NamedTuple
 
 import duckdb
 
-from wowperf.keys.load import base_names, forget_keys
+from wowperf.keys.load import forget_keys
 from wowperf.keys.people import KeyId, Person, read_people, write_people
 from wowperf.keys.samples import Sample, held_by, read_samples, write_samples
 from wowperf.keys.tables import open_base
@@ -112,35 +112,23 @@ def dropping(
     return _leaving(f"the samples of {person.name}", [], dropped, people, samples)
 
 
-def losing(
-    people: Sequence[Person], samples: Sequence[Sample], refused: Collection[KeyId]
-) -> Leaving:
-    """What goes with players whose key Warcraft Logs refused, `samples` no longer holding
-    them."""
-    lost, needed = frozenset(refused), held_by(people, samples)
-    return Leaving(
-        "the players whose key was refused", tuple(sorted(lost - needed)),
-        tuple(sorted(lost & needed)), tuple(people), tuple(samples), 0,
-    )
-
-
 def on_disk(files: RawFiles, keys: Sequence[KeyId]) -> int:
     """How many of these keys the raw store holds anything of."""
     return sum(files.directory(*key).is_dir() for key in keys)
 
 
-def take_out(
-    database: Path, files: RawFiles, gone: Leaving, *, where_named: bool = False
+def remove(
+    people_file: Path, samples_file: Path, database: Path, files: RawFiles, gone: Leaving
 ) -> None:
-    """Take the keys that go out of the base, then out of the raw store. The files that say what
-    is kept are the caller's to write, and last: until then they still name the keys, and the
-    same command finishes what was stopped.
+    """Remove what leaves: the base first, then the raw answers, then the samples, and last the
+    name of a guest.
 
     The base goes whole or not at all, written afresh so that no byte of theirs stays in it, and
-    one that cannot be opened is refused before anything is removed. With `where_named`, a base
-    that says nothing of these keys is left as it is. A report's own answers go with its last
-    fetched key."""
-    if database.exists() and (not where_named or base_names(database, gone.keys)):
+    one that cannot be opened is refused before anything is removed. The files that say what is
+    kept go last, so that a removal that stopped is finished by the same command, and each is
+    written only where what it holds changes: writing loses what a hand added to it. A report's
+    own answers go with its last fetched key."""
+    if database.exists():
         # Refused here by its own path, under another version or held, before anything goes.
         open_base(database).close()
         try:
@@ -160,15 +148,6 @@ def take_out(
             ) from error
     for key in gone.keys:
         files.remove_fight(*key)
-
-
-def remove(
-    people_file: Path, samples_file: Path, database: Path, files: RawFiles, gone: Leaving
-) -> None:
-    """Remove what leaves: the base first, then the raw answers (`take_out`), then the samples,
-    and last the name of a guest. Each file is written only where what it holds changes: writing
-    loses what a hand added to it."""
-    take_out(database, files, gone)
     if read_samples(samples_file) != gone.samples:
         write_samples(samples_file, gone.samples)
     if read_people(people_file) != gone.people:

@@ -60,8 +60,8 @@ class Fetched(NamedTuple):
     """What a fetch did, key by key: those whole on disk, but for the healing of those in
     `unhealed`, those left out under a ceiling, and those that failed, with why. `renewed`
     are those of the first that got an answer in this run, and `refused` those of the last that
-    Warcraft Logs itself refused: any other failure, of the network, of a file here or of what
-    reads an answer, says nothing of the key."""
+    Warcraft Logs refused, or whose answers the ingest did (`IngestError`): any other failure, of
+    the network, of a file here or of our own code, says nothing of the key."""
 
     here: tuple[KeyId, ...]
     left: tuple[KeyId, ...]

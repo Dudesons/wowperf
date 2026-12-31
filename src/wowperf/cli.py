@@ -8,7 +8,7 @@ import math
 import os
 import sys
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -166,8 +166,8 @@ from wowperf.keys.chosen import choose_keys
 from wowperf.keys.draw import starts
 from wowperf.keys.fetch import FIRST_KEY_CEILING, LIST_POINTS, after_the_reserve, fetch_keys
 from wowperf.keys.load import LoadSummary as KeysLoaded
-from wowperf.keys.load import classes_played, keys_to_load, load_keys
-from wowperf.keys.people import Kind, Person, keep, read_people, with_key, write_people
+from wowperf.keys.load import classes_played, keys_in_base, keys_to_load, load_keys
+from wowperf.keys.people import KeyId, Kind, Person, keep, read_people, with_key, write_people
 from wowperf.keys.purge import (
     Leaving,
     dropping,
@@ -175,7 +175,6 @@ from wowperf.keys.purge import (
     on_disk,
     references_leaving,
     remove,
-    take_out,
 )
 from wowperf.keys.raw import COMPLETED_BY, is_fetched, key_files
 from wowperf.keys.raw import keys_held as keys_in
@@ -5802,15 +5801,17 @@ def _echo_undrawn(undrawn: int, max_points: float | None, run_spent: float) -> N
         )
 
 
-def _echo_standing(done: Draw, fetched: Fetching, files: RawFiles) -> None:
-    """Say how many of the samples have every player they want, how many of their keys are here
-    whole, and which samples came up short."""
+def _echo_standing(
+    done: Draw, fetched: Fetching, files: RawFiles, loaded: Collection[KeyId]
+) -> None:
+    """Say how many of the samples have every player they want, how many of their keys are here,
+    whole or in the base from an earlier run (`loaded`), and which samples came up short."""
     samples = [one.sample for one in done.drawn]
     if not samples and not done.undrawn:
         return
     held = {key for one in samples for key in one.held}
     lacking = fetched.left | {key for key, _ in fetched.unfetched}
-    here = sum(is_fetched(files, key) for key in held - lacking)
+    here = sum(key in loaded or is_fetched(files, key) and key not in lacking for key in held)
     short = [one for one in samples if len(one.references) < one.wanted]
     typer.echo(
         f"{len(samples) - len(short)} of {len(samples) + len(done.undrawn)} samples have all "
@@ -5913,12 +5914,12 @@ def keys_references(
         )
         gone = dropping(kept.people, kept.samples, person, done.replaced(kept.samples))
         _echo_drawn(done, gone)
-        for season in sorted({
+        for other in sorted({
             one.zone_id for one in kept.samples if one.is_for(person) and one.zone_id != zone_id
         }):
             say(
-                f"Samples of zone {season} are still here: `wowperf keys purge --references "
-                f"--character {url} --zone {season} --yes` removes them"
+                f"Samples of zone {other} are here too: `wowperf keys purge --references "
+                f"--character {url} --zone {other} --yes` removes them"
             )
         if ask and done.error is None:
             _echo_price(done, kept.files)
@@ -5935,10 +5936,10 @@ def keys_references(
             raise typer.Exit(1)
 
         answers: list[None] = []
+        loaded = keys_in_base(kept.database)
         fetched = fetch_samples(
             capped, kept.files, kept.people, gone.samples, done.drawn,
-            functools.partial(write_samples, kept.samples_file),
-            functools.partial(take_out, kept.database, kept.files, where_named=True),
+            functools.partial(write_samples, kept.samples_file), loaded,
             today=today, reserve=reserve, say=say, answered=lambda: answers.append(None),
         )
         loading = keys_to_load(
@@ -5951,17 +5952,21 @@ def keys_references(
 
     _echo_loaded(summary)
     _echo_failed(fetched, summary)
-    _echo_standing(done, fetched, kept.files)
+    _echo_standing(done, fetched, kept.files, loaded)
     halted = fetched.stopped is not None and not isinstance(fetched.stopped, CeilingReached)
     undrawn = len(done.undrawn) + (fetched.stopped is not None and not halted)
     _echo_undrawn(undrawn, max_points, spent(client))
+    # A board read for a sample now whole is paid for once: the next run has that much more to
+    # spend. One that came up short is read again at every run.
+    paid = any(one.read and len(one.sample.references) >= one.sample.wanted for one in done.drawn)
     # A run with more room reads the boards left, then a report's lists, before it fetches a key.
     before = undrawn * BOARD_POINTS + LIST_POINTS if undrawn else 0.0
     _echo_left(
-        len(fetched.left), max_points, bool(answers) or halted, spent(client) + before, first=0.0
+        len(fetched.left), max_points, bool(answers) or halted or paid, spent(client) + before,
+        first=0.0,
     )
     _echo_spent(client)
-    if not summary.loaded and (fetched.left or undrawn):
+    if not summary.loaded and (fetched.left or undrawn or fetched.unfetched or fetched.refused):
         raise typer.Exit(1)
 
 

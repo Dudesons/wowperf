@@ -24,11 +24,14 @@ from tests.keys.fixture import (
     files_under,
 )
 from wowperf.adapters.wcl.errors import WclError
+from wowperf.adapters.wcl.ingest import IngestError
+from wowperf.adapters.wcl.pagination import Execute
 from wowperf.cli import app
 from wowperf.keys.alone import alone
 from wowperf.keys.fetch import FIRST_KEY_CEILING, fetch_keys
 from wowperf.keys.people import KeyId, Person, read_people, write_people
 from wowperf.keys.samples import Kind, Sample, read_samples, write_samples
+from wowperf.keys.streams import KeyStreams, read_key
 
 SAMPLES = Path("keys-data/samples.json")
 ONE_BOARD = "15"
@@ -100,6 +103,17 @@ def fail_partway(api: KeysApi, code: str) -> None:
         return whole(name, variables)
 
     api.answer = refusing  # type: ignore[method-assign]
+
+
+def unreadable(monkeypatch: pytest.MonkeyPatch, codes: list[str], error: Exception) -> None:
+    """Have the keys of these reports fail in our reader, over whatever answers there are."""
+    def failing(source: Execute, report_code: str, fight_id: int) -> KeyStreams:
+        read = read_key(source, report_code, fight_id)
+        if report_code in codes:
+            raise error
+        return read
+
+    monkeypatch.setattr("wowperf.keys.fetch.read_key", failing)
 
 
 def follow_the_player_of(code: str) -> None:
@@ -252,14 +266,12 @@ def lose_the_casts_of(code: str) -> None:
     Path(f"keys-data/raw/{code}/{FIRST}/Casts.json.gz").unlink()
 
 
-@pytest.mark.parametrize("stopped", ["the base", "the raw answers", "the file of samples"])
-def test_a_player_refused_since_leaves_the_base_then_the_disk_then_the_file(
+@pytest.mark.parametrize("stopped", ["the raw answers", "the file of samples"])
+def test_a_player_refused_leaves_the_disk_before_the_file(
     api: KeysApi, monkeypatch: pytest.MonkeyPatch, stopped: str
 ) -> None:
     """Wherever it stops, the file still names them, so the same command finishes."""
-    draw()
-    lose_the_casts_of("near1")
-    api.gone_reports = {"near1"}
+    fail_partway(api, "near1")
 
     def stop(*_: object) -> None:
         raise OSError("the disk is full")
@@ -270,9 +282,7 @@ def test_a_player_refused_since_leaves_the_base_then_the_disk_then_the_file(
         write_samples(path, samples)
 
     with monkeypatch.context() as broken:
-        if stopped == "the base":
-            broken.setattr("wowperf.keys.purge.rewrite", stop)
-        elif stopped == "the raw answers":
+        if stopped == "the raw answers":
             broken.setattr("wowperf.storage.files.RawFiles.remove_fight", stop)
         else:
             broken.setattr("wowperf.cli.write_samples", stopping)
@@ -281,59 +291,70 @@ def test_a_player_refused_since_leaves_the_base_then_the_disk_then_the_file(
     assert halted.exit_code == 1
     assert "the disk is full" in halted.output
     assert reports("level") == ["near1", "near0"]
-    assert ("near1" in on_disk()) == (stopped != "the file of samples")
-    held = in_base("SELECT count(*) FROM keys WHERE report_code = 'near1'")
-    assert held == ["1" if stopped == "the base" else "0"]
+    assert ("near1" in on_disk()) == (stopped == "the raw answers")
 
     assert "2 of 2 samples have all their players" in draw().output
     assert reports("level") == ["near0", "near2"]
     assert "near1" not in on_disk()
-    assert in_base("SELECT DISTINCT report_code FROM keys ORDER BY 1") == [
-        CODE, "best0", "best1", "near0", "near2",
-    ]
 
 
-def test_a_player_refused_before_they_were_loaded_leaves_the_base_unwritten(
-    api: KeysApi, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("error", [IngestError("no such actor"), WclError("no such report")])
+def test_a_first_fetch_that_is_refused_gives_the_place_to_the_next(
+    api: KeysApi, monkeypatch: pytest.MonkeyPatch, error: Exception
 ) -> None:
-    fail_partway(api, "near1")
-    monkeypatch.setattr("wowperf.keys.purge.rewrite", None)
+    unreadable(monkeypatch, ["near1"], error)
 
     drawn = draw()
 
-    assert drawn.exit_code == 0, drawn.output
+    assert f"near1/{FIRST} could not be read, and its player was left" in drawn.output
     assert reports("level") == ["near0", "near2"]
+    assert on_disk() == [CODE, "best0", "best1", "near0", "near2"]
 
 
-def test_a_player_refused_before_their_key_came_leaves_no_trace_in_the_base(api: KeysApi) -> None:
+def test_a_first_fetch_that_breaks_our_reader_keeps_the_player(
+    api: KeysApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    unreadable(monkeypatch, ["near1"], KeyError("our own fault"))
+
+    drawn = draw()
+
+    assert f"near1/{FIRST} was not fetched whole: KeyError: 'our own fault'" in drawn.output
+    assert reports("level") == ["near1", "near0"]
+
+
+def test_a_player_refused_before_their_key_came_is_named_in_the_base_no_more(api: KeysApi) -> None:
     """The base names them from the first load, with no row of their key."""
-    base = Path("keys-data/keys.duckdb")
+    named = "SELECT count(*) FROM reference_keys WHERE report_code = 'near1'"
     draw("--max-points", "20")
-    assert b"near1" in base.read_bytes()
+    assert in_base(named) == ["1"]
     # Nothing of the report is held, so its list is asked for.
     shutil.rmtree("keys-data/raw/near1")
     api.gone_reports = {"near1"}
 
     draw()
 
-    assert b"near1" not in base.read_bytes()
+    assert in_base(named) == ["0"]
 
 
-@pytest.mark.parametrize("fault", ["our reader", "a damaged file"])
-def test_a_fault_that_may_be_our_own_replaces_nobody_and_removes_nothing(
+@pytest.mark.parametrize(
+    "fault", ["our reader", "a damaged file", "an answer our reader refuses", "a report gone"]
+)
+def test_a_player_whose_key_is_loaded_stays_whatever_fails(
     api: KeysApi, monkeypatch: pytest.MonkeyPatch, fault: str
 ) -> None:
     draw()
     samples, codes = SAMPLES.read_bytes(), on_disk()
 
-    def broken(*_: object) -> None:
-        raise KeyError("our own fault")
-
-    if fault == "our reader":
-        monkeypatch.setattr("wowperf.keys.fetch.read_key", broken)
-    else:
-        for code in codes[1:]:
+    for code in codes[1:]:
+        if fault == "our reader":
+            unreadable(monkeypatch, codes[1:], KeyError("our own fault"))
+        elif fault == "a damaged file":
             Path(f"keys-data/raw/{code}/{FIRST}/Casts.json.gz").write_bytes(b"not gzip")
+        elif fault == "an answer our reader refuses":
+            unreadable(monkeypatch, codes[1:], IngestError("no such actor"))
+        else:
+            lose_the_casts_of(code)
+            api.gone_reports = {*api.gone_reports, code}
     folders = sorted(Path("keys-data/raw").rglob("*"))
 
     again = draw()
@@ -342,14 +363,16 @@ def test_a_fault_that_may_be_our_own_replaces_nobody_and_removes_nothing(
     assert sorted(Path("keys-data/raw").rglob("*")) == folders
     assert again.output.count("was not fetched whole") == 4
     assert "its player was left" not in again.output
+    assert "2 of 2 samples have all their players; 4 of their 4 keys are here" in again.output
     assert len(in_base("SELECT DISTINCT report_code FROM keys")) == 5
+    assert again.exit_code == 1
 
 
 def test_a_player_lost_from_a_whole_sample_is_not_drawn_again_and_is_counted(
     api: KeysApi,
 ) -> None:
-    keys("references", CHARACTER_URL, "--count", "1")
-    lose_the_casts_of("near1")
+    """Drawn by a run stopped before their key, whose report is gone since."""
+    write_samples(SAMPLES, [a_sample(KeyId("near1", FIRST), wanted=1)])
     api.gone_reports = {"near1"}
 
     keys("references", CHARACTER_URL, "--count", "1")
@@ -462,21 +485,22 @@ def test_a_climb_draws_the_dungeon_again_and_the_old_players_go(api: KeysApi) ->
     assert in_base("SELECT DISTINCT report_code FROM keys ORDER BY 1") == [CODE, "best0", "higher"]
 
 
-def test_a_sample_of_a_season_that_is_over_stands_beside_the_one_of_this_season(
-    api: KeysApi,
+@pytest.mark.parametrize("zone", [46, 48])
+def test_a_sample_of_another_zone_stands_beside_the_one_of_this_zone(
+    api: KeysApi, zone: int
 ) -> None:
     draw()
-    over = [one.model_copy(update={"zone_id": 46}) for one in read_samples(SAMPLES)]
-    write_samples(SAMPLES, over)
+    others = [one.model_copy(update={"zone_id": zone}) for one in read_samples(SAMPLES)]
+    write_samples(SAMPLES, others)
 
     drawn = draw()
 
-    assert [one.zone_id for one in read_samples(SAMPLES)] == [46, 46, 47, 47]
+    assert [one.zone_id for one in read_samples(SAMPLES)] == [zone, zone, 47, 47]
     assert "drawn at another key level" not in drawn.output
-    assert "Samples of zone 46 are still here" in drawn.output
+    assert f"Samples of zone {zone} are here too: `wowperf keys purge" in drawn.output
     assert in_base(
         "SELECT sample_zone_id, count(*) FROM reference_runs GROUP BY 1 ORDER BY 1"
-    ) == ["46,4", "47,4"]
+    ) == sorted([f"{zone},4", "47,4"])
 
 
 def test_only_the_samples_of_this_character_and_specialisation_are_touched(api: KeysApi) -> None:
@@ -570,13 +594,38 @@ def test_under_a_ceiling_the_rest_is_left_and_the_next_run_goes_on(api: KeysApi)
 
 
 def test_a_ceiling_too_low_for_a_key_names_one_that_fetches_it(api: KeysApi) -> None:
+    """Said once the boards are paid for: the run that reads them is no measure of the next."""
+    first = draw("--max-points", "20")
+    assert "4 keys left for another run, under --max-points 20: the same command" in first.output
+
     low = draw("--max-points", "20")
 
     assert "4 keys left: no key fits under --max-points 20" in low.output
     enough = re.search(r"about (\d+) would fetch one", low.output)
     assert enough is not None and int(enough[1]) < FIRST_KEY_CEILING
+    assert "0 keys loaded" in draw("--max-points", str(int(enough[1]) - 2)).output
 
     assert "1 key loaded" in draw("--max-points", enough[1]).output
+
+
+def test_a_run_that_spent_on_the_boards_is_gone_on_from_under_the_same_ceiling(
+    api: KeysApi,
+) -> None:
+    first = draw("--max-points", "44")
+
+    assert "0 keys loaded" in first.output
+    assert "4 keys left for another run, under --max-points 44: the same command" in first.output
+    assert "1 key loaded" in draw("--max-points", "44").output
+
+
+def test_a_board_that_is_read_at_every_run_is_no_step_further(api: KeysApi) -> None:
+    """A sample that came up short reads its board again: the next run has no more to spend."""
+    api.boards["EU"] = api.boards["EU"][:1]
+    draw("--max-points", "20")
+
+    again = draw("--max-points", "20")
+
+    assert "3 keys left: no key fits under --max-points 20" in again.output
 
 
 def test_a_key_a_ceiling_stopped_partway_is_left_and_not_complained_of(api: KeysApi) -> None:
@@ -638,12 +687,52 @@ def test_the_ceiling_named_reads_the_boards_left(api: KeysApi) -> None:
 
 def test_the_ceiling_named_for_a_key_has_room_for_the_boards_left(api: KeysApi) -> None:
     api.cost = 1.3  # a report's lists and a whole key then cost about what real ones do
-    first = draw("--max-points", "11")
+    write_samples(SAMPLES, [a_sample(KeyId("near0", FIRST), KeyId("near1", FIRST))])
+    first = draw("--max-points", "10")
     assert "1 sample left to draw" in first.output
     enough = re.search(r"about (\d+) would fetch one", first.output)
     assert enough is not None, first.output
 
     assert "1 key loaded" in draw("--max-points", enough[1]).output
+
+
+def test_a_ceiling_under_every_board_ends_as_a_failure(api: KeysApi) -> None:
+    stopped = draw("--max-points", "9")
+
+    assert "2 samples left to draw, under --max-points 9" in stopped.output
+    assert "left for another run" not in stopped.output
+    assert stopped.exit_code == 1
+
+
+def test_a_run_whose_every_key_failed_ends_as_a_failure(api: KeysApi) -> None:
+    whole = api.answer
+
+    def out_of_reach(name: str, variables: dict[str, object]) -> dict[str, object]:
+        if "code" in variables:
+            raise httpx.ConnectError("the host is unreachable")
+        return whole(name, variables)
+
+    api.answer = out_of_reach  # type: ignore[method-assign]
+
+    failed = draw()
+
+    assert failed.output.count("was not fetched whole: the host is unreachable") == 4
+    assert failed.exit_code == 1
+
+
+def test_a_run_a_board_stopped_with_nothing_loaded_ends_as_a_failure(api: KeysApi) -> None:
+    keys("references", CHARACTER_URL, "--count", "1")
+    [_, best] = read_samples(SAMPLES)
+    write_samples(SAMPLES, [a_sample(KeyId("lost", 1), wanted=1), best])
+    api.gone_reports = {"lost"}
+    api.outages[("ScoreBoard", 0)] = 9
+
+    stopped = keys("references", CHARACTER_URL, "--count", "1")
+
+    assert "A board could not be read" in stopped.output
+    assert "0 keys loaded" in stopped.output
+    assert "left for another run" not in stopped.output
+    assert stopped.exit_code == 1
 
 
 @pytest.mark.parametrize(
@@ -714,7 +803,7 @@ def test_what_is_left_is_counted_without_the_keys_already_here(api: KeysApi) -> 
     left = draw("--max-points", "30")
 
     # One more player in each sample, and the first of each is here.
-    assert "2 keys left: no key fits" in left.output
+    assert "2 keys left for another run" in left.output
     assert "2 of 2 samples have all their players; 2 of their 4 keys are here" in left.output
 
 
@@ -831,11 +920,11 @@ def test_the_samples_are_counted_then_removed_and_the_character_s_keys_stay(api:
     assert [one.name for one in read_people(Path("keys-data/people.toml"))] == ["Emberkin"]
 
 
-def test_a_season_that_is_over_is_named_with_what_removes_it(api: KeysApi) -> None:
+def test_another_zone_s_samples_are_named_with_what_removes_them(api: KeysApi) -> None:
     draw()
     drawn = read_samples(SAMPLES)
-    over = [one.model_copy(update={"zone_id": 46, "encounter_id": 1}) for one in drawn]
-    write_samples(SAMPLES, [*drawn, *over])
+    others = [one.model_copy(update={"zone_id": 46, "encounter_id": 1}) for one in drawn]
+    write_samples(SAMPLES, [*drawn, *others])
 
     said = draw()
 

@@ -183,7 +183,7 @@ def classes_played(database: Path, person: Person) -> dict[str, str]:
     return {str(spec): str(class_name) for spec, class_name in rows}
 
 
-def _keys_in_base(database: Path) -> frozenset[KeyId]:
+def keys_in_base(database: Path) -> frozenset[KeyId]:
     """The keys the base holds rows of, none where there is no base."""
     if not database.exists():
         return frozenset()
@@ -197,24 +197,6 @@ def _keys_in_base(database: Path) -> frozenset[KeyId]:
     return frozenset(KeyId(code, fight_id) for code, fight_id in rows)
 
 
-def base_names(database: Path, keys: Collection[KeyId]) -> bool:
-    """Whether the base says anything of one of these keys: its rows, or who it is kept for."""
-    if not keys or not database.exists():
-        return False
-    con = open_question(database)
-    try:
-        rows = con.execute(
-            "SELECT report_code, fight_id FROM keys "
-            "UNION SELECT report_code, fight_id FROM people_keys "
-            "UNION SELECT report_code, fight_id FROM reference_keys"
-        ).fetchall()
-    except duckdb.Error as error:
-        raise StoreError(f"Reading the keys of {database} failed: {error}") from error
-    finally:
-        con.close()
-    return not frozenset(keys).isdisjoint(KeyId(code, fight_id) for code, fight_id in rows)
-
-
 def keys_to_load(
     database: Path, files: RawFiles, people: Sequence[Person], samples: Sequence[Sample],
     fetched: Collection[KeyId], left: Collection[KeyId],
@@ -224,7 +206,7 @@ def keys_to_load(
     what it lacks; but for those left under a ceiling, and for one that neither the base, nor
     anybody of `people`, nor a sample holds. A failed key the base holds stays there as it is:
     read again, one whose bounds moved would lose its rows until it is fetched whole."""
-    in_base = _keys_in_base(database)
+    in_base = keys_in_base(database)
     found = frozenset(fetched) | (frozenset(keys_held(files)) - in_base)
     return (found & (held_by(people, samples) | in_base)) - frozenset(left)
 
