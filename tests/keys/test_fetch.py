@@ -174,6 +174,33 @@ def test_a_held_fight_list_that_could_not_be_asked_for_again_refuses_no_key(
     assert fetch(api.client(), files, ONE).refused == ()
 
 
+@pytest.mark.parametrize(
+    ("error", "refused"),
+    [
+        (None, True), (WclError("This report has been archived"), True),
+        (httpx.ConnectError("the host is unreachable"), False),
+    ],
+)
+def test_a_key_the_held_fight_list_does_not_have_is_refused_unless_the_network_kept_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception | None, refused: bool
+) -> None:
+    """Nothing of the key is on disk, so nothing paid for goes with it. A list the network kept
+    from being asked for again may lack a key the report has."""
+    api, files, absent = KeysApi(), files_under(tmp_path), KeyId(CODE, 77)
+    if error is not None:
+        growing(api)
+    fetch(api.client(), files, ONE)
+    api.asked.clear()
+    if error is not None:
+        answering(monkeypatch, api, "Fights", error)
+
+    fetched = fetch(api.client(), files, absent)
+
+    assert names(api) == ([] if error is None else ["Fights"])
+    assert [key for key, _ in fetched.failed] == [absent]
+    assert fetched.refused == ((absent,) if refused else ())
+
+
 def test_a_key_whose_one_missing_stream_comes_back_with_no_report_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

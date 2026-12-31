@@ -195,6 +195,31 @@ def test_a_character_under_the_last_page_of_the_board_has_no_sample_at_their_lev
     assert (reports("level"), reports("best")) == ([], ["best0", "best1"])
 
 
+def test_a_sample_with_no_player_is_drawn_around_the_score_of_today(api: KeysApi) -> None:
+    api.boards["EU"] = [board_row(n, 900.0 - n / 5, code=f"near{n}") for n in range(2_001)]
+    draw()
+    assert reports("level") == []
+    api.ranks[0]["score"] = 600.0
+
+    draw()
+
+    assert reports("level") == ["near1500", "near1499"]
+    assert in_base("SELECT kind, score, missing FROM samples ORDER BY 1") == [
+        "best,460.0,NULL", "level,600.0,NULL",
+    ]
+
+
+def test_a_sample_with_players_is_completed_around_its_own_score(api: KeysApi) -> None:
+    api.boards["EU"] = [board_row(n, 500.0 - n, code=f"near{n}") for n in range(90)]
+    draw()
+    api.ranks[0]["score"] = 480.0
+
+    keys("references", CHARACTER_URL, "--count", "4")
+
+    assert reports("level") == ["near40", "near39", "near41", "near38"]
+    assert {one.score for one in read_samples(SAMPLES)} == {460.0}
+
+
 def test_neither_the_character_nor_a_key_they_were_in_is_drawn(api: KeysApi) -> None:
     api.boards["EU"] += [
         board_row(3, 460.0, code=CODE), board_row(4, 460.0, name="Emberkin", server="Argent Dawn"),
@@ -216,6 +241,147 @@ def test_a_larger_count_adds_to_the_sample_and_a_smaller_one_takes_nobody_out(
     smaller = keys("references", CHARACTER_URL, "--count", "1")
     assert reports("level") == ["near1", "near0"]
     assert "at their level: 2 of 2 players" in smaller.output
+
+
+def test_a_smaller_count_does_not_make_a_short_sample_whole(api: KeysApi) -> None:
+    api.boards["EU"] = api.boards["EU"][:2]
+    keys("references", CHARACTER_URL, "--count", "3")
+
+    smaller = keys("references", CHARACTER_URL, "--count", "1")
+
+    assert "short: Den of Nalorakk +16, at their level: 2 of 3 players" in smaller.output
+    assert in_base("SELECT kind, wanted, held FROM samples ORDER BY 1") == ["best,3,3", "level,3,2"]
+
+
+def test_a_reference_in_a_report_of_one_s_own_is_fetched_again_without_its_healing(
+    api: KeysApi,
+) -> None:
+    api.started = int(time.time() * 1000) - 2 * HOUR_MS  # the report can still grow
+    Path(f"keys-data/raw/{CODE}/Fights.json.gz").unlink()
+    api.boards["EU"] = [board_row(1, 460.1, code=CODE, fight_id=44)]
+    api.fights.append(fight(44, 5 * HOUR_MS, 16))
+    draw()
+    assert reports("level") == [CODE]
+    api.asked.clear()
+    for one in (api.fights[0], api.fights[2]):
+        one["endTime"] += 1_000
+
+    added = keys("add", CHARACTER_URL)
+
+    assert ("Deaths", 44) in api.asked
+    assert [one for one in api.asked if one[0] == "Healing"] == [("Healing", FIRST)]
+    assert "loaded without" not in added.output
+
+
+def test_a_reference_that_becomes_a_key_of_one_s_own_is_given_its_healing(api: KeysApi) -> None:
+    draw()
+    assert api.count("Healing") == 0
+    api.ranks.append(api.rank(FIRST, 16, 9 * HOUR_MS, code="near1"))
+
+    added = keys("add", CHARACTER_URL)
+
+    assert api.count("Healing") == 1
+    assert "loaded without" not in added.output
+
+
+def test_a_player_whose_fight_the_held_list_does_not_have_gives_their_place(
+    api: KeysApi,
+) -> None:
+    """The report is one of the character's own, and its list can no longer change."""
+    api.boards["EU"] = [board_row(8, 460.1, code=CODE, fight_id=77), *api.boards["EU"]]
+
+    drawn = draw()
+
+    assert f"{CODE}/77 could not be read, and its player was left" in drawn.output
+    assert reports("level") == ["near1", "near0"]
+    assert files_under(Path("keys-data")).fight_ids(CODE) == (FIRST, SECOND)
+
+
+@pytest.mark.parametrize("refusal", ["our reader", "a report gone"])
+def test_a_key_refused_leaves_both_samples_and_both_are_completed(
+    api: KeysApi, monkeypatch: pytest.MonkeyPatch, refusal: str
+) -> None:
+    api.boards["EU"].insert(0, board_row(9, 461.0, code="best0", name="Stonewake"))
+    if refusal == "our reader":
+        unreadable(monkeypatch, ["best0"], IngestError("no such actor"))
+    else:
+        api.gone_reports = {"best0"}
+
+    drawn = draw()
+
+    assert drawn.output.count(f"best0/{FIRST} could not be read, and its player was left") == 1
+    assert (reports("level"), reports("best")) == (["near1", "near0"], ["best1", "best2"])
+    assert "2 of 2 samples have all their players; 4 of their 4 keys are here" in drawn.output
+    assert in_base("SELECT unreadable, held, loaded FROM samples") == ["1,2,2", "1,2,2"]
+    assert "best0" not in on_disk()
+
+
+def lost_from_both(api: KeysApi) -> None:
+    """One player in both samples, drawn by a run stopped before their key, gone since."""
+    lost = KeyId("lost", 1)
+    write_samples(SAMPLES, [
+        a_sample(lost, wanted=1), a_sample(lost, kind="best", wanted=1),
+    ])
+    api.gone_reports = {"lost"}
+
+
+def test_a_ceiling_met_while_two_samples_lose_a_player_names_both(api: KeysApi) -> None:
+    lost_from_both(api)
+
+    stopped = keys("references", CHARACTER_URL, "--count", "1", "--max-points", "10")
+
+    assert api.count("ScoreBoard") == 0
+    assert "2 samples left to draw, under --max-points 10" in stopped.output
+    assert in_base("SELECT held, unreadable, missing FROM samples") == [
+        "0,1,no player drawn has a key that could be read"
+    ] * 2
+
+
+def test_a_sample_short_of_a_board_already_read_waits_for_none(api: KeysApi) -> None:
+    api.boards["EU"] = []
+    write_samples(SAMPLES, [a_sample(KeyId("lost", 1), kind="best", wanted=1)])
+    api.gone_reports = {"lost"}
+
+    stopped = keys("references", CHARACTER_URL, "--count", "1", "--max-points", "11")
+
+    assert (api.count("ScoreBoard"), api.count("Fights")) == (1, 1)
+    assert "1 sample left to draw, under --max-points 11" in stopped.output
+
+
+def test_no_board_is_read_for_a_player_lost_once_a_key_does_not_fit(api: KeysApi) -> None:
+    write_samples(SAMPLES, [
+        a_sample(KeyId("lost", 1), KeyId("near0", FIRST)),
+        a_sample(KeyId("best0", FIRST), kind="best", wanted=1),
+    ])
+    api.gone_reports = {"lost"}
+
+    left = keys("references", CHARACTER_URL, "--count", "1", "--max-points", "30")
+
+    assert reports("level") == ["near0"]
+    assert "2 keys left" in left.output
+    assert api.count("ScoreBoard") == 0
+
+
+def test_a_board_that_fails_while_two_samples_lose_a_player_is_the_last_one_asked_for(
+    api: KeysApi,
+) -> None:
+    lost_from_both(api)
+    api.outages[("ScoreBoard", 0)] = 1
+
+    stopped = keys("references", CHARACTER_URL, "--count", "1")
+
+    assert "A board could not be read: the query failed" in stopped.output
+    assert api.count("ScoreBoard") == 1
+
+
+def test_a_place_taken_again_leaves_no_reason_behind(api: KeysApi) -> None:
+    lost_from_both(api)
+
+    keys("references", CHARACTER_URL, "--count", "1")
+
+    # The player lost and the first of the world's board have one name: neither is drawn again.
+    assert (reports("level"), reports("best")) == (["near1"], ["best1"])
+    assert in_base("SELECT DISTINCT missing FROM samples") == ["NULL"]
 
 
 def test_a_player_whose_report_cannot_be_read_gives_their_place_to_the_next(api: KeysApi) -> None:
@@ -472,7 +638,9 @@ def test_players_are_replaced_no_further_than_the_sample_s_own_size(api: KeysApi
     drawn = draw()
 
     # Two drawn, two in their place, and no more once those are lost too.
-    assert "0 of 2 players, 4 passed over, unreadable" in drawn.output
+    assert (
+        "0 of 2 players, 4 passed over, unreadable: no player drawn has a key that could be read"
+    ) in drawn.output
 
 
 def test_an_empty_board_is_a_sample_missing_with_why(api: KeysApi) -> None:
@@ -485,6 +653,53 @@ def test_an_empty_board_is_a_sample_missing_with_why(api: KeysApi) -> None:
     assert in_base("SELECT kind, missing FROM samples WHERE missing IS NOT NULL") == [
         "level,the board holds no key with a public log"
     ]
+
+
+def test_a_board_of_their_own_keys_alone_is_a_sample_missing_with_why(api: KeysApi) -> None:
+    api.boards["EU"] = [board_row(1, 460.1, code=CODE)]
+
+    drawn = draw()
+
+    why = "every row read on the board is the character's own, or of a key they were in"
+    assert f"at their level: 0 of 2 players: {why}" in drawn.output
+    assert in_base("SELECT missing FROM samples WHERE kind = 'level'") == [f'"{why}"']
+
+
+def test_a_malformed_board_is_refused_by_name_and_keeps_what_was_drawn(api: KeysApi) -> None:
+    del api.boards[None][1]["duration"]
+
+    failed = draw()
+
+    assert failed.exit_code == 1
+    assert "no readable `duration`" in failed.output
+    assert "Rate limit" in failed.output
+    assert (reports("level"), reports("best")) == (["near1", "near0"], [])
+
+
+@pytest.mark.parametrize("ask", [False, True])
+def test_a_best_key_of_a_lower_level_is_said_with_why_the_samples_go(
+    api: KeysApi, ask: bool
+) -> None:
+    """The log of the +16 they were drawn at is no longer public."""
+    draw()
+    api.ranks[0]["report"] = None
+
+    drawn = draw(*(("--ask",) if ask else ()))
+
+    assert "2 samples were drawn at another key level: 4 keys go with them" in drawn.output
+    assert drawn.output.count(
+        "Den of Nalorakk: their best key kept is now a +15, and its samples were drawn at +16: no "
+        "+16 kept is ranked with a public log any longer"
+    ) == 1
+
+
+def test_a_lower_key_that_scores_more_is_said_without_a_log_gone(api: KeysApi) -> None:
+    draw()
+    api.ranks[1]["score"] = 470.0
+
+    drawn = draw()
+
+    assert "their best key kept is now a +15, and its samples were drawn at +16\n" in drawn.output
 
 
 def test_a_climb_draws_the_dungeon_again_and_the_old_players_go(api: KeysApi) -> None:
@@ -502,6 +717,7 @@ def test_a_climb_draws_the_dungeon_again_and_the_old_players_go(api: KeysApi) ->
 
     assert climbed.exit_code == 0, climbed.output
     assert "2 samples were drawn at another key level: 4 keys go with them" in climbed.output
+    assert "their best key kept is now" not in climbed.output
     assert {one.keystone_level for one in read_samples(SAMPLES)} == {17}
     assert on_disk() == [CODE, "best0", "higher"]
     assert in_base("SELECT DISTINCT report_code FROM keys ORDER BY 1") == [CODE, "best0", "higher"]

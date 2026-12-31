@@ -18,7 +18,15 @@ from wowperf.keys.draw import Start, nearest_first, usable
 from wowperf.keys.fetch import fetch_keys
 from wowperf.keys.people import KeyId, Person
 from wowperf.keys.raw import is_fetched
-from wowperf.keys.samples import Kind, Sample, held_by, only_references, put, reference
+from wowperf.keys.samples import (
+    Kind,
+    Reference,
+    Sample,
+    held_by,
+    only_references,
+    put,
+    reference,
+)
 from wowperf.storage.budget import CeilingReached, Client
 from wowperf.storage.files import RawFiles
 
@@ -34,6 +42,9 @@ SPARE = 3
 one that cannot be read."""
 
 KINDS: tuple[Kind, ...] = ("level", "best")
+
+ONLY_THEIRS = "every row read on the board is the character's own, or of a key they were in"
+NONE_READABLE = "no player drawn has a key that could be read"
 
 STOPS = (CeilingReached, WclError, httpx.HTTPError)
 """What stops a board from being read, and no fault of ours."""
@@ -55,14 +66,33 @@ class Drawing:
         self._own = own
         self._rows: Iterator[BoardRow] | None = None
         self._lost: list[BoardRow] = []
+        self._no_rows = sample.missing
 
     @property
     def read(self) -> bool:
         """Whether its board was read."""
         return self._rows is not None
 
+    @property
+    def short(self) -> bool:
+        return len(self.sample.references) < self.sample.wanted
+
+    @property
+    def gave_up(self) -> bool:
+        """Whether more players were lost than are wanted, so that no more are drawn."""
+        return len(self._lost) > self.sample.wanted
+
+    def _hold(self, references: tuple[Reference, ...], unreadable: int) -> None:
+        """Have the sample hold these players, and say why where there is none."""
+        missing = self._no_rows
+        if not references and not missing:
+            missing = NONE_READABLE if unreadable else ONLY_THEIRS
+        self.sample = self.sample.model_copy(update={
+            "references": references, "unreadable": unreadable, "missing": missing,
+        })
+
     def _read(self) -> Sequence[BoardRow]:
-        """The rows in the order they are taken, saying in the sample why there are none."""
+        """The rows in the order they are taken, keeping why there are none."""
         wanted, missing = self.sample.wanted * SPARE, ""
         rows: Sequence[BoardRow] | None
         if self.sample.kind == "best":
@@ -77,40 +107,38 @@ class Drawing:
             )
         elif not rows:
             missing = "the board holds no key with a public log"
-        # The board is walked from its start again, over whoever an earlier run could not read.
-        self.sample = self.sample.model_copy(
-            update={"missing": missing, "unreadable": len(self._lost)}
-        )
+        self._no_rows = missing
         if self.sample.kind == "best":
             return rows or ()
         return nearest_first(rows or (), self._start)
 
     def fill(self, today: date) -> None:
         """Take players until the sample has as many as wanted, or the rows read hold no more."""
-        short = self.sample.wanted - len(self.sample.references)
-        if short <= 0:
+        if not self.short:
             return
         if self._rows is None:
             self._rows = usable(
                 self._read(), self._person, self._own,
                 [*(one.row for one in self.sample.references), *self._lost],
             )
-        found = tuple(reference(row, today) for row in islice(self._rows, short))
-        self.sample = self.sample.model_copy(
-            update={"references": (*self.sample.references, *found)}
-        )
+        held = self.sample.references
+        found = islice(self._rows, self.sample.wanted - len(held))
+        # The board is walked from its start in each run, over whoever an earlier one could not
+        # read: they are counted once.
+        self._hold((*held, *(reference(row, today) for row in found)), len(self._lost))
 
-    def drop(self, keys: Collection[KeyId]) -> None:
+    def drop(self, keys: Collection[KeyId]) -> bool:
         """Leave out the players whose key was refused, count them, and draw none of them
-        again."""
-        lost = [one.row for one in self.sample.references if one.key in keys]
-        self._lost += lost
-        self.sample = self.sample.model_copy(update={
-            "references": tuple(
-                one for one in self.sample.references if one.key not in keys
-            ),
-            "unreadable": self.sample.unreadable + len(lost),
-        })
+        again. Whether there was one."""
+        held = self.sample.references
+        lost = [one.row for one in held if one.key in keys]
+        if lost:
+            self._lost += lost
+            self._hold(
+                tuple(one for one in held if one.key not in keys),
+                self.sample.unreadable + len(lost),
+            )
+        return bool(lost)
 
 
 def compared_spec(
@@ -156,13 +184,41 @@ def notices(
             )
 
 
+def descents(
+    replaced: Iterable[Sample], kept: Sequence[RankedRun], best: Mapping[int, Start]
+) -> Iterator[str]:
+    """Why samples of a higher key level than the character's best one now are drawn again, by
+    dungeon. `replaced` are the samples that go, `kept` the keys kept that are still ranked, and
+    `best` is `starts`'."""
+    went = dict.fromkeys(
+        (one.dungeon, one.encounter_id, one.spec, one.keystone_level) for one in replaced
+    )
+    for dungeon, encounter_id, spec, level in went:
+        now = best[encounter_id].keystone_level
+        if now >= level:
+            continue
+        ranked = any(
+            (run.encounter_id, run.spec, run.keystone_level) == (encounter_id, spec, level)
+            for run in kept
+        )
+        why = "" if ranked else f": no +{level} kept is ranked with a public log any longer"
+        yield (
+            f"{dungeon}: their best key kept is now a +{now}, and its samples were drawn at "
+            f"+{level}{why}"
+        )
+
+
 def drawings(
     ask: Execute, person: Person, zone: Zone, class_name: str, spec: str,
     starts: Mapping[int, Start], ranked: Sequence[RankedRun], samples: Sequence[Sample],
     count: int,
 ) -> list[Drawing]:
     """Both samples of each dungeon the character has a best key in, as `samples` holds them at
-    the level of that key, or empty. Nothing is asked for yet."""
+    the level of that key, or empty. Nothing is asked for yet.
+
+    One that holds players is completed around the score they were drawn at, and one that holds
+    none is drawn around the score of today. A smaller `count` leaves what it wanted, so that a
+    sample that came up short still says so."""
     held = {(one.slot, one.keystone_level): one for one in samples}
     found = []
     for dungeon in zone.dungeons:
@@ -179,13 +235,14 @@ def drawings(
             )
             begun = held.get((empty.slot, empty.keystone_level))
             sample = begun or empty
+            score = sample.score if sample.references else start.score
             board = Board(
                 ask, dungeon.encounter_id, start.keystone_level, class_name, spec,
                 person.region if kind == "level" else None,
             )
             found.append(Drawing(
-                sample.model_copy(update={"wanted": max(count, len(sample.references))}),
-                start, board, person, own, begun=begun is not None,
+                sample.model_copy(update={"wanted": max(count, sample.wanted), "score": score}),
+                start._replace(score=score), board, person, own, begun=begun is not None,
             ))
     return found
 
@@ -272,7 +329,8 @@ def fetch_samples(
     answered: Callable[[], None] = lambda: None,
 ) -> Fetching:
     """Fetch the keys of these samples, one sample after another, and replace each player whose
-    key was refused by the next of the board, until more are lost than are wanted.
+    key was refused by the next of the board, in every one of these samples that holds them, until
+    a sample has lost more than it wants.
 
     Whatever fails, a key of `loaded`, those the base holds, stays in its sample with its rows and
     its answers: a report archived since takes nothing from what was read of it.
@@ -294,7 +352,6 @@ def fetch_samples(
     refused: dict[KeyId, str] = {}
     stopped: Exception | None = None
     for drawing in drawn:
-        replaced = 0
         while True:
             asked = [
                 one.key for one in drawing.sample.references
@@ -318,14 +375,13 @@ def fetch_samples(
             faulty |= {key for key, _ in fetched.failed if key in asked and key not in lost}
             if not lost:
                 break
-            drawing.drop(lost)
-            replaced += len(lost)
-            if replaced <= drawing.sample.wanted and not left:
-                try:
-                    drawing.fill(today)
-                except STOPS as error:
-                    stopped = error
-            standing = put(standing, drawing.sample)
+            for one in [one for one in drawn if one.drop(lost)]:
+                if not (one.gave_up or left or stopped):
+                    try:
+                        one.fill(today)
+                    except STOPS as error:
+                        stopped = error
+                standing = put(standing, one.sample)
             for key in lost - held_by(people, standing):
                 files.remove_fight(*key)
             write(standing)

@@ -61,9 +61,9 @@ class Fetched(NamedTuple):
     """What a fetch did, key by key: those whole on disk, but for the healing of those in
     `unhealed`, those left out under a ceiling, and those that failed, with why. `renewed`
     are those of the first that got an answer in this run, and `refused` those of the last that
-    Warcraft Logs refused, or whose answers of this run the ingest did (`IngestError`): any other
-    failure, of the network, of our own code or over what was here before, says nothing of the
-    key."""
+    Warcraft Logs refused, or that the ingest did (`IngestError`) over an answer of this run or
+    with nothing of the key on disk: any other failure, of the network, of our own code or over
+    what was here before, says nothing of the key."""
 
     here: tuple[KeyId, ...]
     left: tuple[KeyId, ...]
@@ -254,7 +254,8 @@ def _moved(
 class _ReportLists:
     """Each report's fight list, read once a run. Where it cannot be asked for, as of a report
     gone or archived, the list held of it is read; with none held, every key of it fails without
-    the report being asked for again."""
+    the report being asked for again. `unreached` holds the reports whose list the network kept
+    from being asked for again: the one held may lack a key the report has."""
 
     def __init__(
         self,
@@ -269,6 +270,7 @@ class _ReportLists:
         self._now = now
         self._read: dict[str, tuple[list[dict[str, Any]], bool]] = {}
         self._unreadable: dict[str, IngestError | WclError | httpx.HTTPError] = {}
+        self.unreached: set[str] = set()
 
     def of(self, report_code: str) -> tuple[list[dict[str, Any]], bool, list[KeyId]]:
         """The report's fights, whether this run was given them and, the first time they are
@@ -290,6 +292,8 @@ class _ReportLists:
             if held is None:
                 self._unreadable[report_code] = error
                 raise
+            if isinstance(error, httpx.HTTPError):
+                self.unreached.add(report_code)
             self._say(
                 f"{report_code}: going on with the fight list held, since the report's could "
                 f"not be read: {error}"
@@ -361,9 +365,13 @@ def fetch_keys(
             continue
         except UNREADABLE as error:
             failed.append((key, why(error, files, key)))
-            # Over what was here before, the ingest's refusal may be a fault of our own.
+            # Over what was here before, the ingest's refusal may be a fault of our own. With
+            # nothing of the key here, nothing paid for is lost by taking its word.
+            nothing_here = (
+                key.report_code not in lists.unreached and not files.directory(*key).is_dir()
+            )
             if isinstance(error, WclError) or (
-                isinstance(error, IngestError) and (given or key in asked)
+                isinstance(error, IngestError) and (given or key in asked or nothing_here)
             ):
                 refused.append(key)
             continue

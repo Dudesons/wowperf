@@ -58,10 +58,10 @@ def reference(row: BoardRow, drawn: date) -> Reference:
 class Sample(_Strict):
     """One sample of one character: at one dungeon, one key level and one specialisation.
 
-    `score` is the character's own when it was first drawn, and `wanted` how many players were
-    asked for. `unreadable` counts those drawn whose key was refused before the base held it, and
-    who were replaced where the board held another. `missing` says why the sample could not be
-    drawn."""
+    `score` is the character's own when its first players were drawn, and `wanted` the most
+    players ever asked for. `unreadable` counts those drawn whose key was refused before the base
+    held it, and who were replaced where the board held another. `missing` says why the board
+    gave nobody, or why none it gave is held: a sample with no player always says it."""
 
     region: str
     realm: str

@@ -85,6 +85,8 @@ from wowperf.domain.character.model import (
     CharacterSubject,
     ChosenRun,
     FailedRun,
+    RankedRun,
+    Zone,
 )
 from wowperf.domain.character.patterns import (
     CHARACTER_FINDINGS_ARE_RANKED_NOT_ADDITIVE,
@@ -184,12 +186,13 @@ from wowperf.keys.references import (
     Draw,
     Fetching,
     compared_spec,
+    descents,
     draw,
     drawings,
     fetch_samples,
     notices,
 )
-from wowperf.keys.samples import Sample, read_samples, write_samples
+from wowperf.keys.samples import Sample, only_references, read_samples, write_samples
 from wowperf.keys.streams import KEY_POINTS
 from wowperf.keys.tables import open_question as open_keys
 from wowperf.keys.tables import relations as key_relations
@@ -295,6 +298,7 @@ from wowperf.storage.budget import (
     IN_HAND,
     Capped,
     CeilingReached,
+    Client,
     spent,
     wait_for_reserve,
 )
@@ -5572,6 +5576,17 @@ def _keys_held(data_dir: Path) -> _KeysHeld:
     )
 
 
+def _ranked_keys(
+    client: Client, ref: CharacterRef, zone_id: int
+) -> tuple[Zone, tuple[RankedRun, ...]]:
+    """A Mythic+ zone, and every key the character is ranked for in its dungeons."""
+    zone = build_zone(client.execute(ZONE_QUERY, {"zoneId": zone_id}))
+    require_mythic_plus(zone)
+    query = character_runs_query([one.encounter_id for one in zone.dungeons])
+    asked = {"name": ref.name, "serverSlug": ref.realm, "serverRegion": ref.region}
+    return zone, build_ranked_runs(client.execute(query, asked), zone.dungeons)
+
+
 def _echo_loaded(summary: KeysLoaded) -> None:
     """Say how many keys the base read, and name each it left out or read without a stream."""
     typer.echo(f"{quantity(len(summary.loaded), 'key', 'keys')} loaded")
@@ -5675,15 +5690,7 @@ def keys_add(
             open_keys(kept.database).close()
         client = build_client()
         client.rate_limit()  # opens the ledger that _quota_sentence sums
-        found_zone = build_zone(client.execute(ZONE_QUERY, {"zoneId": zone_id}))
-        require_mythic_plus(found_zone)
-        query = character_runs_query([one.encounter_id for one in found_zone.dungeons])
-        ranked = build_ranked_runs(
-            client.execute(
-                query, {"name": ref.name, "serverSlug": ref.realm, "serverRegion": ref.region}
-            ),
-            found_zone.dungeons,
-        )
+        found_zone, ranked = _ranked_keys(client, ref, zone_id)
         chosen = choose_keys(ranked, level)
         if not chosen.keys:
             raise ValueError(
@@ -5718,6 +5725,7 @@ def keys_add(
         fetched = fetch_keys(
             capped, kept.files, [one.key for one in chosen.keys], reserve=reserve, say=say,
             answered=lambda: answers.append(None),
+            unhealed=only_references(people, kept.samples),
         )
         loading = keys_to_load(
             kept.database, kept.files, people, kept.samples, fetched.here, fetched.left
@@ -5821,6 +5829,29 @@ def _echo_standing(
         typer.echo(f"  short: {_describe(one)}")
 
 
+def _echo_rest(
+    done: Draw, fetched: Fetching, max_points: float | None, run_spent: float, answered: bool
+) -> int:
+    """Say what is left for another run, samples to draw and keys to fetch, and give how many of
+    the first a ceiling left. `answered` says that a key got an answer in this run."""
+    capped = isinstance(fetched.stopped, CeilingReached)
+    halted = fetched.stopped is not None and not capped
+    # Under a ceiling met while players were replaced, the samples still short of some without
+    # their board read wait for it too.
+    waiting = sum(one.short and not one.read for one in done.drawn) if capped else 0
+    undrawn = len(done.undrawn) + waiting
+    _echo_undrawn(undrawn, max_points, run_spent)
+    # A board read for a sample now whole is paid for once: the next run has that much more to
+    # spend. One that came up short is read again at every run.
+    paid = any(one.read and not one.short for one in done.drawn)
+    # A run with more room reads the boards left, then a report's lists, before it fetches a key.
+    before = undrawn * BOARD_POINTS + LIST_POINTS if undrawn else 0.0
+    _echo_left(
+        len(fetched.left), max_points, answered or halted or paid, run_spent + before, first=0.0
+    )
+    return undrawn
+
+
 @keys_app.command("references")
 def keys_references(
     ctx: typer.Context,
@@ -5880,15 +5911,7 @@ def keys_references(
         client = build_client()
         client.rate_limit()  # opens the ledger that _quota_sentence sums
         capped = client if max_points is None else Capped(client, max_points)
-        found_zone = build_zone(capped.execute(ZONE_QUERY, {"zoneId": zone_id}))
-        require_mythic_plus(found_zone)
-        ranked = build_ranked_runs(
-            capped.execute(
-                character_runs_query([one.encounter_id for one in found_zone.dungeons]),
-                {"name": ref.name, "serverSlug": ref.realm, "serverRegion": ref.region},
-            ),
-            found_zone.dungeons,
-        )
+        found_zone, ranked = _ranked_keys(capped, ref, zone_id)
         holds = frozenset(person.keys[zone_id])
         mine = [one for one in ranked if (one.report_code, one.fight_id) in holds]
         played = compared_spec(ranked, mine, spec)
@@ -5912,8 +5935,11 @@ def keys_references(
             ),
             today,
         )
-        gone = dropping(kept.people, kept.samples, person, done.replaced(kept.samples))
+        replaced = done.replaced(kept.samples)
+        gone = dropping(kept.people, kept.samples, person, replaced)
         _echo_drawn(done, gone)
+        for line in descents(replaced, mine, best):
+            say(line)
         for other in sorted({
             one.zone_id for one in kept.samples if one.is_for(person) and one.zone_id != zone_id
         }):
@@ -5953,18 +5979,7 @@ def keys_references(
     _echo_loaded(summary)
     _echo_failed(fetched, summary)
     _echo_standing(done, fetched, kept.files, loaded)
-    halted = fetched.stopped is not None and not isinstance(fetched.stopped, CeilingReached)
-    undrawn = len(done.undrawn) + (fetched.stopped is not None and not halted)
-    _echo_undrawn(undrawn, max_points, spent(client))
-    # A board read for a sample now whole is paid for once: the next run has that much more to
-    # spend. One that came up short is read again at every run.
-    paid = any(one.read and len(one.sample.references) >= one.sample.wanted for one in done.drawn)
-    # A run with more room reads the boards left, then a report's lists, before it fetches a key.
-    before = undrawn * BOARD_POINTS + LIST_POINTS if undrawn else 0.0
-    _echo_left(
-        len(fetched.left), max_points, bool(answers) or halted or paid, spent(client) + before,
-        first=0.0,
-    )
+    undrawn = _echo_rest(done, fetched, max_points, spent(client), bool(answers))
     _echo_spent(client)
     if not summary.loaded and (fetched.left or undrawn or fetched.unfetched or fetched.refused):
         raise typer.Exit(1)
