@@ -134,7 +134,8 @@ class KeysApi:
     whose table comes back null. `gone` answers a null report, as one not found or not accessible
     does; an archived one fails its query with an error instead, and `gone_reports` names those of
     one report alone. `ranks` is what the character's rankings hold, by dungeon. `boards` holds
-    the rows of each score board, best first, by region, None being the world's."""
+    the rows of each score board, best first, by region, None being the world's, and gives them
+    a hundred a page."""
 
     def __init__(self) -> None:
         self.asked: list[tuple[str, int]] = []
@@ -167,6 +168,11 @@ class KeysApi:
         """The `data` block of one operation."""
         if "code" in variables and (self.gone or variables["code"] in self.gone_reports):
             return {"reportData": {"report": None}}
+        board = [
+            row for row in self.boards.get(variables.get("serverRegion"), ())
+            if row["bracketData"] == variables.get("bracket", 0) + 1
+        ]
+        page = 100 * variables.get("page", 1)
         of_fight = {one["id"]: one["startTime"] for one in self.fights}
         start = of_fight.get(variables.get("fightId"), 0)
         whole: dict[str, Callable[[], dict[str, Any]]] = {
@@ -225,10 +231,8 @@ class KeysApi:
                 "id": 1, "hidden": False, "e12660": {"ranks": self.ranks},
             }}},
             "ScoreBoard": lambda: {"worldData": {"encounter": {"characterRankings": {
-                "page": variables["page"], "hasMorePages": False, "rankings": [
-                    row for row in self.boards[variables["serverRegion"]]
-                    if row["bracketData"] == variables["bracket"] + 1
-                ],
+                "page": variables["page"], "hasMorePages": len(board) > page,
+                "rankings": board[page - 100:page],
             }}}},
             "RateLimit": dict,
         }
