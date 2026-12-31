@@ -74,6 +74,17 @@ def test_each_rank_becomes_a_ranked_run_of_its_dungeon() -> None:
     )
 
 
+def test_a_rank_that_gives_a_score_keeps_it() -> None:
+    rank = {**a_rank(18, "aBc123XyZ", 7, 2000), "score": 457.5}
+    payload = {"characterData": {"character": {
+        "id": 1, "hidden": False, "e101": {"ranks": [rank]}, "e102": None,
+    }}}
+
+    [run] = build_ranked_runs(payload, DUNGEONS)
+
+    assert run.score == 457.5
+
+
 def test_a_dungeon_with_no_ranks_contributes_nothing() -> None:
     payload = {
         "characterData": {"character": {"id": 1, "hidden": False, "e101": None, "e102": None}}

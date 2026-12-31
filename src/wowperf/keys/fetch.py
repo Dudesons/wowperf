@@ -2,8 +2,9 @@
 # ABOUTME: A report's lists are asked for again while it can grow; affixes never fail a key.
 
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any, NamedTuple
 
 import httpx
@@ -19,6 +20,7 @@ from wowperf.adapters.wcl.queries import (
     AFFIXES_QUERY,
     AURA_TABLE_QUERY,
     FIGHTS_QUERY,
+    HEALING_QUERY,
     RESURRECTS_QUERY,
 )
 from wowperf.adapters.wcl.repository import event_variables
@@ -56,12 +58,18 @@ def _utc_now() -> datetime:
 
 
 class Fetched(NamedTuple):
-    """What a fetch did, key by key: those whole on disk, those left out under a ceiling, and
-    those that failed, with why."""
+    """What a fetch did, key by key: those whole on disk, but for the healing of those in
+    `unhealed`, those left out under a ceiling, and those that failed, with why. `renewed`
+    are those of the first that got an answer in this run, and `refused` those of the last that
+    Warcraft Logs refused, or that the ingest did (`IngestError`) over an answer of this run or
+    with nothing of the key on disk: any other failure, of the network, of our own code or over
+    what was here before, says nothing of the key."""
 
     here: tuple[KeyId, ...]
     left: tuple[KeyId, ...]
     failed: tuple[tuple[KeyId, str], ...]
+    renewed: tuple[KeyId, ...] = ()
+    refused: tuple[KeyId, ...] = ()
 
 
 def _asking(client: Client) -> Execute:
@@ -87,18 +95,19 @@ def _asking(client: Client) -> Execute:
 
 def refresh_fight_list(
     client: Client, files: RawFiles, report_code: str, now: Callable[[], datetime]
-) -> list[dict[str, Any]]:
+) -> tuple[list[dict[str, Any]], bool]:
     """The report's fights, asked for again unless the list on disk can no longer change
-    (`growing_report.is_final`, the core's own rule). With a list that changed, the names and the
-    actors, which know nothing of what was logged since, are asked for again too: they are
-    written first, so that a run stopped between them finds the change again."""
+    (`growing_report.is_final`, the core's own rule), and whether they were. With a
+    list that changed, the names and the actors, which know nothing of what was logged since, are
+    asked for again too: they are written first, so that a run stopped between them finds the
+    change again."""
     variables = {"code": report_code}
     held = files.lookup(FIGHTS_QUERY, variables)
     entries = files.entries(report_code, None, operation(FIGHTS_QUERY))
     if held is not None and entries:
         written_at = datetime.fromisoformat(entries[0].fetched_at).timestamp()
         if is_final(held, written_at):
-            return list(held["reportData"]["report"]["fights"])
+            return list(held["reportData"]["report"]["fights"]), False
     ask = fetching(client)
 
     def fresh(query: str) -> RawEntry:
@@ -110,7 +119,7 @@ def refresh_fight_list(
         for query in (ABILITIES_QUERY, ACTORS_QUERY):
             files.replace(fresh(query))
     files.replace(listed)
-    return list(listed.payload["reportData"]["report"]["fights"])
+    return list(listed.payload["reportData"]["report"]["fights"]), True
 
 
 def refresh_affixes(
@@ -147,7 +156,7 @@ def is_here(files: RawFiles, report_code: str, fight: Mapping[str, Any]) -> bool
     return files.window(report_code, int(fight["id"])) == (window["startTime"], window["endTime"])
 
 
-def _after_the_reserve(
+def after_the_reserve(
     ask: Execute, wait: Callable[[], None], answered: Callable[[], None]
 ) -> Execute:
     """`ask`, waiting for the reserve before the first request made through it: a key that asks
@@ -175,11 +184,14 @@ def _fetch_key(
     sleep: Callable[[float], None],
     say: Callable[[str], None],
     now: Callable[[], datetime],
+    asking: Callable[[], None],
     answered: Callable[[], None],
-) -> None:
-    """Fetch one key, or what it lacks. One on disk over another window than its report now gives
-    it, or whose files say none, is fetched whole, and what it held goes with the first answers
-    that take its place."""
+    healing: bool,
+) -> int:
+    """Fetch one key, or what it lacks, and say how many answers that took. One on disk over
+    another window than its report now gives it, or whose files say none, is fetched whole, and
+    what it held goes with the first answers that take its place. `asking` is told before the
+    first request. Without `healing`, what healed a player before a death is not asked for."""
     fight_id = int(fight["id"])
 
     def named(line: str) -> None:
@@ -195,13 +207,19 @@ def _fetch_key(
             else "was fetched before its log ended"
         )
         named(f"Fight {fight_id} {found}; fetching it whole again.")
-    ask = _after_the_reserve(
-        _asking(client), lambda: wait_for_reserve(client, reserve, sleep, named), answered
-    )
+
+    def first() -> None:
+        asking()
+        wait_for_reserve(client, reserve, sleep, named)
+
+    ask = after_the_reserve(_asking(client), first, answered)
     # The affixes are `refresh_affixes`' to ask for: a key is read without them.
+    without: dict[str, str | None] = {AFFIXES_QUERY: None}
+    if not healing:
+        without[HEALING_QUERY] = None
     source = Recording(
         files, ask, now, afresh=(report_code, fight_id) if moved else None,
-        unless={AFFIXES_QUERY: None},
+        unless=without,
     )
 
     def read() -> None:
@@ -210,7 +228,7 @@ def _fetch_key(
         source(RESURRECTS_QUERY, event_variables(report_code, dict(fight)))
         read_key(source, report_code, fight_id)
 
-    record_fight(client, source, fight_id, read, sleep, named)
+    return record_fight(client, source, fight_id, read, sleep, named)
 
 
 def _moved(
@@ -236,7 +254,8 @@ def _moved(
 class _ReportLists:
     """Each report's fight list, read once a run. Where it cannot be asked for, as of a report
     gone or archived, the list held of it is read; with none held, every key of it fails without
-    the report being asked for again."""
+    the report being asked for again. `unreached` holds the reports whose list the network kept
+    from being asked for again: the one held may lack a key the report has."""
 
     def __init__(
         self,
@@ -249,19 +268,21 @@ class _ReportLists:
         self._files = files
         self._say = say
         self._now = now
-        self._read: dict[str, list[dict[str, Any]]] = {}
+        self._read: dict[str, tuple[list[dict[str, Any]], bool]] = {}
         self._unreadable: dict[str, IngestError | WclError | httpx.HTTPError] = {}
+        self.unreached: set[str] = set()
 
-    def of(self, report_code: str) -> tuple[list[dict[str, Any]], list[KeyId]]:
-        """The report's fights and, the first time it is read, the keys of it that moved."""
+    def of(self, report_code: str) -> tuple[list[dict[str, Any]], bool, list[KeyId]]:
+        """The report's fights, whether this run was given them and, the first time they are
+        read, the keys of it that moved."""
         if report_code in self._unreadable:
             raise self._unreadable[report_code]
         if report_code in self._read:
-            return self._read[report_code], []
-        fights = self._read[report_code] = self._fights(report_code)
-        return fights, _moved(self._files, report_code, fights)
+            return *self._read[report_code], []
+        fights, given = self._read[report_code] = self._fights(report_code)
+        return fights, given, _moved(self._files, report_code, fights)
 
-    def _fights(self, report_code: str) -> list[dict[str, Any]]:
+    def _fights(self, report_code: str) -> tuple[list[dict[str, Any]], bool]:
         try:
             return refresh_fight_list(self._client, self._files, report_code, self._now)
         except RateLimitExceeded:
@@ -271,11 +292,13 @@ class _ReportLists:
             if held is None:
                 self._unreadable[report_code] = error
                 raise
+            if isinstance(error, httpx.HTTPError):
+                self.unreached.add(report_code)
             self._say(
                 f"{report_code}: going on with the fight list held, since the report's could "
                 f"not be read: {error}"
             )
-            return list(held["reportData"]["report"]["fights"])
+            return list(held["reportData"]["report"]["fights"]), False
 
 
 def fetch_keys(
@@ -288,6 +311,7 @@ def fetch_keys(
     say: Callable[[str], None] = _silent,
     now: Callable[[], datetime] = _utc_now,
     answered: Callable[[], None] = lambda: None,
+    unhealed: Collection[KeyId] = (),
 ) -> Fetched:
     """Fetch these keys in their order, and any other key of their reports whose bounds moved.
 
@@ -296,19 +320,26 @@ def fetch_keys(
     budget spent twice over stops the run. Under a ceiling in points, a key that does not fit in
     what is left (`KEY_POINTS`) is left out, and those after it are still tried, since one here
     already may ask for nothing. `answered` is told of each answer got for a key, so that a
-    caller can say whether the run brought any key further."""
+    caller can say whether the run brought any key further. What healed a player before a death is
+    not asked for in the keys of `unhealed`, those here to be compared with alone."""
     here: list[KeyId] = []
     left: list[KeyId] = []
     failed: list[tuple[KeyId, str]] = []
+    renewed: list[KeyId] = []
+    refused: list[KeyId] = []
+    asked: set[KeyId] = set()
     lists = _ReportLists(client, files, say, now)
     affixes_asked = False
     waiting = list(dict.fromkeys(keys))
     while waiting:
         key = waiting.pop(0)
+        # Whether what is read of the key came in this run: a list that fails was asked for.
+        given = True
         try:
-            fights, moved = lists.of(key.report_code)
+            fights, given, moved = lists.of(key.report_code)
             waiting += [one for one in moved if one != key and one not in waiting]
             fight = select_keystone_fight(fights, key.fight_id)
+            given = False
             if (
                 not is_here(files, key.report_code, fight)
                 and points_left(client) - IN_HAND < KEY_POINTS
@@ -319,9 +350,11 @@ def fetch_keys(
                 affixes_asked = refresh_affixes(
                     client, files, fight.get("keystoneAffixes") or (), now
                 )
-            _fetch_key(
-                client, files, key.report_code, fight, reserve, sleep, say, now, answered
-            )
+            if _fetch_key(
+                client, files, key.report_code, fight, reserve, sleep, say, now,
+                partial(asked.add, key), answered, healing=key not in unhealed,
+            ):
+                renewed.append(key)
         except CeilingReached:
             left.append(key)
             continue
@@ -332,6 +365,17 @@ def fetch_keys(
             continue
         except UNREADABLE as error:
             failed.append((key, why(error, files, key)))
+            # Over what was here before, the ingest's refusal may be a fault of our own. With
+            # nothing of the key here, nothing paid for is lost by taking its word.
+            nothing_here = (
+                key.report_code not in lists.unreached and not files.directory(*key).is_dir()
+            )
+            if isinstance(error, WclError) or (
+                isinstance(error, IngestError) and (given or key in asked or nothing_here)
+            ):
+                refused.append(key)
             continue
         here.append(key)
-    return Fetched(tuple(here), tuple(left), tuple(failed))
+    return Fetched(
+        tuple(here), tuple(left), tuple(failed), tuple(renewed), tuple(refused)
+    )

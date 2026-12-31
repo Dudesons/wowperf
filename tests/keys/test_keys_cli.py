@@ -1,4 +1,4 @@
-# ABOUTME: The four commands of `wowperf keys`, through the real wiring over the fixture's API.
+# ABOUTME: `keys add`, `load`, `query` and `purge`, through the real wiring over the fixture's API.
 # ABOUTME: What each prints, what each refuses before spending, and what it leaves on disk.
 
 import re
@@ -19,9 +19,11 @@ from tests.keys.fixture import (
     HOUR_MS,
     SECOND,
     KeysApi,
+    a_sample,
     fight,
     files_under,
 )
+from tests.test_cli import plain
 from wowperf.adapters.wcl.client import RateLimit, WclClient
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.cli import app
@@ -29,6 +31,7 @@ from wowperf.keys.alone import alone
 from wowperf.keys.fetch import fetch_keys
 from wowperf.keys.people import KeyId, read_people, with_key, write_people
 from wowperf.keys.raw import COMPLETED_BY
+from wowperf.keys.samples import Sample, read_samples, write_samples
 from wowperf.keys.tables import open_base
 
 runner = CliRunner()
@@ -284,6 +287,23 @@ def test_a_key_fetched_and_never_loaded_is_loaded_by_the_next_add(api: KeysApi) 
     assert held.stdout == f"fight_id\n{FIRST}\n{SECOND}\n"
 
 
+def test_a_key_of_a_sample_alone_is_loaded_by_an_add_and_by_a_load(api: KeysApi) -> None:
+    keys("add", CHARACTER_URL, "--level", "15")
+    write_samples(Path("keys-data/samples.json"), [a_sample(KeyId(CODE, FIRST))])
+    fetch_keys(api.client(), files_under(Path("keys-data")), [KeyId(CODE, FIRST)])
+    drawn = "SELECT fight_id, keystone_level FROM reference_runs"
+
+    again = keys("add", CHARACTER_URL, "--level", "15")
+
+    assert "2 keys loaded" in again.output
+    assert keys("query", drawn).stdout == f"fight_id,keystone_level\n{FIRST},16\n"
+
+    rebuilt = keys("load")
+
+    assert rebuilt.exit_code == 0, rebuilt.output
+    assert keys("query", drawn).stdout == f"fight_id,keystone_level\n{FIRST},16\n"
+
+
 def test_a_closing_quota_read_that_fails_keeps_what_was_fetched(
     api: KeysApi, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -495,13 +515,140 @@ def test_a_guest_is_counted_then_removed(api: KeysApi) -> None:
     keys("add", GUEST_URL, "--guest", "--level", "15")
 
     counted = keys("purge", "--character", GUEST_URL)
-    assert "0 keys to remove, 1 kept for somebody else too" in counted.output
+    line = "Stonewake: 0 keys to remove, 1 kept for another reason too"
+    assert counted.stdout.splitlines()[0] == line
     assert "Nothing was removed" in counted.output
     assert len(read_people(Path("keys-data/people.toml"))) == 2
 
     removed = keys("purge", "--character", GUEST_URL, "--yes")
-    assert removed.exit_code == 0 and "0 keys removed" in removed.output
+    assert removed.exit_code == 0
+    assert removed.stdout == "Stonewake: 0 keys removed, 1 kept for another reason too\n"
     assert [one.name for one in read_people(Path("keys-data/people.toml"))] == ["Emberkin"]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "said"),
+    [
+        ((), "give --character, --references or both"),
+        (("--zone", "47"), "give --character, --references or both"),
+        (("--character", GUEST_URL, "--zone", "47"), "--zone goes with --references"),
+    ],
+)
+def test_a_purge_that_does_not_say_what_goes_is_refused(
+    api: KeysApi, arguments: tuple[str, ...], said: str
+) -> None:
+    keys("add", GUEST_URL, "--guest", "--level", "15")
+
+    refused = keys("purge", *arguments, "--yes")
+
+    assert refused.exit_code == 2
+    assert said in plain(refused.stderr)
+    assert len(read_people(Path("keys-data/people.toml"))) == 1
+
+
+def test_samples_are_removed_as_asked_and_a_guest_takes_their_own_alone(api: KeysApi) -> None:
+    keys("add", CHARACTER_URL)
+    keys("add", GUEST_URL, "--guest", "--level", "15")
+    ours = a_sample(KeyId("zzTheirReport", FIRST))
+    theirs = a_sample(KeyId("zzTheirReport", SECOND), name="Stonewake")
+    earlier = a_sample(KeyId("zzTheirReport", 3), name="Stonewake", kind="best", zone_id=46)
+    file = Path("keys-data/samples.json")
+    write_samples(file, [ours, theirs, earlier])
+
+    removed = keys("purge", "--references", "--character", GUEST_URL, "--zone", "47", "--yes")
+
+    assert removed.exit_code == 0, removed.output
+    assert "the samples of Stonewake in zone 47: 1 key removed" in removed.output
+    assert read_samples(file) == (ours, earlier)
+    assert len(read_people(Path("keys-data/people.toml"))) == 2
+
+    guest = keys("purge", "--character", GUEST_URL, "--yes")
+
+    assert guest.exit_code == 0, guest.output
+    assert read_samples(file) == (ours,)
+
+
+def three_samples() -> tuple[Path, tuple[Sample, Sample, Sample]]:
+    """One of ours and two of Stonewake's, the last of an earlier season, each with a key."""
+    keys("add", CHARACTER_URL)
+    keys("add", GUEST_URL, "--guest", "--level", "15")
+    samples = (
+        a_sample(KeyId("zzTheirReport", FIRST)),
+        a_sample(KeyId("zzTheirReport", SECOND), name="Stonewake"),
+        a_sample(KeyId("zzTheirReport", 3), name="Stonewake", kind="best", zone_id=46),
+    )
+    file = Path("keys-data/samples.json")
+    write_samples(file, samples)
+    return file, samples
+
+
+EARLIER_URL = GUEST_URL.replace("zone=47", "zone=46")
+
+
+def test_the_address_s_zone_limits_the_samples_and_zone_wins_over_it(api: KeysApi) -> None:
+    file, (ours, theirs, _) = three_samples()
+
+    keys("purge", "--references", "--character", EARLIER_URL, "--yes")
+    assert read_samples(file) == (ours, theirs)
+
+    keys("purge", "--references", "--character", EARLIER_URL, "--zone", "47", "--yes")
+    assert read_samples(file) == (ours,)
+
+
+def test_a_guest_goes_whole_whatever_zone_their_address_names(api: KeysApi) -> None:
+    file, (ours, _, _) = three_samples()
+
+    keys("purge", "--character", EARLIER_URL, "--yes")
+
+    assert read_samples(file) == (ours,)
+    assert [one.name for one in read_people(Path("keys-data/people.toml"))] == ["Emberkin"]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "who", "rest", "samples"),
+    [
+        (("--references",), "every sample", "0 kept for another reason too", "3 samples"),
+        (
+            ("--references", "--character", EARLIER_URL), "the samples of Stonewake in zone 46",
+            "0 kept for another reason too", "1 sample",
+        ),
+        (("--character", GUEST_URL), "Stonewake", "1 kept for another reason too", "2 samples"),
+    ],
+)
+def test_a_purge_counts_the_samples_it_takes(
+    api: KeysApi, arguments: tuple[str, ...], who: str, rest: str, samples: str
+) -> None:
+    three_samples()
+    gone = {"3 samples": "3 keys", "1 sample": "1 key", "2 samples": "2 keys"}[samples]
+    on_disk = f", 0 of them on disk, {rest}; {samples} removed"
+
+    counted = keys("purge", *arguments)
+    removed = keys("purge", *arguments, "--yes")
+
+    assert counted.stdout.splitlines()[0] == f"{who}: {gone} to remove, {rest}; {samples} to remove"
+    assert removed.stdout == f"{who}: {gone} removed{on_disk}\n"
+
+
+def test_a_purge_of_samples_leaves_a_comment_in_the_file_of_people(api: KeysApi) -> None:
+    three_samples()
+    people = Path("keys-data/people.toml")
+    people.write_text(people.read_text("utf-8") + "# written by hand\n", "utf-8")
+
+    removed = keys("purge", "--references", "--yes")
+
+    assert removed.exit_code == 0, removed.output
+    assert "# written by hand" in people.read_text("utf-8")
+
+
+@pytest.mark.parametrize("yes", [(), ("--yes",)])
+def test_a_purge_of_samples_with_nothing_kept_is_refused_and_creates_nothing(
+    api: KeysApi, yes: tuple[str, ...]
+) -> None:
+    refused = keys("purge", "--references", *yes)
+
+    assert refused.exit_code == 1
+    assert refused.stderr == "No sample is kept\n"
+    assert not Path("keys-data").exists()
 
 
 def test_one_s_own_keys_are_not_purged(api: KeysApi) -> None:
@@ -512,13 +659,32 @@ def test_one_s_own_keys_are_not_purged(api: KeysApi) -> None:
     assert refused.exit_code == 1 and "kept as yours" in refused.output
 
 
-def test_the_schema_names_every_table_and_the_view(api: KeysApi) -> None:
+def test_the_schema_names_every_table_and_every_view(api: KeysApi) -> None:
     keys("add", CHARACTER_URL)
 
     schema = keys("query", "--schema")
 
     assert "table damage_by_ability" in schema.output
+    assert "not the dungeon's time limit" in schema.output
     assert "view runs\n  one row for each key" in schema.output
+    assert "view reference_runs\n  one row for each player" in schema.output
+
+
+@pytest.mark.parametrize(("relation", "said"), [
+    ("table samples", "`loaded` counts those whose key the base holds"),
+    ("view reference_runs", "a player whose key is not loaded has no row here"),
+    ("view reference_runs", "read against `loaded`, in `samples`"),
+    ("view runs", "a key that is not loaded has no row here"),
+])
+def test_the_schema_says_that_a_key_not_loaded_has_no_row(
+    api: KeysApi, relation: str, said: str
+) -> None:
+    keys("add", CHARACTER_URL)
+
+    schema = keys("query", "--schema").output
+
+    note = schema.split(f"{relation}\n", 1)[1].split("\nview ", 1)[0].split("\ntable ", 1)[0]
+    assert said in " ".join(note.split())
 
 
 @pytest.mark.parametrize(

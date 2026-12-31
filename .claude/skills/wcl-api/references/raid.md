@@ -186,6 +186,8 @@ request is `zone_reports_query`, sent by `wowperf lab reports`; its own first ru
 - **A night can be logged twice.** Two of the 20 held the same three pulls under two codes: as long to 50 ms, and each
   starting 9.7 s later by one logger's clock than by the other's.
   `same_night` (`lab/reports.py`) lists such a night once.
+- **So can one kill on the rankings.** 8 pairs of the cached rankings (read 2026-12-31) start 0.15 to 35 s apart and last
+  4 to 117 ms apart.
 - **A test zone has no kill board.** `worldData.encounter(id: 53540).fightRankings` answered
   `{"error": "Invalid raid zone specified."}`, so `lab references` cannot reach its bosses.
 - **`ReportFight` has `boundingBox` (`minX`, `maxX`, `minY`, `maxY`), `maps` and `gameZone`.** Read from the schema and

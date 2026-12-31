@@ -8,7 +8,8 @@ from wowperf.storage.files import DamagedRawFile, RawFiles
 
 COMPLETED_BY = (
     "`wowperf keys add` for its character, with `--level N` where the key is no longer among their "
-    "highest, asks Warcraft Logs for what is missing"
+    "highest, asks Warcraft Logs for what is missing; so does `wowperf keys references` for a key "
+    "of a sample"
 )
 """What completes a key the raw store holds in part, for every message that names one. Without
 `--level`, `keys add` goes back to the highest keys alone (`choose_keys`)."""

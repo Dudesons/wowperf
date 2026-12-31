@@ -216,8 +216,9 @@ of 2026-12-19. `wowperf lab purge` removes what is other guilds' from it
 shares them with the raid's officers alone, in a private bucket, and the purge takes them back from
 it (`docs/plans/2026-12-28-lab-shared-base-design.md` §6). By that of 2026-12-30 the officers may send
 theirs there too (`docs/plans/2026-12-30-lab-several-exporters-design.md`). `wowperf keys` keeps a
-player's own keys and a guest's, on the machine alone, by their decision of the same day, and
-`wowperf keys purge` removes a guest (`docs/plans/2026-12-30-mplus-keys-base-design.md` §9). §2c binds all: each person
+player's own keys, a guest's, and those of the players a character is compared with, on the machine
+alone, by their decision of the same day, and `wowperf keys purge` removes a guest or those players
+(`docs/plans/2026-12-30-mplus-keys-base-design.md` §9). §2c binds all: each person
 fetches with one API client, their own, never several credentials.
 
 ## Corrections to widespread errors

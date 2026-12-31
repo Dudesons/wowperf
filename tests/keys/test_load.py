@@ -19,6 +19,7 @@ from tests.keys.fixture import (
     WARRIOR,
     WHEN,
     KeysApi,
+    a_sample,
     files_under,
     no_wait,
 )
@@ -27,7 +28,7 @@ from wowperf.adapters.wcl.repository import WclRunRepository
 from wowperf.cli import analyse_run
 from wowperf.keys import load
 from wowperf.keys.fetch import fetch_keys
-from wowperf.keys.load import LoadSummary, actor_of, forget_keys, load_keys
+from wowperf.keys.load import LoadSummary, actor_of, classes_played, forget_keys, load_keys
 from wowperf.keys.people import KeyId, Person
 from wowperf.keys.tables import KEY_TABLES, SCHEMA_VERSION, open_base, open_question
 from wowperf.storage.database import records
@@ -86,7 +87,7 @@ def test_every_table_is_filled_from_the_raw_answers(files: RawFiles, base: Path)
     rewrite(files, FIRST, "Casts", acting_again)
     rewrite(files, FIRST, "EnemyDebuffs", an_unnamed_debuff)
 
-    summary = load_keys(base, files, [OURS, GUEST])
+    summary = load_keys(base, files, [OURS, GUEST], ())
 
     assert summary == LoadSummary((ONE, TWO), (), ())
     one = f"report_code = '{CODE}' AND fight_id = {FIRST}"
@@ -193,7 +194,7 @@ def test_the_findings_are_those_analyze_gives_for_the_key_each_with_its_badge(
         players=["Emberkin"], no_compare=True,
     )
 
-    load_keys(base, files, [OURS])
+    load_keys(base, files, [OURS], ())
 
     con = open_question(base)
     try:
@@ -222,12 +223,13 @@ def test_a_specialisation_or_item_level_the_log_does_not_give_is_stored_as_nothi
     files = files_under(tmp_path)
     fetch_keys(Silent().client(), files, [ONE], sleep=no_wait, now=lambda: WHEN)
 
-    load_keys(base, files, [OURS])
+    load_keys(base, files, [OURS], ())
 
     assert ask(base, "SELECT spec, role, item_level FROM players ORDER BY actor_id") == [
         (None, None, None),
         ("Protection", "tank", 321),
     ]
+    assert classes_played(base, OURS) == {}
 
 
 def rewrite(
@@ -246,7 +248,7 @@ def test_a_death_with_no_killing_ability_names_none(files: RawFiles, base: Path)
 
     rewrite(files, FIRST, "Deaths", unnamed)
 
-    load_keys(base, files, [OURS])
+    load_keys(base, files, [OURS], ())
 
     assert ask(
         base,
@@ -290,7 +292,7 @@ def test_a_malformed_answer_leaves_out_its_key_alone(
 ) -> None:
     rewrite(files, FIRST, stream, change)
 
-    summary = load_keys(base, files, [OURS])
+    summary = load_keys(base, files, [OURS], ())
 
     assert summary.loaded == (TWO,)
     ((key, reason),) = summary.left_out
@@ -304,7 +306,7 @@ def test_a_malformed_answer_leaves_out_its_key_alone(
 def test_the_view_reads_each_character_s_keys_with_who_they_were(
     files: RawFiles, base: Path
 ) -> None:
-    load_keys(base, files, [OURS, GUEST])
+    load_keys(base, files, [OURS, GUEST], ())
 
     assert ask(
         base,
@@ -322,7 +324,7 @@ def test_a_character_the_party_does_not_hold_has_their_key_and_no_figure_of_thei
 ) -> None:
     renamed = Person("eu", "hyjal", "Bríala", "mine", DAY, {47: (ONE,)})
 
-    load_keys(base, files, [renamed])
+    load_keys(base, files, [renamed], ())
 
     assert ask(
         base, "SELECT character, actor_id, spec, own_deaths, party_deaths FROM runs"
@@ -330,10 +332,10 @@ def test_a_character_the_party_does_not_hold_has_their_key_and_no_figure_of_thei
 
 
 def test_a_key_loaded_twice_has_its_rows_once(files: RawFiles, base: Path) -> None:
-    load_keys(base, files, [OURS])
+    load_keys(base, files, [OURS], ())
     before = {table: ask(base, f"SELECT * FROM {table} ORDER BY ALL") for table in KEY_TABLES}
 
-    load_keys(base, files, [OURS], [TWO])
+    load_keys(base, files, [OURS], (), [TWO])
 
     assert before == {
         table: ask(base, f"SELECT * FROM {table} ORDER BY ALL") for table in KEY_TABLES
@@ -345,7 +347,7 @@ def test_a_key_lacking_a_stream_it_can_do_without_is_loaded_and_named(
 ) -> None:
     (files.directory(CODE, FIRST) / "DamageByAbility.json.gz").unlink()
 
-    summary = load_keys(base, files, [OURS])
+    summary = load_keys(base, files, [OURS], ())
 
     assert summary == LoadSummary((ONE, TWO), (), ((ONE, ("DamageByAbility",)),))
     assert ask(base, "SELECT fight_id, stream FROM missing_streams") == [
@@ -357,14 +359,14 @@ def test_a_key_lacking_a_stream_it_can_do_without_is_loaded_and_named(
 def test_a_key_that_cannot_be_read_is_named_and_its_old_rows_go(
     files: RawFiles, base: Path, damage: str
 ) -> None:
-    load_keys(base, files, [OURS])
+    load_keys(base, files, [OURS], ())
     stream = files.directory(CODE, FIRST) / "Casts.json.gz"
     if damage == "missing":
         stream.unlink()
     else:
         stream.write_bytes(b"not gzip")
 
-    summary = load_keys(base, files, [OURS])
+    summary = load_keys(base, files, [OURS], ())
 
     assert summary.loaded == (TWO,)
     assert [key for key, _ in summary.left_out] == [ONE]
@@ -376,10 +378,10 @@ def test_a_key_that_cannot_be_read_is_named_and_its_old_rows_go(
 def test_a_whole_load_forgets_a_key_no_longer_in_the_raw_store(
     files: RawFiles, base: Path
 ) -> None:
-    load_keys(base, files, [OURS])
+    load_keys(base, files, [OURS], ())
     files.remove_fight(CODE, FIRST)
 
-    load_keys(base, files, [OURS])
+    load_keys(base, files, [OURS], ())
 
     assert ask(base, "SELECT fight_id FROM keys") == [(SECOND,)]
 
@@ -387,29 +389,30 @@ def test_a_whole_load_forgets_a_key_no_longer_in_the_raw_store(
 def test_a_load_that_fails_leaves_the_base_as_it_was(
     files: RawFiles, base: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    load_keys(base, files, [OURS])
+    load_keys(base, files, [OURS], ())
     files.remove_fight(CODE, FIRST)
 
     def refuse(*_: object) -> None:
         raise RuntimeError("stopped")
 
-    monkeypatch.setattr(load, "_put_people", refuse)
+    monkeypatch.setattr(load, "_put_holders", refuse)
     with pytest.raises(RuntimeError, match="stopped"):
-        load_keys(base, files, [])
+        load_keys(base, files, [], ())
 
     assert ask(base, "SELECT count(*) FROM keys") == [(2,)]
     assert ask(base, "SELECT name FROM people") == [("Emberkin",)]
 
 
+@pytest.mark.parametrize("version", [1, SCHEMA_VERSION + 1])
 def test_a_base_of_another_version_is_refused_with_how_to_rebuild_it(
-    files: RawFiles, base: Path
+    files: RawFiles, base: Path, version: int
 ) -> None:
-    load_keys(base, files, [OURS])
+    load_keys(base, files, [OURS], ())
     con = open_base(base)
-    con.execute("UPDATE keys_schema SET version = ?", [SCHEMA_VERSION + 1])
+    con.execute("UPDATE keys_schema SET version = ?", [version])
     con.close()
 
-    for opened in (lambda: load_keys(base, files, [OURS]), lambda: open_question(base)):
+    for opened in (lambda: load_keys(base, files, [OURS], ()), lambda: open_question(base)):
         with pytest.raises(SchemaOutdated, match="wowperf keys load"):
             opened()
 
@@ -420,9 +423,9 @@ def test_no_base_is_said_with_the_command_that_makes_one(base: Path) -> None:
 
 
 def test_keys_are_forgotten_and_the_others_stay(files: RawFiles, base: Path) -> None:
-    load_keys(base, files, [OURS, GUEST])
+    load_keys(base, files, [OURS, GUEST], ())
 
-    forget_keys(base, [OURS._replace(keys={47: (TWO,)})], [ONE])
+    forget_keys(base, [OURS._replace(keys={47: (TWO,)})], (), [ONE])
 
     assert ask(base, "SELECT name, fight_id FROM people_keys") == [("Emberkin", SECOND)]
     for table in ("keys", "casts", "findings"):
@@ -447,4 +450,122 @@ def member(actor: int, name: str, server: str | None) -> dict[str, object]:
 def test_who_a_character_is_in_a_party(
     players: list[dict[str, object]], actor: int | None
 ) -> None:
-    assert actor_of(OURS, players) == actor
+    assert actor_of(OURS.name, OURS.realm, players) == actor
+
+
+def test_a_sample_is_read_with_who_its_players_were(files: RawFiles, base: Path) -> None:
+    short = a_sample(
+        kind="best", wanted=10, unreadable=3, missing="the board holds no key with a public log"
+    )
+    summary = load_keys(base, files, [OURS], (a_sample(TWO), short))
+
+    assert summary.lacking == ()
+    assert ask(base, "SELECT * FROM samples ORDER BY kind DESC") == [
+        ("eu", "argent-dawn", "Emberkin", 47, 12660, "Arcane", "level", "Den of Nalorakk", 16,
+         "Mage", 460.0, 2, 1, 1, 0, None),
+        ("eu", "argent-dawn", "Emberkin", 47, 12660, "Arcane", "best", "Den of Nalorakk", 16,
+         "Mage", 460.0, 10, 0, 0, 3, "the board holds no key with a public log"),
+    ]
+    assert ask(
+        base,
+        "SELECT character, sample, sample_spec, player_name, player_server, score, drawn::VARCHAR, "
+        "fight_id, keystone_level, zone_id, actor_id, class_name, spec, own_deaths, party_deaths "
+        "FROM reference_runs",
+    ) == [
+        ("Emberkin", "level", "Arcane", "Stonewake", "Hyjal", 460.5, "2026-12-30", SECOND, 15, 47,
+         WARRIOR, "Warrior", "Protection", 0, 1),
+    ]
+
+
+def test_only_a_key_here_to_be_compared_with_goes_without_its_healing_unsaid(
+    tmp_path: Path, base: Path
+) -> None:
+    files = files_under(tmp_path / "unhealed")
+    fetch_keys(
+        KeysApi().client(), files, [ONE, TWO], sleep=no_wait, now=lambda: WHEN, unhealed={ONE, TWO}
+    )
+
+    summary = load_keys(base, files, [OURS._replace(keys={47: (ONE,)})], (a_sample(ONE, TWO),))
+
+    assert summary.lacking == ((ONE, ("Healing",)),)
+    assert ask(base, "SELECT fight_id, stream FROM missing_streams ORDER BY 1") == [
+        (FIRST, "Healing"), (SECOND, "Healing"),
+    ]
+
+
+def test_the_tables_of_samples_say_what_the_file_says_now(files: RawFiles, base: Path) -> None:
+    sample = a_sample(TWO, KeyId(CODE, 999), kind="best")
+    abroad = sample.model_copy(update={
+        "references": tuple(one.model_copy(update={"region": "us"}) for one in sample.references)
+    })
+    load_keys(base, files, [OURS], (abroad,))
+    con = open_base(base)
+    # A namesake from another realm: the realm of the player drawn tells the two apart.
+    con.execute(
+        "INSERT INTO players (report_code, fight_id, actor_id, name, server) "
+        "VALUES (?, ?, 99, 'Stonewake', 'Archimonde')", [CODE, SECOND],
+    )
+    con.close()
+
+    forget_keys(base, [OURS], (abroad,), [])
+
+    # A key the base holds no rows of is in the sample, and not in the view.
+    assert ask(base, "SELECT kind, fight_id, actor_id FROM reference_keys ORDER BY 2") == [
+        ("best", SECOND, WARRIOR), ("best", 999, None),
+    ]
+    assert ask(
+        base,
+        "SELECT sample, realm, region, player_region, fight_id FROM reference_runs",
+    ) == [("best", "argent-dawn", "eu", "us", SECOND)]
+
+    forget_keys(base, [OURS], (), [])
+
+    assert ask(base, "SELECT count(*) FROM samples") == [(0,)]
+    assert ask(base, "SELECT count(*) FROM reference_keys") == [(0,)]
+
+
+def test_a_sample_says_how_many_of_its_keys_the_base_holds(files: RawFiles, base: Path) -> None:
+    sample, counts = a_sample(TWO, KeyId(CODE, 999)), "SELECT held, loaded FROM samples"
+
+    load_keys(base, files, [OURS], (sample,))
+    assert ask(base, counts) == [(2, 1)]
+
+    forget_keys(base, [OURS], (sample,), [TWO])
+    assert ask(base, counts) == [(2, 0)]
+
+    load_keys(base, files, [OURS], (sample,), [TWO])
+    assert ask(base, counts) == [(2, 1)]
+
+
+def test_two_samples_of_two_seasons_are_told_apart(files: RawFiles, base: Path) -> None:
+    load_keys(base, files, [OURS], (a_sample(TWO), a_sample(TWO, zone_id=46)))
+
+    assert ask(base, "SELECT zone_id, held FROM samples ORDER BY 1") == [(46, 1), (47, 1)]
+    assert ask(base, "SELECT zone_id, fight_id FROM reference_keys ORDER BY 1") == [
+        (46, SECOND), (47, SECOND),
+    ]
+    assert ask(base, "SELECT sample_zone_id, fight_id FROM reference_runs ORDER BY 1") == [
+        (46, SECOND), (47, SECOND),
+    ]
+
+
+def test_a_key_of_a_sample_alone_has_its_zone_and_its_other_gaps_named(
+    files: RawFiles, base: Path
+) -> None:
+    (files.directory(CODE, SECOND) / "DamageByAbility.json.gz").unlink()
+
+    summary = load_keys(base, files, [OURS._replace(keys={47: (ONE,)})], (a_sample(TWO),))
+
+    assert summary.lacking == ((TWO, ("DamageByAbility",)),)
+    assert ask(base, "SELECT fight_id, zone_id FROM keys ORDER BY 1") == [
+        (FIRST, 47), (SECOND, 47),
+    ]
+
+
+def test_the_class_of_a_specialisation_is_read_from_the_keys_kept(
+    files: RawFiles, base: Path
+) -> None:
+    load_keys(base, files, [OURS, GUEST], ())
+
+    assert classes_played(base, OURS) == {"Arcane": "Mage"}
+    assert classes_played(base, GUEST) == {"Protection": "Warrior"}

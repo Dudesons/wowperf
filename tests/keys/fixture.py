@@ -5,7 +5,7 @@ import copy
 import json
 import re
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +13,9 @@ import httpx
 
 from wowperf.adapters.wcl.auth import TokenProvider
 from wowperf.adapters.wcl.client import WclClient
+from wowperf.keys.people import KeyId
 from wowperf.keys.raw import key_files
+from wowperf.keys.samples import Kind, Reference, Sample
 from wowperf.storage.files import RawFiles
 
 CODE = "abc123"
@@ -89,19 +91,58 @@ def event_rows(name: str, start: int) -> list[dict[str, Any]]:
     return [{**row, "timestamp": start + row["timestamp"]} for row in rows[name]]
 
 
+def board_row(
+    place: int, score: float, *, code: str = "", fight_id: int = FIRST, name: str = "",
+    server: str = "Hyjal", level: int = 16,
+) -> dict[str, Any]:
+    """One row of a score board. Unless told otherwise, each place is another player's key, an
+    hour from the next, in a report of its own, days after the character's."""
+    return {
+        "name": name or f"Player{place}", "class": "Mage", "spec": "Arcane", "score": score,
+        "amount": score, "duration": 1_920_000,
+        "startTime": ENDED_LONG_AGO + (100 + place) * HOUR_MS,
+        "bracketData": level, "server": {"id": 1, "name": server, "region": "EU"},
+        "report": {
+            "code": code or f"board{place}", "fightID": fight_id, "startTime": ENDED_LONG_AGO,
+        },
+    }
+
+
+def a_sample(*keys: KeyId, kind: Kind = "level", **fields: Any) -> Sample:
+    """A sample of Emberkin's, holding Stonewake once for each of these keys."""
+    return Sample(**{
+        "region": "eu", "realm": "argent-dawn", "name": "Emberkin", "zone_id": 47,
+        "encounter_id": 12660, "dungeon": "Den of Nalorakk", "keystone_level": 16,
+        "class_name": "Mage", "spec": "Arcane", "kind": kind, "score": 460.0, "wanted": 2,
+        "references": tuple(
+            Reference(
+                report_code=key.report_code, fight_id=key.fight_id, name="Stonewake",
+                server="Hyjal", region="eu", score=460.5, start_time_ms=ENDED_LONG_AGO,
+                duration_ms=1_920_000, drawn=date(2026, 12, 30),
+            )
+            for key in keys
+        ),
+        **fields,
+    })
+
+
 class KeysApi:
     """The API, as a plain `Client` and as the transport of a real one.
 
     `asked` lists each operation with the fight it names, 0 where it names none. `outages` maps
     such a pair to how many times it fails, by an error of the API's. `null` names the operations
     whose table comes back null. `gone` answers a null report, as one not found or not accessible
-    does; an archived one fails its query with an error instead. `ranks` is what the character's
-    rankings hold, by dungeon."""
+    does; an archived one fails its query with an error instead, and `gone_reports` names those of
+    one report alone. `ranks` is what the character's rankings hold, by dungeon. `boards` holds
+    the rows of each score board, best first, by region, None being the world's, and gives them
+    a hundred a page."""
 
     def __init__(self) -> None:
         self.asked: list[tuple[str, int]] = []
         self.outages: dict[tuple[str, int], int] = {}
         self.gone = False
+        self.gone_reports: set[str] = set()
+        self.boards: dict[str | None, list[dict[str, Any]]] = {"EU": [], None: []}
         self.null: set[str] = set()
         self.started = ENDED_LONG_AGO
         self.fights = [fight(FIRST, 0, 16), fight(SECOND, HOUR_MS, 15)]
@@ -110,10 +151,13 @@ class KeysApi:
         self.cost = 1.0
 
     def rank(
-        self, fight_id: int | None, level: int, start: int, code: str = CODE
+        self, fight_id: int | None, level: int, start: int, code: str = CODE,
+        score: float | None = None,
     ) -> dict[str, Any]:
+        """One ranked key, whose score is 300 and ten a level unless told otherwise."""
         return {
             "bracketData": level, "spec": "Arcane", "startTime": ENDED_LONG_AGO + start,
+            "score": 300.0 + 10 * level if score is None else score,
             "report": {"code": code, "fightID": fight_id},
         }
 
@@ -122,13 +166,18 @@ class KeysApi:
 
     def answer(self, name: str, variables: dict[str, Any]) -> dict[str, Any]:
         """The `data` block of one operation."""
-        if self.gone and "code" in variables:
+        if "code" in variables and (self.gone or variables["code"] in self.gone_reports):
             return {"reportData": {"report": None}}
+        board = [
+            row for row in self.boards.get(variables.get("serverRegion"), ())
+            if row["bracketData"] == variables.get("bracket", 0) + 1
+        ]
+        page = 100 * variables.get("page", 1)
         of_fight = {one["id"]: one["startTime"] for one in self.fights}
         start = of_fight.get(variables.get("fightId"), 0)
         whole: dict[str, Callable[[], dict[str, Any]]] = {
             "Fights": lambda: report_of(
-                code=CODE, title="Keys", startTime=self.started,
+                code=variables["code"], title="Keys", startTime=self.started,
                 endTime=self.started + max(one["endTime"] for one in self.fights),
                 fights=self.fights,
                 masterData={"actors": [
@@ -181,6 +230,10 @@ class KeysApi:
             "CharacterRuns": lambda: {"characterData": {"character": {
                 "id": 1, "hidden": False, "e12660": {"ranks": self.ranks},
             }}},
+            "ScoreBoard": lambda: {"worldData": {"encounter": {"characterRankings": {
+                "page": variables["page"], "hasMorePages": len(board) > page,
+                "rankings": board[page - 100:page],
+            }}}},
             "RateLimit": dict,
         }
         if name in self.null:

@@ -176,9 +176,27 @@ of zone 55 for DeathKnight/Blood, two dungeons, keystone levels 18 to 23. No pla
 - **Between 56 and 89 rows in 100 carry a report**, by page and level. The others cannot be read.
 - **`playerscore` rates the party's key**, by its level and its time: rows with the same score had the same duration.
   It does not rate how the player played.
+- **A party's key stands under one report on a board, as far as seen.** Read 2026-12-31 on 1,992 rows of `LogsOnly`
+  boards, one dungeon at one level, EU, two tank and two healer specialisations:
+  - 209 pairs of rows name one report and fight, with one duration each time.
+  - 160 pairs of other logs start within two minutes of one another, the nearest in length 1,214 ms apart, so none is
+    one key logged twice.
+  - 41 pairs of other logs within 12 hours last within 200 ms of one another, hours apart.
 - **A row gives no item level.** `includeCombatantInfo: true` adds `gear`, whose 18 items hold only `icon`, `id`, `name`
   and `quality`, and a `talents` list that came back empty. The item level comes from the report's own fight list.
 - **`metric: dps` answers too**, and mixes in untimed keys (scores down to 319).
+- **`leaderboard: LogsOnly` leaves out the rows with no public log**, read live the same day: every page came back with
+  100 rows that carry a report, in the order they have on the whole board. The enum `LeaderboardRank` holds `Any` and
+  `LogsOnly`. The 20th page then reaches further down: 456.45 in place of 457.33 on one dungeon at +18, 455.90 in place
+  of 456.67 on another. `SCORE_BOARD_QUERY` asks for it, for `wowperf keys references` alone.
+- **From 1 to 4 rows in 100 name no player**: `hidden: true`, the name `Anonymous`, no `server` key at all, and a report
+  code that starts with `a:`.
+- **A page past the board's end answers no row** and `hasMorePages: false`, and page 21 an error inside the JSON. A full
+  20th page says `hasMorePages: true`.
+- **`serverRegion` is read in either case**: `eu` and `EU` gave the same page, an unknown one the error "Invalid region
+  specified". A null one is the world's board. EU, US, KR, TW and CN each answer.
+- **`specName` takes the name without its space**: `BeastMastery` answers and `Beast Mastery` is refused, "Invalid class
+  and spec specified".
 - **Not settled: `filter`.** `"items.330.335"` answered 0 rows and `hasMorePages: true`. The string was a guess, so this
   says nothing of whether an item-level filter exists.
 

@@ -25,12 +25,19 @@ Everything is under `keys-data/`, which git ignores, and the base is rebuilt fro
   file holds is read whole or refused with the reason: an unknown name, a field of another type, a character twice. Read
   as nothing, it would be erased by the next write. It is written before a key is fetched and after one is removed: no
   command leaves a key here for nobody, which only a change to the file by hand does.
+- **`samples.json`** (`samples.py`): which players each character is compared with, and their keys: whose sample, at
+  which dungeon, key level and specialisation, how many were wanted, how many could not be read, why the board
+  gave no more where it is known, and each player by their row on the board and the day they were drawn. Written by the
+  program alone, whole, and read as strictly as the file of people. No page of a board is kept: it names a hundred
+  players for the ten taken.
 - **`keys.duckdb`** (`tables.py`). One schema version: a change to a table, or to what fills it, raises
-  `SCHEMA_VERSION`, and a base of another version is refused with the command that rebuilds it.
+  `SCHEMA_VERSION`, and a base of another version is refused with the command that rebuilds it. A key that is not loaded
+  has no row in `runs` nor in `reference_runs`: `loaded`, in the table `samples`, counts the players whose key is, and a
+  median over a sample is read against it.
 
-`keys add`, but for `--ask`, `keys load` and `keys purge --yes` run one at a time over a data folder: each holds a lock of
-the operating system on `keys.lock` there (`alone.py`), which goes with the program however it ends, and another is
-refused while it does.
+`keys add` and `keys references`, but for `--ask`, `keys load` and `keys purge --yes` run one at a time over a data
+folder: each holds a lock of the operating system on `keys.lock` there (`alone.py`), which goes with the program however
+it ends, and another is refused while it does.
 
 ## How a key is read
 
@@ -40,6 +47,10 @@ part is `assemble_run`, which `analyze` runs too, so a key reads here as it read
 aura tables, the debuffs on enemies, and the party's damage by ability, asked for in one table: its `sources` stop at
 five, which is a whole party.
 
+A key here to be compared with, and for nobody followed, is not asked for its healing, which only the cards of one's own
+deaths read (`unhealed`, `fetch_keys`), by either command. `missing_streams` names it and no command complains of it.
+`keys add` asks for it the day the key is kept for itself.
+
 A stream in `DONE_WITHOUT`, the auras, the debuffs and the damage by ability may be missing: the key is loaded without
 it and `missing_streams` names it, so that an empty table is not read as nothing having happened. A key without the
 game's affixes names its own by their ids. Any other missing stream leaves the key out, named.
@@ -47,12 +58,14 @@ game's affixes names its own by their ids. Any other missing stream leaves the k
 An answer that breaks its reader leaves its key out too, at the fetch and at the load, named with the error, and the
 others go on (`UNREADABLE`, `streams.py`). It stays stored, so it does so on every run: the message names the folder of
 the key's answers, to set aside and never to delete, and what fetching them again costs, as a possibility, since the
-fault may be in our own code (`why`). Nothing is deleted by the program.
+fault may be in our own code (`why`). Nothing is deleted by the program, but by `keys purge` and in two cases ("The two
+samples", below): the key of a sample's player refused before the base ever held it, and the keys of samples that a
+change of key level replaces.
 
 `keys add` loads the keys it has fetched, and every key on disk the base does not hold, as one a stopped run paid for or
 one that failed, which is loaded if it can be read and named if not. It leaves out those left under a ceiling, and one
-nobody in `people.toml` holds (`keys_to_load`, `load.py`). A key that failed and is in the base already stays there as
-it was.
+neither `people.toml` nor `samples.json` holds (`keys_to_load`, `load.py`). A key that failed and is in the base already
+stays there as it was.
 
 **A query whose text changes** is asked again, and what was stored under the older text goes only once the whole key is
 in hand (`Recording.commit`): a guest's report may be archived by then. A reader that still accepts an older text names
@@ -80,17 +93,82 @@ The findings are the core's own, by `analyse`, each with its badge. A key's find
 data files when it was last loaded, and `keys load` renews them all. None is written again in SQL, and a figure read
 through `keys query` is exploratory.
 
+## The two samples
+
+`keys references` (`references.py`) draws, for each dungeon and one specialisation, from the character's **best key
+among those kept**: the highest score, not the highest level, since a key over time scores under one of a lower level
+done in time. A better one that is not kept is said. Both samples are at that dungeon, that level, that
+specialisation.
+
+- `level`: the board of the character's region (`board.py`). The page their score falls on is found by halving, then
+  pages are read on either side while one may hold a row as near as the last one wanted. Rows go by distance in score,
+  to a tenth, and ties, which are many, to the key played nearest in time to theirs. At the end of the last page only
+  the rows above their score can be read.
+- `best`: the first rows of the world's board.
+
+The board is asked for rows with a public log alone (`leaderboard: LogsOnly`), and its 20 pages are 2,000 keys: a
+character under the last of them has no `level` sample, and `missing` says so. The last rows it gives are better keys
+than theirs, not equal ones.
+
+`usable` (`draw.py`) takes one key a player and one player a key, never the character, nor a key they were in: told by
+its report and fight, and by its start within a minute, since another of the party may have logged it. A key logged
+twice, by two of its players, is told by a start within a minute and a length within 200 ms: a precaution, never seen
+needed in 1,992 rows. A row that names no player or no log is passed over; one without another field that is read stops
+the board, named with the field. A sample that ends with nobody says why in `missing`.
+
+**A sample stays as it was drawn** until the character's best key in that dungeon changes level. The same command then
+draws again, and removes the players of the old level once the new board is read; where the level went down, it says so,
+and whether that is for want of a public log. Until then it only completes: a sample stopped partway, or asked for with
+a larger `--count`, around the score its players were drawn at. A smaller `--count` takes nobody out of it, nor lowers
+what it wanted. One that holds nobody is drawn around the score of today, for the `--count` of today. Each zone has
+samples of its own (`Sample.slot`): they stand side by side until `keys purge --references --zone` takes some, and a run
+says which other zones have samples here, with the command that would remove them. The file is written before a key is
+fetched, as `people.toml` is.
+
+**A run stopped at the boards keeps what it drew** (`draw`). A ceiling goes on to the end of the run: the samples drawn
+are written, fetched as far as it allows and loaded, and a ceiling that would read the other boards is named. An error
+writes them too, then ends the run. Either way a sample whose board was not read stays as it was, at its old level. A
+sample the file does not hold is read first: one that came up short reads its board at every run, and would keep the
+others from ever being drawn under the same ceiling.
+
+**A key the base holds is never replaced nor removed by a draw**, whatever fails: it stays in its sample, with its rows
+and its answers, and is named with why. Only `keys purge` or a change of level takes it.
+
+**A player whose key was refused before the base held it** (`WclError`, or `IngestError` over an answer of this run or
+with nothing of the key on disk, unless the network kept the report's list from being asked for: `Fetched.refused`)
+gives their place to the next of the board, is not drawn again in that run, and is counted (`unreadable`), in both
+samples where both hold them. Once more are lost than are wanted, no more are drawn. What was fetched of the key goes,
+unless somebody else needs it, and only then does `samples.json` stop naming it. The other way round, a run stopped in
+between would leave another player's log that no purge finds.
+
+**A key that failed otherwise** stays in its sample with its answers too, and is named with why: an error of the
+network, a damaged file, an answer that breaks our own reader or one it refuses on the disk say nothing of the key. So
+is another key of the same report that was fetched again since its bounds moved, and failed. A board that cannot be read
+again stops the run there: what was fetched is loaded, and the next run goes on.
+
 ## What it costs
 
 About 30 points a key (`KEY_POINTS`), and 10 for the opening quota read, the zone and the rankings, asked for afresh at
-every `keys add`, `--ask` included. Under `--max-points` a key that does not fit in what is left is left for another run.
-8 points are kept in hand there, so a new key needs about 38 left: a ceiling of about 52 for a first key
+every `keys add`, `--ask` included. Each run that fetches asks again for the fight list of every report among its keys
+that is not final yet, one request a report. Under `--max-points` a key that does not fit in what is left is left for
+another run. 8 points are kept in hand there, so a new key needs about 38 left: a ceiling of about 52 for a first key
 (`FIRST_KEY_CEILING`). Where a run under a ceiling fetches nothing, it says about which ceiling would fetch a key. A low
 ceiling is not refused, since it can finish a key stopped partway. In what `--ask` says, a key stopped partway counts as
 here, and so does one whose log has grown since it was fetched, which is fetched whole: neither is in the price.
 
+A reference costs about 27 points (`REFERENCE_POINTS`), 26.7 over 30 real ones on 2026-12-30. Its sample's board costs
+about 3 more (`BOARD_POINTS`), and every board is read before the first key: over eight dungeons, two boards each, a
+first `keys references` spends about 10 to open and 48 on the boards. By those figures, an estimate, a ceiling of about
+21 is the least that draws one sample, and about 100 the least that also fetches a first key in the same run. A lower
+one gets there in several runs, since a sample drawn whole reads no board again. `--ask` reads the boards too, and keeps
+none.
+
 ## What a removal takes
 
-`keys purge` (`purge.py`) takes the base first, written afresh so that nothing of the guest stays in its file
-(`storage/rewriting.py`), then the raw answers, then their name, so that the same command finishes a removal that was
-stopped. A key somebody else keeps stays, and the rows naming its party with it.
+`keys purge` (`purge.py`) takes the base first, written afresh so that nothing of whoever leaves stays in its file
+(`storage/rewriting.py`), then the raw answers, then the samples, then a guest's name, so that the same command
+finishes a removal that was stopped. A guest leaves whole, with their samples of every season. `--references` takes
+the samples alone: everybody's, or those of the character at `--character`, followed or not; and those of one season,
+which `--zone` names, or else the address's `?zone=`. It says whose samples go, and how many, and refuses a choice that
+matches none, naming the zones that hold some. A key somebody followed or another sample holds stays, and the rows
+naming its party with it. A file is written only where what it holds changes.

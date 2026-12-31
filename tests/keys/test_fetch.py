@@ -11,6 +11,7 @@ import pytest
 from tests.keys.fixture import CODE, FIRST, SECOND, WHEN, KeysApi, files_under, no_wait
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.adapters.wcl.errors import WclError
+from wowperf.adapters.wcl.ingest import IngestError
 from wowperf.adapters.wcl.queries import (
     AURA_TABLE_QUERY,
     DEATHS_QUERY,
@@ -79,7 +80,7 @@ def test_a_fetched_key_is_read_back_whole_without_the_network(tmp_path: Path) ->
 
     fetched = fetch(api.client(), files, ONE)
 
-    assert fetched == Fetched((ONE,), (), ())
+    assert fetched == Fetched((ONE,), (), (), renewed=(ONE,))
     assert read_key(Replay(files), CODE, FIRST).lacking == ()
     assert files.fight_ids(CODE) == (FIRST,)
 
@@ -123,6 +124,97 @@ def test_a_malformed_answer_fails_its_key_by_name_and_the_next_is_fetched(
     assert f"if the answers in {files.directory(CODE, FIRST)} are at fault" in reason
 
 
+def refusing(*_: object) -> None:
+    raise IngestError("no such actor")
+
+
+@pytest.mark.parametrize("listed_again", [False, True])
+def test_a_key_read_from_the_disk_alone_is_not_refused_by_our_reader(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, listed_again: bool
+) -> None:
+    """A new fight list is no answer of the key's own."""
+    api, files = KeysApi(), files_under(tmp_path)
+    if listed_again:
+        growing(api)
+    fetch(api.client(), files, ONE)
+    api.asked.clear()
+    monkeypatch.setattr("wowperf.keys.fetch.read_key", refusing)
+
+    fetched = fetch(api.client(), files, ONE)
+
+    assert names(api) == (["Fights"] if listed_again else [])
+    assert (fetched.failed, fetched.refused) == (((ONE, "no such actor"),), ())
+
+
+@pytest.mark.parametrize("listed_again", [False, True])
+def test_a_fight_list_refuses_a_key_only_where_it_was_asked_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, listed_again: bool
+) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    if listed_again:
+        growing(api)
+    fetch(api.client(), files, ONE)
+    monkeypatch.setattr("wowperf.keys.fetch.select_keystone_fight", refusing)
+
+    fetched = fetch(api.client(), files, ONE)
+
+    assert fetched.failed == ((ONE, "no such actor"),)
+    assert fetched.refused == ((ONE,) if listed_again else ())
+
+
+def test_a_held_fight_list_that_could_not_be_asked_for_again_refuses_no_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    growing(api)
+    fetch(api.client(), files, ONE)
+    answering(monkeypatch, api, "Fights", WclError("the query failed"))
+    monkeypatch.setattr("wowperf.keys.fetch.select_keystone_fight", refusing)
+
+    assert fetch(api.client(), files, ONE).refused == ()
+
+
+@pytest.mark.parametrize(
+    ("error", "refused"),
+    [
+        (None, True), (WclError("This report has been archived"), True),
+        (httpx.ConnectError("the host is unreachable"), False),
+    ],
+)
+def test_a_key_the_held_fight_list_does_not_have_is_refused_unless_the_network_kept_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception | None, refused: bool
+) -> None:
+    """Nothing of the key is on disk, so nothing paid for goes with it. A list the network kept
+    from being asked for again may lack a key the report has."""
+    api, files, absent = KeysApi(), files_under(tmp_path), KeyId(CODE, 77)
+    if error is not None:
+        growing(api)
+    fetch(api.client(), files, ONE)
+    api.asked.clear()
+    if error is not None:
+        answering(monkeypatch, api, "Fights", error)
+
+    fetched = fetch(api.client(), files, absent)
+
+    assert names(api) == ([] if error is None else ["Fights"])
+    assert [key for key, _ in fetched.failed] == [absent]
+    assert fetched.refused == ((absent,) if refused else ())
+
+
+def test_a_key_whose_one_missing_stream_comes_back_with_no_report_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    fetch(api.client(), files, ONE)
+    (files.directory(CODE, FIRST) / "Casts.json.gz").unlink()
+    answering(monkeypatch, api, "Casts", {"reportData": {"report": None}})
+
+    fetched = fetch(api.client(), files, ONE)
+
+    assert [key for key, _ in fetched.failed] == [ONE]
+    assert fetched.refused == (ONE,)
+
+
 def test_a_key_that_fails_with_no_answer_on_disk_names_no_folder(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -134,6 +226,7 @@ def test_a_key_that_fails_with_no_answer_on_disk_names_no_folder(
     fetched = fetch(api.client(), files, ONE)
 
     assert fetched.failed == ((ONE, "KeyError: 'startTime'"),)
+    assert fetched.refused == ()
     assert "Resurrects" not in names(api)
 
 
@@ -318,7 +411,7 @@ def test_an_affix_table_that_is_no_use_is_asked_for_once_and_not_stored(
 
     fetched = fetch(api.client(), files, ONE, TWO)
 
-    assert fetched == Fetched((ONE, TWO), (), ())
+    assert fetched == Fetched((ONE, TWO), (), (), renewed=(ONE, TWO))
     assert api.count("Affixes") == 1
     assert not (files.root / "Affixes.json.gz").exists()
     assert read_key(Replay(files), CODE, FIRST).loaded.run.affix_names == ("9", "10")
@@ -340,7 +433,8 @@ def test_the_affixes_query_being_down_fails_no_key(tmp_path: Path, seen: bool) -
 
     fetched = fetch(api.client(), files, ONE, TWO)
 
-    assert fetched == Fetched((ONE, TWO), (), ())
+    # Whole on disk already, the two keys themselves ask for nothing.
+    assert fetched == Fetched((ONE, TWO), (), (), renewed=() if seen else (ONE, TWO))
     assert api.count("Affixes") == 1
 
 
@@ -568,7 +662,11 @@ def test_a_fight_list_that_cannot_be_asked_for_and_is_not_held_is_asked_for_once
 
     fetched = fetch(api.client(), files, ONE, TWO)
 
-    assert fetched == Fetched((), (), ((ONE, str(error)), (TWO, str(error))))
+    # An error of the network's says nothing of the keys themselves.
+    refused = () if isinstance(error, httpx.HTTPError) else (ONE, TWO)
+    assert fetched == Fetched(
+        (), (), ((ONE, str(error)), (TWO, str(error))), refused=refused
+    )
     assert names(api) == ["Fights"]
 
 
@@ -592,3 +690,41 @@ def test_a_ceiling_spent_at_the_fight_list_leaves_the_key_though_one_is_held(
     fetch(api.client(), files, ONE)
 
     assert fetch(Capped(api.client(), 0), files, ONE) == Fetched((), (ONE,), ())
+
+
+def test_a_key_here_to_be_compared_with_is_not_asked_for_its_healing(tmp_path: Path) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+
+    fetched = fetch_keys(
+        api.client(), files, [ONE, TWO], sleep=no_wait, now=lambda: WHEN, unhealed={ONE}
+    )
+
+    assert fetched.here == (ONE, TWO)
+    assert [one for one in api.asked if one[0] == "Healing"] == [("Healing", SECOND)]
+    assert read_key(Replay(files), CODE, FIRST).lacking == ("Healing",)
+
+
+def test_a_key_kept_whole_then_only_compared_with_keeps_its_healing(tmp_path: Path) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    fetch(api.client(), files, ONE)
+    api.asked.clear()
+
+    fetched = fetch_keys(
+        api.client(), files, [ONE], sleep=no_wait, now=lambda: WHEN, unhealed={ONE}
+    )
+
+    assert fetched == Fetched((ONE,), (), ())
+    assert api.asked == []
+    assert read_key(Replay(files), CODE, FIRST).lacking == ()
+
+
+def test_its_healing_is_asked_for_once_the_key_is_kept_for_itself(tmp_path: Path) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    fetch_keys(api.client(), files, [ONE], sleep=no_wait, now=lambda: WHEN, unhealed={ONE})
+    api.asked.clear()
+
+    fetched = fetch(api.client(), files, ONE)
+
+    assert api.asked == [("Healing", FIRST)]
+    assert fetched.renewed == (ONE,)
+    assert read_key(Replay(files), CODE, FIRST).lacking == ()

@@ -1,7 +1,7 @@
 # A base of Mythic+ keys: a player's own, and two samples to set them beside
 
 **Status:** agreed with the owner on 2026-12-30. Section 2 holds what they decided, and section 13 the choices made
-while writing, which they accepted the same day. Slice 1 is built; slices 2 to 4 are not.
+while writing, which they accepted the same day. Slices 1 and 2 are built; slices 3 and 4 are not.
 
 **Answers** issue #88, "follow our own keys over time", and the part of issue #89 that asks who a key is compared with.
 
@@ -121,6 +121,8 @@ name, `mine` or `guest`, with the day they were added.
 **Draws**, `raw/boards/`: each board page read for a draw, with its date. They say why a key is a reference: for whom,
 for which dungeon and level, in which sample.
 
+> **Settled otherwise by slice 2** (section 15): the draws are one file, `samples.json`, and no page is kept.
+
 **The base**, `keys.duckdb`, rebuilt from those three without the network:
 
 | Tables | Hold |
@@ -185,6 +187,9 @@ In both:
 - where the region's board stops above the character's score, the nearest reachable rows are not passed off as equals:
   the sample is said to be missing, and why.
 
+> **Settled by slice 2** (section 15): the board is asked for rows with a public log alone, so none is passed over for
+> that.
+
 **A sample is redrawn when the character's best key in a dungeon changes level**, and not each week, so that two pages
 written a month apart are read against the same players. The page says when each sample was drawn.
 
@@ -196,6 +201,8 @@ board, and is known only once a key is loaded.
 needs no healing windows, which only our own death cards read: about 3,800 without them. The reserve leaves 2,880 points
 an hour, so a full draw runs into a second hour of quota for one specialisation. `--count 5`
 halves it, and fits in one.
+
+> **Measured by slice 2** (section 15): 26.7 points a reference, about 4,300 for a full draw.
 
 ## 8. The page
 
@@ -316,3 +323,57 @@ live test kept one real key and removed it, for 53 points, the zone and the rank
 **The removal** (section 9) goes base, raw answers, name, so that a base that cannot be opened refuses before anything is
 gone, and the same command finishes one that was stopped. The base is written afresh: deleted rows stayed readable in
 DuckDB's file. The lab's purge did so already, and the two now share `storage/rewriting.py`.
+
+**Slice 2**, planned and built from 2026-12-30 to 2026-12-31, in one pull request, #209.
+
+**What is kept**
+
+- **The draws are one file, `samples.json`, and not board pages under `raw/boards/`** (section 5). A page does not say
+  which of its rows were taken, and it names a hundred players for the ten kept. The file names each sample's character,
+  dungeon, key level and specialisation, how many players were wanted, how many could not be read, why one is missing,
+  and each player by their row on the board and the day they were drawn. It is written before a key is fetched, so no
+  key is ever here for nobody.
+- **The base says how much of a sample it holds.** `samples` counts the players named and, apart, those whose key is
+  loaded: a full draw takes hours of quota, and a median over two players of ten must not read as one over ten. A
+  view, `reference_runs`, holds the loaded ones.
+- **The table `measures` waits for slice 3**, whose page decides what it compares.
+- **`keystone_time_ms` is explained where it is read.** It is the official time, the penalties of deaths included, and
+  not the dungeon's limit. `keys query --schema` says it.
+
+**The draw**
+
+- **The board is asked for rows with a public log alone** (`leaderboard: LogsOnly`). Section 7 passed the others over and
+  counted them; there are none left to count, and the 2,000 rows a board gives at most reach further down. The 1 to 4
+  rows in 100 that name no player are passed over uncounted.
+- **"Best key" is the highest score, among the keys kept.** A +18 done in time scores above a +19 done over time. Where a
+  better key with a log is not kept, the command says so and names `keys add`.
+- **The character must be followed already**: `keys add` first. Their class is read from the base, since the rankings
+  give a number and not a name. A run draws for one specialisation, `--spec`, by default the one most of the
+  character's kept keys are in.
+- **A sample is completed around the score it was drawn at.** A larger `--count` adds players to it, and a smaller one
+  takes nobody out. A character whose score moves at the same level is still read against the same players. A sample
+  that holds nobody is drawn around the score of the day.
+- **When the level changes, the old sample goes once the new one's board is read**, from the base, the raw answers and
+  the file, in that order. A dungeon whose board was not reached keeps its old sample whole. Another season's samples
+  stay until they are purged, and the command names them.
+- **A player gives their place to the next of the board only where Warcraft Logs refused their key**, or where its first
+  answers cannot be read. A key the base already holds is never replaced by a draw, whatever fails, and one our own
+  reader breaks on is kept and named: the reviews of this slice found that a fault of ours could otherwise have deleted
+  every reference already paid for.
+- **A draw that is stopped keeps what it drew**, under a ceiling or by an error, and the same command goes on from there.
+- **A key logged twice** is told by a start within a minute and a length within 200 ms. It is a precaution: none was
+  seen in 1,992 rows of the boards.
+
+**The removal** (section 9): `keys purge --references` takes `--character` and `--zone`, and follows the zone of the
+character's address, so that one character's samples, or one season's, go alone. It says how many samples go beside the
+keys, and refuses a choice that matches none.
+
+**What it costs.** A reference costs 26.7 points, measured over 30, and not 23.8 (section 7). A full draw of 160 keys
+costs about 4,300, its board pages included, and runs into a second hour of quota.
+
+**What the live runs showed.** On a private copy of real keys, 16 samples of two players: 15 whole, and one missing
+since the board of its region stops above the character's score. The 30 references were each found in their party, at
+the dungeon, the level and the specialisation asked for, for 861 points. A second run fetched nothing. The purge gave
+back the 20 keys there were before. On the final code, three runs under a ceiling of 45 points went on from one
+another without paying for a filled sample's board twice. The ten-player samples of the owner's own keys are still to
+be drawn, on their word, and how many come up short is known only then.
