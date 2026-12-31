@@ -48,3 +48,7 @@ A test is never removed, skipped or marked to make the gate faster.
 Read the log of the job that failed, not of `gate`, which only repeats it. Run the test named by its
 id, without `--part`. A test that fails there and passes here is a defect to find, of the test or of
 the code: running the job again until it is green hides it.
+
+**Set `GITHUB_ACTIONS=true` to see here what a command prints there.** Typer then colours its help and its
+refusals, and splits an option in escape codes: `--zone` is no longer in the text. A test reads such output
+through `plain` (`tests/test_cli.py`); without it, the test passes on a desk and fails in the gate.

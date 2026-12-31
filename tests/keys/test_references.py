@@ -23,6 +23,7 @@ from tests.keys.fixture import (
     fight,
     files_under,
 )
+from tests.test_cli import plain
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import IngestError
 from wowperf.adapters.wcl.pagination import Execute
@@ -1147,7 +1148,7 @@ def test_what_cannot_be_done_is_refused(
     refused = keys(*arguments)
 
     assert refused.exit_code != 0
-    assert said in " ".join(refused.output.replace("│", " ").split())
+    assert said in " ".join(plain(refused.output).replace("│", " ").split())
     assert not SAMPLES.exists()
     assert api.count("ScoreBoard") == 0
 
