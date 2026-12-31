@@ -114,6 +114,7 @@ def unreadable(monkeypatch: pytest.MonkeyPatch, codes: list[str], error: Excepti
         return read
 
     monkeypatch.setattr("wowperf.keys.fetch.read_key", failing)
+    monkeypatch.setattr("wowperf.keys.load.read_key", failing)
 
 
 def follow_the_player_of(code: str) -> None:
@@ -318,7 +319,8 @@ def test_a_first_fetch_that_breaks_our_reader_keeps_the_player(
 
     drawn = draw()
 
-    assert f"near1/{FIRST} was not fetched whole: KeyError: 'our own fault'" in drawn.output
+    assert f"near1/{FIRST} was left out of the base: KeyError: 'our own fault'" in drawn.output
+    assert "its player was left" not in drawn.output
     assert reports("level") == ["near1", "near0"]
 
 
@@ -366,6 +368,26 @@ def test_a_player_whose_key_is_loaded_stays_whatever_fails(
     assert "2 of 2 samples have all their players; 4 of their 4 keys are here" in again.output
     assert len(in_base("SELECT DISTINCT report_code FROM keys")) == 5
     assert again.exit_code == 1
+
+
+def test_players_left_out_of_a_base_filled_again_stay_in_their_samples(
+    api: KeysApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A reader stricter than the one that fetched them finds fault with what is on disk."""
+    draw()
+    samples, codes = SAMPLES.read_bytes(), on_disk()
+    folders = sorted(Path("keys-data/raw").rglob("*"))
+    unreadable(monkeypatch, codes[1:], IngestError("no such actor"))
+    Path("keys-data/keys.duckdb").unlink()
+    keys("load")
+    assert in_base("SELECT DISTINCT report_code FROM keys") == [CODE]
+
+    again = draw()
+
+    assert (SAMPLES.read_bytes(), on_disk()) == (samples, codes)
+    assert sorted(Path("keys-data/raw").rglob("*")) == folders
+    assert "its player was left" not in again.output
+    assert all(f"{code}/{FIRST} was" in again.output for code in codes[1:])
 
 
 def test_a_player_lost_from_a_whole_sample_is_not_drawn_again_and_is_counted(

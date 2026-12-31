@@ -11,6 +11,7 @@ import pytest
 from tests.keys.fixture import CODE, FIRST, SECOND, WHEN, KeysApi, files_under, no_wait
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.adapters.wcl.errors import WclError
+from wowperf.adapters.wcl.ingest import IngestError
 from wowperf.adapters.wcl.queries import (
     AURA_TABLE_QUERY,
     DEATHS_QUERY,
@@ -121,6 +122,70 @@ def test_a_malformed_answer_fails_its_key_by_name_and_the_next_is_fetched(
     ((key, reason),) = fetched.failed
     assert key == ONE and reason.startswith("KeyError: 'sources'")
     assert f"if the answers in {files.directory(CODE, FIRST)} are at fault" in reason
+
+
+def refusing(*_: object) -> None:
+    raise IngestError("no such actor")
+
+
+@pytest.mark.parametrize("listed_again", [False, True])
+def test_a_key_read_from_the_disk_alone_is_not_refused_by_our_reader(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, listed_again: bool
+) -> None:
+    """A new fight list is no answer of the key's own."""
+    api, files = KeysApi(), files_under(tmp_path)
+    if listed_again:
+        growing(api)
+    fetch(api.client(), files, ONE)
+    api.asked.clear()
+    monkeypatch.setattr("wowperf.keys.fetch.read_key", refusing)
+
+    fetched = fetch(api.client(), files, ONE)
+
+    assert names(api) == (["Fights"] if listed_again else [])
+    assert (fetched.failed, fetched.refused) == (((ONE, "no such actor"),), ())
+
+
+@pytest.mark.parametrize("listed_again", [False, True])
+def test_a_fight_list_refuses_a_key_only_where_it_was_asked_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, listed_again: bool
+) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    if listed_again:
+        growing(api)
+    fetch(api.client(), files, ONE)
+    monkeypatch.setattr("wowperf.keys.fetch.select_keystone_fight", refusing)
+
+    fetched = fetch(api.client(), files, ONE)
+
+    assert fetched.failed == ((ONE, "no such actor"),)
+    assert fetched.refused == ((ONE,) if listed_again else ())
+
+
+def test_a_held_fight_list_that_could_not_be_asked_for_again_refuses_no_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    growing(api)
+    fetch(api.client(), files, ONE)
+    answering(monkeypatch, api, "Fights", WclError("the query failed"))
+    monkeypatch.setattr("wowperf.keys.fetch.select_keystone_fight", refusing)
+
+    assert fetch(api.client(), files, ONE).refused == ()
+
+
+def test_a_key_whose_one_missing_stream_comes_back_with_no_report_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    fetch(api.client(), files, ONE)
+    (files.directory(CODE, FIRST) / "Casts.json.gz").unlink()
+    answering(monkeypatch, api, "Casts", {"reportData": {"report": None}})
+
+    fetched = fetch(api.client(), files, ONE)
+
+    assert [key for key, _ in fetched.failed] == [ONE]
+    assert fetched.refused == (ONE,)
 
 
 def test_a_key_that_fails_with_no_answer_on_disk_names_no_folder(

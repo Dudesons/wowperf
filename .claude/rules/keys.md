@@ -125,16 +125,16 @@ others from ever being drawn under the same ceiling.
 **A key the base holds is never replaced nor removed by a draw**, whatever fails: it stays in its sample, with its rows
 and its answers, and is named with why. Only `keys purge` or a change of level takes it.
 
-**A player whose key was refused before the base held it** (`WclError`, `IngestError`: `Fetched.refused`) gives their
-place to the next of the board, is not drawn again in that run, and is counted (`unreadable`). Once more are lost than
-are wanted, no more are drawn. What was fetched of the key goes, unless somebody else needs it, and only then does
-`samples.json` stop naming it. The other way round, a run stopped in between would leave another player's log that no
-purge finds.
+**A player whose key was refused before the base held it** (`WclError`, or `IngestError` over an answer of this run:
+`Fetched.refused`) gives their place to the next of the board, is not drawn again in that run, and is counted
+(`unreadable`). Once more are lost than are wanted, no more are drawn. What was fetched of the key goes, unless
+somebody else needs it, and only then does `samples.json` stop naming it. The other way round, a run stopped in between
+would leave another player's log that no purge finds.
 
 **A key that failed otherwise** stays in its sample with its answers too, and is named with why: an error of the network,
-a damaged file, an answer that breaks our own reader say nothing of the key. So is another key of the same report that was
-fetched again since its bounds moved, and failed. A board that cannot be read again stops the run there: what was
-fetched is loaded, and the next run goes on.
+a damaged file, an answer that breaks our own reader or one it refuses on the disk say nothing of the key. So is another
+key of the same report that was fetched again since its bounds moved, and failed. A board that cannot be read again
+stops the run there: what was fetched is loaded, and the next run goes on.
 
 ## What it costs
 

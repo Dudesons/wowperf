@@ -275,7 +275,7 @@ def fetch_samples(
     key was refused by the next of the board, until more are lost than are wanted.
 
     Whatever fails, a key of `loaded`, those the base holds, stays in its sample with its rows and
-    its answers: a refusal may come from our own reader, over what was read before.
+    its answers: a report archived since takes nothing from what was read of it.
 
     `write` is given every sample before a key of it is fetched, so that no key is ever here for
     nobody. A key refused leaves the disk before `write` is given samples that no longer name it:
