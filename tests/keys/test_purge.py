@@ -1,5 +1,5 @@
-# ABOUTME: A guest removed: their keys, but for those kept for somebody else too.
-# ABOUTME: Finished by the same command when it stopped, and never applied to one's own keys.
+# ABOUTME: A guest removed, or samples: their keys, but for those somebody else needs.
+# ABOUTME: Finished by the same command when it stopped, and no guest removal takes one's own keys.
 
 from contextlib import nullcontext
 from datetime import date
@@ -23,7 +23,7 @@ from wowperf.keys.fetch import fetch_keys, refresh_fight_list
 from wowperf.keys.load import load_keys
 from wowperf.keys.people import KeyId, Person, read_people, write_people
 from wowperf.keys.purge import Leaving, dropping, leaving, references_leaving, remove
-from wowperf.keys.samples import read_samples, write_samples
+from wowperf.keys.samples import Sample, read_samples, write_samples
 from wowperf.keys.tables import SCHEMA_VERSION, open_base, open_question
 from wowperf.storage.database import Connection
 from wowperf.storage.files import RawFiles
@@ -38,7 +38,9 @@ THEM = CharacterRef("eu", "hyjal", "stonewake", None)
 
 
 def test_a_key_kept_for_somebody_else_too_stays() -> None:
-    assert leaving([OURS, GUEST], (), THEM) == ("Stonewake", (TWO,), (ONE,), (OURS,), ())
+    assert leaving([OURS, GUEST], (), THEM) == (
+        "Stonewake", (TWO,), (ONE,), (OURS,), (), 0
+    )
 
 
 def test_one_s_own_character_is_not_removed() -> None:
@@ -256,13 +258,13 @@ def test_a_guest_s_samples_go_with_them_and_a_key_of_another_sample_stays() -> N
 
     # The first is one of our keys, the second one of our references.
     assert (gone.keys, gone.shared) == ((), (ONE, TWO))
-    assert (gone.people, gone.samples) == ((OURS,), (ours,))
+    assert (gone.people, gone.samples, gone.samples_gone) == ((OURS,), (ours,), 1)
 
 
 def test_the_samples_go_without_the_keys_somebody_followed_holds() -> None:
     gone = references_leaving([OURS], [a_sample(ONE, TWO)])
 
-    assert gone == ("every sample", (TWO,), (ONE,), (OURS,), ())
+    assert gone == ("every sample", (TWO,), (ONE,), (OURS,), (), 1)
 
 
 def test_the_samples_of_one_character_or_of_one_season_go_alone() -> None:
@@ -271,9 +273,60 @@ def test_the_samples_of_one_character_or_of_one_season_go_alone() -> None:
 
     assert references_leaving([OURS, GUEST], samples, US).samples == (GUEST_SAMPLE,)
     assert references_leaving([OURS, GUEST], samples, None, 46).samples == (ours, GUEST_SAMPLE)
-    assert references_leaving([OURS, GUEST], samples, THEM, 46).samples == samples
     named = references_leaving([OURS, GUEST], samples, US)
     assert (named.who, named.people) == ("the samples of Emberkin", (OURS, GUEST))
+    assert named.samples_gone == 2
+    assert references_leaving([OURS, GUEST], samples, None, 46).who == "every sample of zone 46"
+    assert references_leaving([OURS, GUEST], samples, US, 46).who == (
+        "the samples of Emberkin in zone 46"
+    )
+
+
+@pytest.mark.parametrize(
+    ("samples", "ref", "zone_id", "said"),
+    [
+        ((), None, None, "No sample is kept"),
+        ((), None, 46, "No sample of zone 46 is kept"),
+        ((GUEST_SAMPLE,), US, None, "No sample is kept for Emberkin"),
+        ((GUEST_SAMPLE,), US, 46, "No sample of zone 46 is kept for Emberkin"),
+        (
+            (a_sample(ONE), GUEST_SAMPLE), THEM, 46,
+            "No sample of zone 46 is kept for Stonewake: those kept for them are of zone 47",
+        ),
+        (
+            (a_sample(ONE, zone_id=46), GUEST_SAMPLE), None, 99,
+            "No sample of zone 99 is kept: those kept are of zones 46, 47",
+        ),
+    ],
+)
+def test_a_choice_that_holds_no_sample_is_refused_with_the_zones_that_hold_some(
+    samples: tuple[Sample, ...], ref: CharacterRef | None, zone_id: int | None, said: str
+) -> None:
+    with pytest.raises(ValueError) as refused:
+        references_leaving([OURS, GUEST], samples, ref, zone_id)
+
+    assert str(refused.value) == said
+
+
+def test_the_samples_of_somebody_no_longer_followed_are_found_by_their_address() -> None:
+    ours = a_sample(ONE)
+
+    gone = references_leaving([OURS], [ours, GUEST_SAMPLE], THEM)
+
+    assert gone == ("the samples of Stonewake", (TWO,), (), (OURS,), (ours,), 1)
+
+
+@pytest.mark.parametrize(
+    "ref",
+    [
+        CharacterRef("us", "hyjal", "Stonewake", None),
+        CharacterRef("eu", "ysondre", "Stonewake", None),
+        CharacterRef("eu", "hyjal", "Bríala", None),
+    ],
+)
+def test_somebody_neither_file_knows_is_refused(ref: CharacterRef) -> None:
+    with pytest.raises(ValueError, match="No key is kept for"):
+        references_leaving([OURS], [GUEST_SAMPLE], ref)
 
 
 def test_samples_to_draw_again_leave_the_keys_another_sample_holds() -> None:
@@ -282,6 +335,16 @@ def test_samples_to_draw_again_leave_the_keys_another_sample_holds() -> None:
     gone = dropping([], [ours, best], OURS, [ours])
 
     assert (gone.keys, gone.shared, gone.samples) == ((ONE,), (TWO,), (best,))
+    assert gone.samples_gone == 1
+
+
+def test_a_removal_of_nothing_writes_no_file(tmp_path: Path) -> None:
+    take_out(
+        tmp_path / "people.toml", tmp_path / "keys.duckdb", files_under(tmp_path),
+        dropping([], [], OURS, []),
+    )
+
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_a_reference_leaves_nothing_behind_it(tmp_path: Path) -> None:
@@ -341,3 +404,36 @@ def test_a_guest_with_a_sample_is_removed_by_the_same_command_wherever_it_stoppe
     assert files.fight_ids(CODE) == (FIRST,)
     assert asked(base, "SELECT fight_id FROM keys") == [(FIRST,)]
     assert asked(base, "SELECT name FROM samples") == [("Emberkin",)]
+
+
+@pytest.mark.parametrize("stopped", ["the base", "the raw answers", "the file of samples"])
+def test_a_removal_of_samples_is_finished_by_the_same_command_wherever_it_stopped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stopped: str
+) -> None:
+    """A choice that holds no sample is refused: they are forgotten last, so it still holds."""
+    files, path, base = kept(tmp_path, (OURS,))
+    fetch_keys(KeysApi().client(), files, [TWO], sleep=no_wait, now=lambda: WHEN)
+    samples = tmp_path / "samples.json"
+    write_samples(samples, [a_sample(TWO)])
+    load_keys(base, files, [OURS], read_samples(samples))
+
+    def again() -> None:
+        gone = references_leaving(read_people(path), read_samples(samples), US, 47)
+        remove(path, samples, base, files, gone)
+
+    with monkeypatch.context() as broken:
+        if stopped == "the raw answers":
+            broken.setattr(files, "remove_fight", stop)
+        else:
+            broken.setattr(purge, {
+                "the base": "forget_keys", "the file of samples": "write_samples",
+            }[stopped], stop)
+        with pytest.raises((OSError, StoreError), match="full"):
+            again()
+
+    again()
+
+    assert read_samples(samples) == ()
+    assert files.fight_ids(CODE) == (FIRST,)
+    assert asked(base, "SELECT fight_id FROM keys") == [(FIRST,)]
+    assert asked(base, "SELECT * FROM samples") == []

@@ -25,6 +25,11 @@ class KeyId(NamedTuple):
         return f"{self.report_code}/{self.fight_id}"
 
 
+def same_character(region: str, realm: str, name: str, ref: CharacterRef) -> bool:
+    """Whether a character kept under these is the one at this address."""
+    return (region, realm, name.casefold()) == (ref.region, ref.realm, ref.name.casefold())
+
+
 class Person(NamedTuple):
     """One character followed, and their keys by the zone they were ranked in."""
 
@@ -36,9 +41,7 @@ class Person(NamedTuple):
     keys: Mapping[int, tuple[KeyId, ...]]
 
     def is_at(self, ref: CharacterRef) -> bool:
-        return (self.region, self.realm, self.name.casefold()) == (
-            ref.region, ref.realm, ref.name.casefold()
-        )
+        return same_character(self.region, self.realm, self.name, ref)
 
     @property
     def held(self) -> frozenset[KeyId]:

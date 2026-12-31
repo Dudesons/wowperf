@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from wowperf.adapters.cache.disk import write_atomically
 from wowperf.keys.board import BoardRow
-from wowperf.keys.people import KeyId, Person
+from wowperf.keys.people import KeyId, Person, same_character
 from wowperf.urls import REPORT_CODE, CharacterRef
 
 Kind = Literal["level", "best"]
@@ -78,8 +78,11 @@ class Sample(_Strict):
     missing: str = ""
     references: tuple[Reference, ...] = ()
 
+    def is_at(self, ref: CharacterRef) -> bool:
+        return same_character(self.region, self.realm, self.name, ref)
+
     def is_for(self, person: Person) -> bool:
-        return person.is_at(CharacterRef(self.region, self.realm, self.name, None))
+        return self.is_at(CharacterRef(person.region, person.realm, person.name, None))
 
     @property
     def slot(self) -> tuple[str, str, str, int, str, Kind]:

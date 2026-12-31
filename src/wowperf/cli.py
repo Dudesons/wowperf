@@ -5773,13 +5773,14 @@ def keys_purge(
     ctx: typer.Context,
     character: str | None = typer.Option(
         None, "--character", help="The guest to remove, by their Warcraft Logs page URL; with "
-        "--references, whose samples to remove"
+        "--references, whose samples to remove, of the zone the address names if it names one"
     ),
     references: bool = typer.Option(
         False, "--references", help="Remove the players drawn for comparison, and no character"
     ),
     zone: int | None = typer.Option(
-        None, "--zone", help="With --references, only the samples of this zone"
+        None, "--zone", help="With --references, only the samples of this zone, whatever zone "
+        "the address names"
     ),
     yes: bool = typer.Option(
         False, "--yes", help="Remove them, for good; without it, only say what would go"
@@ -5802,6 +5803,8 @@ def keys_purge(
         kept = _keys_held(data_dir)
         ref = None if character is None else parse_character_url(character)
         if references:
+            if zone is None and ref is not None:
+                zone = ref.zone_id
             gone = references_leaving(kept.people, kept.samples, ref, zone)
         elif ref is not None:
             gone = leaving(kept.people, kept.samples, ref)
@@ -5814,11 +5817,14 @@ def keys_purge(
     keys = quantity(len(gone.keys), "key", "keys")
     shared = f"{len(gone.shared)} kept for another reason too"
     partly = held != len(gone.keys)
+    samples = quantity(gone.samples_gone, "sample", "samples")
     if yes:
         on_it = f", {held} of them on disk" if partly else ""
-        typer.echo(f"{gone.who}: {keys} removed{on_it}, {shared}")
+        too = f"; {samples} removed" if gone.samples_gone else ""
+        typer.echo(f"{gone.who}: {keys} removed{on_it}, {shared}{too}")
         return
-    typer.echo(f"{gone.who}: {keys} to remove, {shared}")
+    too = f"; {samples} to remove" if gone.samples_gone else ""
+    typer.echo(f"{gone.who}: {keys} to remove, {shared}{too}")
     if partly:
         typer.echo(
             f"{held} of those {len(gone.keys)} {'is' if held == 1 else 'are'} on disk: the rest "

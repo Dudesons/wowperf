@@ -31,7 +31,7 @@ from wowperf.keys.alone import alone
 from wowperf.keys.fetch import fetch_keys
 from wowperf.keys.people import KeyId, read_people, with_key, write_people
 from wowperf.keys.raw import COMPLETED_BY
-from wowperf.keys.samples import read_samples, write_samples
+from wowperf.keys.samples import Sample, read_samples, write_samples
 from wowperf.keys.tables import open_base
 
 runner = CliRunner()
@@ -515,12 +515,14 @@ def test_a_guest_is_counted_then_removed(api: KeysApi) -> None:
     keys("add", GUEST_URL, "--guest", "--level", "15")
 
     counted = keys("purge", "--character", GUEST_URL)
-    assert "0 keys to remove, 1 kept for another reason too" in counted.output
+    line = "Stonewake: 0 keys to remove, 1 kept for another reason too"
+    assert counted.stdout.splitlines()[0] == line
     assert "Nothing was removed" in counted.output
     assert len(read_people(Path("keys-data/people.toml"))) == 2
 
     removed = keys("purge", "--character", GUEST_URL, "--yes")
-    assert removed.exit_code == 0 and "0 keys removed" in removed.output
+    assert removed.exit_code == 0
+    assert removed.stdout == "Stonewake: 0 keys removed, 1 kept for another reason too\n"
     assert [one.name for one in read_people(Path("keys-data/people.toml"))] == ["Emberkin"]
 
 
@@ -556,7 +558,7 @@ def test_samples_are_removed_as_asked_and_a_guest_takes_their_own_alone(api: Key
     removed = keys("purge", "--references", "--character", GUEST_URL, "--zone", "47", "--yes")
 
     assert removed.exit_code == 0, removed.output
-    assert "the samples of Stonewake: 1 key removed" in removed.output
+    assert "the samples of Stonewake in zone 47: 1 key removed" in removed.output
     assert read_samples(file) == (ours, earlier)
     assert len(read_people(Path("keys-data/people.toml"))) == 2
 
@@ -564,6 +566,89 @@ def test_samples_are_removed_as_asked_and_a_guest_takes_their_own_alone(api: Key
 
     assert guest.exit_code == 0, guest.output
     assert read_samples(file) == (ours,)
+
+
+def three_samples() -> tuple[Path, tuple[Sample, Sample, Sample]]:
+    """One of ours and two of Stonewake's, the last of an earlier season, each with a key."""
+    keys("add", CHARACTER_URL)
+    keys("add", GUEST_URL, "--guest", "--level", "15")
+    samples = (
+        a_sample(KeyId("zzTheirReport", FIRST)),
+        a_sample(KeyId("zzTheirReport", SECOND), name="Stonewake"),
+        a_sample(KeyId("zzTheirReport", 3), name="Stonewake", kind="best", zone_id=46),
+    )
+    file = Path("keys-data/samples.json")
+    write_samples(file, samples)
+    return file, samples
+
+
+EARLIER_URL = GUEST_URL.replace("zone=47", "zone=46")
+
+
+def test_the_address_s_zone_limits_the_samples_and_zone_wins_over_it(api: KeysApi) -> None:
+    file, (ours, theirs, _) = three_samples()
+
+    keys("purge", "--references", "--character", EARLIER_URL, "--yes")
+    assert read_samples(file) == (ours, theirs)
+
+    keys("purge", "--references", "--character", EARLIER_URL, "--zone", "47", "--yes")
+    assert read_samples(file) == (ours,)
+
+
+def test_a_guest_goes_whole_whatever_zone_their_address_names(api: KeysApi) -> None:
+    file, (ours, _, _) = three_samples()
+
+    keys("purge", "--character", EARLIER_URL, "--yes")
+
+    assert read_samples(file) == (ours,)
+    assert [one.name for one in read_people(Path("keys-data/people.toml"))] == ["Emberkin"]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "who", "rest", "samples"),
+    [
+        (("--references",), "every sample", "0 kept for another reason too", "3 samples"),
+        (
+            ("--references", "--character", EARLIER_URL), "the samples of Stonewake in zone 46",
+            "0 kept for another reason too", "1 sample",
+        ),
+        (("--character", GUEST_URL), "Stonewake", "1 kept for another reason too", "2 samples"),
+    ],
+)
+def test_a_purge_counts_the_samples_it_takes(
+    api: KeysApi, arguments: tuple[str, ...], who: str, rest: str, samples: str
+) -> None:
+    three_samples()
+    gone = {"3 samples": "3 keys", "1 sample": "1 key", "2 samples": "2 keys"}[samples]
+    on_disk = f", 0 of them on disk, {rest}; {samples} removed"
+
+    counted = keys("purge", *arguments)
+    removed = keys("purge", *arguments, "--yes")
+
+    assert counted.stdout.splitlines()[0] == f"{who}: {gone} to remove, {rest}; {samples} to remove"
+    assert removed.stdout == f"{who}: {gone} removed{on_disk}\n"
+
+
+def test_a_purge_of_samples_leaves_a_comment_in_the_file_of_people(api: KeysApi) -> None:
+    three_samples()
+    people = Path("keys-data/people.toml")
+    people.write_text(people.read_text("utf-8") + "# written by hand\n", "utf-8")
+
+    removed = keys("purge", "--references", "--yes")
+
+    assert removed.exit_code == 0, removed.output
+    assert "# written by hand" in people.read_text("utf-8")
+
+
+@pytest.mark.parametrize("yes", [(), ("--yes",)])
+def test_a_purge_of_samples_with_nothing_kept_is_refused_and_creates_nothing(
+    api: KeysApi, yes: tuple[str, ...]
+) -> None:
+    refused = keys("purge", "--references", *yes)
+
+    assert refused.exit_code == 1
+    assert refused.stderr == "No sample is kept\n"
+    assert not Path("keys-data").exists()
 
 
 def test_one_s_own_keys_are_not_purged(api: KeysApi) -> None:
