@@ -57,10 +57,11 @@ def _utc_now() -> datetime:
 
 
 class Fetched(NamedTuple):
-    """What a fetch did, key by key: those whole on disk, those left out under a ceiling, and
-    those that failed, with why. `renewed` are those of the first that got an answer in this
-    run, and `refused` those of the last that Warcraft Logs itself refused: any other failure, of
-    the network, of a file here or of what reads an answer, says nothing of the key."""
+    """What a fetch did, key by key: those whole on disk, but for the healing of those in
+    `unhealed`, those left out under a ceiling, and those that failed, with why. `renewed`
+    are those of the first that got an answer in this run, and `refused` those of the last that
+    Warcraft Logs itself refused: any other failure, of the network, of a file here or of what
+    reads an answer, says nothing of the key."""
 
     here: tuple[KeyId, ...]
     left: tuple[KeyId, ...]
@@ -308,7 +309,7 @@ def fetch_keys(
     what is left (`KEY_POINTS`) is left out, and those after it are still tried, since one here
     already may ask for nothing. `answered` is told of each answer got for a key, so that a
     caller can say whether the run brought any key further. What healed a player before a death is
-    not asked for in the keys of `unhealed`, those here to be compared with."""
+    not asked for in the keys of `unhealed`, those here to be compared with alone."""
     here: list[KeyId] = []
     left: list[KeyId] = []
     failed: list[tuple[KeyId, str]] = []

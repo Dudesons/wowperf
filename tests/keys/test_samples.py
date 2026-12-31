@@ -35,6 +35,24 @@ def test_what_is_written_is_read_back(tmp_path: Path) -> None:
     assert read_samples(path) == samples
 
 
+def test_a_write_that_is_cut_short_leaves_the_file_before_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "samples.json"
+    write_samples(path, [a_sample(ONE)])
+
+    def stop(*_: object) -> None:
+        raise OSError("the disk is full")
+
+    with monkeypatch.context() as broken:
+        broken.setattr("os.replace", stop)
+        with pytest.raises(OSError, match="full"):
+            write_samples(path, [a_sample(ONE), a_sample(TWO, kind="best")])
+
+    assert read_samples(path) == (a_sample(ONE),)
+    assert [one.name for one in tmp_path.iterdir()] == ["samples.json"]
+
+
 def test_no_file_is_no_sample(tmp_path: Path) -> None:
     assert read_samples(tmp_path / "samples.json") == ()
 

@@ -279,10 +279,10 @@ NOTES = {
     "runs": "one row for each key of each character followed: the key, who they were in it, "
     "and the deaths, their own and the party's; `actor_id` and `own_deaths` are NULL where the "
     "party holds no one of their name",
-    "reference_runs": "one row for each player of each sample drawn for a character: the key they "
-    "were drawn for, who they were in it, and the deaths, their own and the party's; `sample` is "
-    "`level`, the players nearest the character's score in their region, or `best`, the first of "
-    "the world's board, and `sample_zone_id` the season it was drawn in",
+    "reference_runs": "one row for each player of each sample drawn for a character: the key of "
+    "theirs the sample holds, who they were in it, and the deaths, their own and the party's; "
+    "`sample` is `level`, the players nearest the character's score in their region, or `best`, "
+    "the first of the world's board, and `sample_zone_id` the season it was drawn in",
 }
 
 

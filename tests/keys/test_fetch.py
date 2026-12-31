@@ -612,6 +612,20 @@ def test_a_key_here_to_be_compared_with_is_not_asked_for_its_healing(tmp_path: P
     assert read_key(Replay(files), CODE, FIRST).lacking == ("Healing",)
 
 
+def test_a_key_kept_whole_then_only_compared_with_keeps_its_healing(tmp_path: Path) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    fetch(api.client(), files, ONE)
+    api.asked.clear()
+
+    fetched = fetch_keys(
+        api.client(), files, [ONE], sleep=no_wait, now=lambda: WHEN, unhealed={ONE}
+    )
+
+    assert fetched == Fetched((ONE,), (), ())
+    assert api.asked == []
+    assert read_key(Replay(files), CODE, FIRST).lacking == ()
+
+
 def test_its_healing_is_asked_for_once_the_key_is_kept_for_itself(tmp_path: Path) -> None:
     api, files = KeysApi(), files_under(tmp_path)
     fetch_keys(api.client(), files, [ONE], sleep=no_wait, now=lambda: WHEN, unhealed={ONE})

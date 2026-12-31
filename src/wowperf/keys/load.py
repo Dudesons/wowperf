@@ -1,4 +1,4 @@
-# ABOUTME: Fills the base from the raw answers and the file of people, without the network.
+# ABOUTME: Fills the base from the raw answers, the files of people and of samples; no network.
 # ABOUTME: One key or all of them, in one transaction: a load that stops leaves the base as it was.
 
 from collections.abc import Callable, Collection, Iterable, Sequence
