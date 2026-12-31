@@ -4,7 +4,7 @@
 import re
 import shutil
 import time
-from datetime import date
+from datetime import date, datetime, tzinfo
 from pathlib import Path
 
 import httpx
@@ -23,6 +23,7 @@ from tests.keys.fixture import (
     fight,
     files_under,
 )
+from wowperf.adapters.wcl.errors import WclError
 from wowperf.cli import app
 from wowperf.keys.alone import alone
 from wowperf.keys.fetch import FIRST_KEY_CEILING, fetch_keys
@@ -30,6 +31,8 @@ from wowperf.keys.people import KeyId, Person, read_people, write_people
 from wowperf.keys.samples import Kind, Sample, read_samples, write_samples
 
 SAMPLES = Path("keys-data/samples.json")
+ONE_BOARD = "15"
+"""A ceiling under which a run reads one board, where a request costs three points."""
 runner = CliRunner()
 
 
@@ -116,7 +119,7 @@ def test_both_samples_are_drawn_fetched_and_asked_about(api: KeysApi) -> None:
     assert "+16, the best: 2 of 2 players, scores 479.0 to 480.0" in drawn.output
     assert "4 keys loaded" in drawn.output
     assert "is compared instead" not in drawn.output
-    assert "2 of 2 samples drawn whole" in drawn.output
+    assert "2 of 2 samples have all their players; 4 of their 4 keys are here" in drawn.output
     assert (reports("level"), reports("best")) == (["near1", "near0"], ["best0", "best1"])
     assert on_disk() == [CODE, "best0", "best1", "near0", "near1"]
     assert api.count("Healing") == 0
@@ -130,7 +133,9 @@ def test_ask_says_what_would_be_drawn_and_its_price_and_keeps_nothing(api: KeysA
     asked = draw("--ask")
 
     assert asked.exit_code == 0, asked.output
-    assert "4 keys to fetch, about 108 points" in asked.output
+    assert (
+        "4 keys to fetch, about 108 points, and about 6 for the boards, which the draw reads again"
+    ) in asked.output
     assert not SAMPLES.exists()
     assert {name for name, _ in api.asked} == {"Zone", "CharacterRuns", "ScoreBoard"}
 
@@ -147,7 +152,7 @@ def test_a_sample_drawn_whole_asks_for_no_board_and_no_key(api: KeysApi) -> None
     assert "0 keys loaded" in again.output
     assert {name for name, _ in api.asked} == {"Zone", "CharacterRuns"}
     assert SAMPLES.read_bytes() == before
-    assert "0 keys to fetch, about 0 points" in draw("--ask").output
+    assert "0 keys to fetch, about 0 points\n" in draw("--ask").output
 
 
 def test_a_board_is_read_from_its_top_for_the_best_and_around_the_score_for_their_level(
@@ -280,7 +285,7 @@ def test_a_player_refused_since_leaves_the_base_then_the_disk_then_the_file(
     held = in_base("SELECT count(*) FROM keys WHERE report_code = 'near1'")
     assert held == ["1" if stopped == "the base" else "0"]
 
-    assert "2 of 2 samples drawn whole" in draw().output
+    assert "2 of 2 samples have all their players" in draw().output
     assert reports("level") == ["near0", "near2"]
     assert "near1" not in on_disk()
     assert in_base("SELECT DISTINCT report_code FROM keys ORDER BY 1") == [
@@ -407,7 +412,7 @@ def test_a_sample_that_came_up_short_is_said_so(api: KeysApi) -> None:
 
     drawn = draw()
 
-    assert "1 of 2 samples drawn whole" in drawn.output
+    assert "1 of 2 samples have all their players" in drawn.output
     assert "short: Den of Nalorakk +16, at their level: 1 of 2 players" in drawn.output
     assert "2 passed over, unreadable" in drawn.output
     # The next run walks the same board again, over the same two.
@@ -457,14 +462,21 @@ def test_a_climb_draws_the_dungeon_again_and_the_old_players_go(api: KeysApi) ->
     assert in_base("SELECT DISTINCT report_code FROM keys ORDER BY 1") == [CODE, "best0", "higher"]
 
 
-def test_a_sample_of_the_same_level_in_a_season_that_is_over_is_drawn_again(api: KeysApi) -> None:
+def test_a_sample_of_a_season_that_is_over_stands_beside_the_one_of_this_season(
+    api: KeysApi,
+) -> None:
     draw()
-    drawn = read_samples(SAMPLES)
-    write_samples(SAMPLES, [one.model_copy(update={"zone_id": 46}) for one in drawn])
+    over = [one.model_copy(update={"zone_id": 46}) for one in read_samples(SAMPLES)]
+    write_samples(SAMPLES, over)
 
-    draw()
+    drawn = draw()
 
-    assert [one.zone_id for one in read_samples(SAMPLES)] == [47, 47]
+    assert [one.zone_id for one in read_samples(SAMPLES)] == [46, 46, 47, 47]
+    assert "drawn at another key level" not in drawn.output
+    assert "Samples of zone 46 are still here" in drawn.output
+    assert in_base(
+        "SELECT sample_zone_id, count(*) FROM reference_runs GROUP BY 1 ORDER BY 1"
+    ) == ["46,4", "47,4"]
 
 
 def test_only_the_samples_of_this_character_and_specialisation_are_touched(api: KeysApi) -> None:
@@ -478,7 +490,7 @@ def test_only_the_samples_of_this_character_and_specialisation_are_touched(api: 
     drawn = draw()
 
     assert read_samples(SAMPLES)[:3] == others
-    assert "2 of 2 samples drawn whole" in drawn.output
+    assert "2 of 2 samples have all their players" in drawn.output
     assert "Samples of zone" not in drawn.output
 
 
@@ -487,7 +499,7 @@ def test_the_specialisation_is_the_one_of_the_keys_kept_not_of_those_ranked(api:
         {**api.rank(50 + n, 12, n * HOUR_MS, code="elsewhere"), "spec": "Fire"} for n in range(3)
     ]
 
-    assert "2 of 2 samples drawn whole" in draw().output
+    assert "2 of 2 samples have all their players" in draw().output
 
 
 def test_a_specialisation_the_base_has_no_class_for_is_refused(api: KeysApi) -> None:
@@ -505,16 +517,39 @@ def test_a_dungeon_whose_kept_keys_have_no_score_is_said_and_draws_nothing(api: 
     drawn = draw()
 
     assert drawn.exit_code == 0, drawn.output
-    assert "Den of Nalorakk: no key as Arcane is kept, so nothing is drawn" in drawn.output
+    assert "Den of Nalorakk: the keys kept as Arcane have no score, so nothing" in drawn.output
+    assert "samples have" not in drawn.output
     assert api.count("ScoreBoard") == 0
 
 
-def test_a_better_key_that_is_not_kept_is_said(api: KeysApi) -> None:
-    api.ranks.append(api.rank(44, 17, 2 * HOUR_MS))
+def test_a_specialisation_ranked_and_not_kept_is_refused_as_that(api: KeysApi) -> None:
+    api.ranks.append({**api.rank(50, 12, HOUR_MS, code="elsewhere"), "spec": "Fire"})
+
+    refused = draw("--spec", "fire")
+
+    assert refused.exit_code == 1
+    assert "No key as Fire is kept, though some are ranked" in refused.output
+
+
+def test_keys_kept_that_are_ranked_no_longer_are_said_so(api: KeysApi) -> None:
+    api.ranks = [api.rank(50, 16, HOUR_MS, code="elsewhere")]
+
+    refused = draw()
+
+    assert refused.exit_code == 1
+    assert "None of the keys kept is ranked any longer" in refused.output
+
+
+@pytest.mark.parametrize(("level", "score"), [(17, 470.0), (16, 475.0), (15, 465.0)])
+def test_a_better_key_that_is_not_kept_is_said(api: KeysApi, level: int, score: float) -> None:
+    api.ranks.append(api.rank(44, level, 2 * HOUR_MS, score=score))
 
     drawn = draw()
 
-    assert "their best key with a log, a +17, is not kept, and the +16 is compared" in drawn.output
+    assert (
+        f"their best key with a log, a +{level} at {score:.1f}, is not kept, and the +16 at 460.0 "
+        f"is compared instead: `wowperf keys add --level {level}` keeps it"
+    ) in drawn.output
     assert {one.keystone_level for one in read_samples(SAMPLES)} == {16}
 
 
@@ -523,13 +558,14 @@ def test_under_a_ceiling_the_rest_is_left_and_the_next_run_goes_on(api: KeysApi)
     first = draw("--max-points", "55")
 
     assert first.exit_code == 0, first.output
-    assert "left for another run, under --max-points 55" in first.output
+    assert "3 keys left for another run, under --max-points 55" in first.output
+    assert "2 of 2 samples have all their players; 1 of their 4 keys are here" in first.output
     assert in_base(f"SELECT count(*) FROM keys WHERE report_code <> '{CODE}'") == ["1"]
     assert len(reports("level") + reports("best")) == 4
     # The first key that did not fit ended the run: the other sample's reports were not asked for.
     assert on_disk() == [CODE, "near0", "near1"]
 
-    assert "2 of 2 samples drawn whole" in draw().output
+    assert "2 of 2 samples have all their players" in draw().output
     assert in_base(f"SELECT count(*) FROM keys WHERE report_code <> '{CODE}'") == ["4"]
 
 
@@ -551,10 +587,11 @@ def test_a_key_a_ceiling_stopped_partway_is_left_and_not_complained_of(api: Keys
     assert Path(f"keys-data/raw/near1/{FIRST}").is_dir()
     assert "4 keys left for another run" in stopped.output
     assert "0 keys loaded" in stopped.output
+    assert "0 of their 4 keys are here" in stopped.output
     assert "left out of the base" not in stopped.output
 
 
-def test_a_ceiling_reached_at_the_board_is_said(api: KeysApi) -> None:
+def test_a_ceiling_reached_while_a_player_is_replaced_is_said(api: KeysApi) -> None:
     """The best player was drawn by a run stopped before their key, whose report is gone since."""
     keys("references", CHARACTER_URL, "--count", "1")
     [level, _] = read_samples(SAMPLES)
@@ -565,8 +602,113 @@ def test_a_ceiling_reached_at_the_board_is_said(api: KeysApi) -> None:
     stopped = keys("references", CHARACTER_URL, "--count", "1", "--max-points", "10")
 
     assert (api.count("Fights"), api.count("ScoreBoard")) == (1, 0)
-    assert "A board could not be read: --max-points 10 is reached" in stopped.output
+    assert "1 sample left to draw, under --max-points 10" in stopped.output
     assert reports("best") == []
+
+
+def test_a_ceiling_at_the_boards_keeps_what_was_drawn_and_the_next_run_goes_on(
+    api: KeysApi,
+) -> None:
+    """The first sample comes up short, and reads its board at every run: it goes last."""
+    api.cost = 3.0
+    api.boards["EU"] = api.boards["EU"][:1]
+
+    first = draw("--max-points", ONE_BOARD)
+
+    assert first.exit_code == 1
+    assert (reports("level"), reports("best")) == (["near0"], [])
+    assert "1 sample left to draw" in first.output
+    assert "0 of 2 samples have all their players; 0 of their 1 keys are here" in first.output
+    assert "Rate limit" in first.output
+    assert in_base("SELECT kind FROM samples") == ["level"]
+
+    draw("--max-points", ONE_BOARD)
+    assert (reports("level"), reports("best")) == (["near0"], ["best0", "best1"])
+
+
+def test_the_ceiling_named_reads_the_boards_left(api: KeysApi) -> None:
+    api.cost = 3.0
+    first = draw("--max-points", ONE_BOARD)
+    enough = re.search(r"about (\d+) would read their boards", first.output)
+    assert enough is not None, first.output
+
+    write_samples(SAMPLES, [])
+    assert "left to draw" not in draw("--max-points", enough[1]).output
+
+
+def test_the_ceiling_named_for_a_key_has_room_for_the_boards_left(api: KeysApi) -> None:
+    api.cost = 1.3  # a report's lists and a whole key then cost about what real ones do
+    first = draw("--max-points", "11")
+    assert "1 sample left to draw" in first.output
+    enough = re.search(r"about (\d+) would fetch one", first.output)
+    assert enough is not None, first.output
+
+    assert "1 key loaded" in draw("--max-points", enough[1]).output
+
+
+@pytest.mark.parametrize(
+    "stop", [None, WclError("the query failed"), httpx.ConnectError("the host is unreachable")]
+)
+def test_a_stop_at_the_boards_keeps_the_old_sample_of_what_was_not_drawn(
+    api: KeysApi, stop: Exception | None
+) -> None:
+    draw()
+    api.fights.append(fight(44, 2 * HOUR_MS, 17))
+    api.ranks.append(api.rank(44, 17, 2 * HOUR_MS))
+    api.boards["EU"] = [board_row(20, 471.0, code="higher", level=17)]
+    keys("add", CHARACTER_URL)
+    whole, read = api.answer, list[str]()
+
+    def failing(name: str, variables: dict[str, object]) -> dict[str, object]:
+        if name == "ScoreBoard":
+            read.append(name)
+            if stop is not None and len(read) == 2:
+                raise stop
+        return whole(name, variables)
+
+    api.answer = failing  # type: ignore[method-assign]
+    if stop is None:
+        api.cost = 3.0
+
+    stopped = draw(*(("--max-points", ONE_BOARD) if stop is None else ()))
+
+    assert stopped.exit_code == 1
+    assert "1 sample was drawn at another key level: 2 keys go with it" in stopped.output
+    assert "Rate limit" in stopped.output
+    assert stop is None or str(stop) in stopped.output
+    levels = [(one.kind, one.keystone_level) for one in read_samples(SAMPLES)]
+    assert sorted(levels) == [("best", 16), ("level", 17)]
+    assert (reports("level"), reports("best")) == (["higher"], ["best0", "best1"])
+    assert on_disk() == [CODE, "best0", "best1"]
+    assert in_base("SELECT DISTINCT report_code FROM keys ORDER BY 1") == [CODE, "best0", "best1"]
+
+
+def test_what_is_left_is_counted_without_the_keys_already_here(api: KeysApi) -> None:
+    keys("references", CHARACTER_URL, "--count", "1")
+
+    left = draw("--max-points", "30")
+
+    # One more player in each sample, and the first of each is here.
+    assert "2 keys left: no key fits" in left.output
+    assert "2 of 2 samples have all their players; 2 of their 4 keys are here" in left.output
+
+
+def test_a_player_is_drawn_on_the_day_of_the_command(
+    api: KeysApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One clock, the reader's own, for who is drawn first and for who takes a place later."""
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> "Frozen":
+            return cls(2027, 3, 5, 0, 30, tzinfo=tz)
+
+    monkeypatch.setattr("wowperf.cli.datetime", Frozen)
+    api.gone_reports = {"near1"}
+
+    draw()
+
+    days = {one.drawn for sample in read_samples(SAMPLES) for one in sample.references}
+    assert days == {date(2027, 3, 5)}
 
 
 def test_the_boards_wait_for_the_reserve_and_ask_does_not(
@@ -619,6 +761,7 @@ def test_an_outage_replaces_nobody(api: KeysApi, monkeypatch: pytest.MonkeyPatch
     drawn = draw()
 
     assert f"near1/{FIRST} was not fetched whole: the host is unreachable" in drawn.output
+    assert "2 of 2 samples have all their players; 3 of their 4 keys are here" in drawn.output
     # Another player was replaced meanwhile, and the one out of reach was not tried again.
     assert reports("level") == ["near1", "near2"]
     assert len(tried) == 1

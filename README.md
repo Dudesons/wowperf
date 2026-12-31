@@ -184,7 +184,9 @@ uv run wowperf keys references https://www.warcraftlogs.com/character/eu/<realm>
 `keys references` keeps the players a character is compared with. For each dungeon, at the level of the best key
 kept there, it draws ten players of the same specialisation whose score is nearest in the character's region, and
 the ten best of the world. A whole draw over eight dungeons costs about 4,300 points, so it runs into a second hour;
-`--count 5` halves it. The players stay the same until the character's best key changes level.
+`--count 5` halves it. The players stay the same until the character's best key changes level. `--ask` says what would be
+drawn and about what it costs; under a `--max-points` too low for every board, the samples drawn are kept and the same
+command goes on with the others.
 
 `keys purge --references` counts the samples and says whose they are, and `--yes` removes them: every one, or with
 `--character <url>` that character's, of the season the address or `--zone` names, if one does. `keys query --schema`

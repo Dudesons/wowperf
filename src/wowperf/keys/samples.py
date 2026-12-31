@@ -59,8 +59,8 @@ class Sample(_Strict):
     """One sample of one character: at one dungeon, one key level and one specialisation.
 
     `score` is the character's own when it was first drawn, and `wanted` how many players were
-    asked for. `unreadable` counts those drawn whose key could not be read, and who were replaced
-    where the board held another. `missing` says why the sample could not be drawn."""
+    asked for. `unreadable` counts those drawn whose key Warcraft Logs refused, and who were
+    replaced where the board held another. `missing` says why the sample could not be drawn."""
 
     region: str
     realm: str
@@ -85,10 +85,12 @@ class Sample(_Strict):
         return self.is_at(CharacterRef(person.region, person.realm, person.name, None))
 
     @property
-    def slot(self) -> tuple[str, str, str, int, str, Kind]:
-        """What a character has one sample of, at one level at a time."""
+    def slot(self) -> tuple[str, str, str, int, int, str, Kind]:
+        """What a character has one sample of, at one level at a time. A season that is over keeps
+        its own beside this one's, until they are purged."""
         return (
-            self.region, self.realm, self.name.casefold(), self.encounter_id, self.spec, self.kind
+            self.region, self.realm, self.name.casefold(), self.zone_id, self.encounter_id,
+            self.spec, self.kind,
         )
 
     @property

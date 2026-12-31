@@ -461,9 +461,9 @@ def test_a_sample_is_read_with_who_its_players_were(files: RawFiles, base: Path)
 
     assert summary.lacking == ()
     assert ask(base, "SELECT * FROM samples ORDER BY kind DESC") == [
-        ("eu", "argent-dawn", "Emberkin", 12660, "Arcane", "level", 47, "Den of Nalorakk", 16,
+        ("eu", "argent-dawn", "Emberkin", 47, 12660, "Arcane", "level", "Den of Nalorakk", 16,
          "Mage", 460.0, 2, 1, 0, None),
-        ("eu", "argent-dawn", "Emberkin", 12660, "Arcane", "best", 47, "Den of Nalorakk", 16,
+        ("eu", "argent-dawn", "Emberkin", 47, 12660, "Arcane", "best", "Den of Nalorakk", 16,
          "Mage", 460.0, 10, 0, 3, "the board holds no key with a public log"),
     ]
     assert ask(
@@ -522,6 +522,18 @@ def test_the_tables_of_samples_say_what_the_file_says_now(files: RawFiles, base:
 
     assert ask(base, "SELECT count(*) FROM samples") == [(0,)]
     assert ask(base, "SELECT count(*) FROM reference_keys") == [(0,)]
+
+
+def test_two_samples_of_two_seasons_are_told_apart(files: RawFiles, base: Path) -> None:
+    load_keys(base, files, [OURS], (a_sample(TWO), a_sample(TWO, zone_id=46)))
+
+    assert ask(base, "SELECT zone_id, held FROM samples ORDER BY 1") == [(46, 1), (47, 1)]
+    assert ask(base, "SELECT zone_id, fight_id FROM reference_keys ORDER BY 1") == [
+        (46, SECOND), (47, SECOND),
+    ]
+    assert ask(base, "SELECT sample_zone_id, fight_id FROM reference_runs ORDER BY 1") == [
+        (46, SECOND), (47, SECOND),
+    ]
 
 
 def test_a_key_of_a_sample_alone_has_its_zone_and_its_other_gaps_named(

@@ -70,7 +70,8 @@ def _put_holders(con: Connection, people: Iterable[Person], samples: Iterable[Sa
     for sample in samples:
         of = {
             "region": sample.region, "realm": sample.realm, "name": sample.name,
-            "encounter_id": sample.encounter_id, "spec": sample.spec, "kind": sample.kind,
+            "zone_id": sample.zone_id, "encounter_id": sample.encounter_id,
+            "spec": sample.spec, "kind": sample.kind,
         }
         rows["samples"].append({
             **sample.model_dump(exclude={"references"}), "held": len(sample.references),

@@ -97,7 +97,6 @@ from wowperf.domain.character.patterns import (
 )
 from wowperf.domain.character.selection import (
     LEVELS_BELOW_TOP,
-    choose_spec,
     require_mythic_plus,
     select_runs,
 )
@@ -165,20 +164,33 @@ from wowperf.domain.zones import ZoneEntry, matching_zones
 from wowperf.keys.alone import alone
 from wowperf.keys.chosen import choose_keys
 from wowperf.keys.draw import starts
-from wowperf.keys.fetch import FIRST_KEY_CEILING, after_the_reserve, fetch_keys
+from wowperf.keys.fetch import FIRST_KEY_CEILING, LIST_POINTS, after_the_reserve, fetch_keys
 from wowperf.keys.load import LoadSummary as KeysLoaded
 from wowperf.keys.load import classes_played, keys_to_load, load_keys
 from wowperf.keys.people import Kind, Person, keep, read_people, with_key, write_people
-from wowperf.keys.purge import dropping, leaving, on_disk, references_leaving, remove, take_out
+from wowperf.keys.purge import (
+    Leaving,
+    dropping,
+    leaving,
+    on_disk,
+    references_leaving,
+    remove,
+    take_out,
+)
 from wowperf.keys.raw import COMPLETED_BY, is_fetched, key_files
 from wowperf.keys.raw import keys_held as keys_in
 from wowperf.keys.references import (
+    BOARD_POINTS,
     REFERENCE_POINTS,
+    Draw,
+    Fetching,
+    compared_spec,
+    draw,
     drawings,
     fetch_samples,
-    outdated,
+    notices,
 )
-from wowperf.keys.samples import Sample, put, read_samples, write_samples
+from wowperf.keys.samples import Sample, read_samples, write_samples
 from wowperf.keys.streams import KEY_POINTS
 from wowperf.keys.tables import open_question as open_keys
 from wowperf.keys.tables import relations as key_relations
@@ -5738,6 +5750,76 @@ def _describe(sample: Sample) -> str:
     return f"{sample.dungeon} +{sample.keystone_level}, {side}: {of}{ranged}{unread}{why}"
 
 
+def _echo_drawn(done: Draw, gone: Leaving) -> None:
+    """Say each sample drawn, and what goes with those of another key level they replace."""
+    for one in done.drawn:
+        typer.echo(_describe(one.sample))
+    if gone.samples_gone:
+        them = "it" if gone.samples_gone == 1 else "them"
+        typer.echo(
+            f"{quantity(gone.samples_gone, 'sample was', 'samples were')} drawn at another key "
+            f"level: {quantity(len(gone.keys), 'key goes', 'keys go')} with {them}"
+        )
+
+
+def _echo_failed(fetched: Fetching, summary: KeysLoaded) -> None:
+    """Name each key whose player was left, each not fetched whole, and a board that failed."""
+    for key, why in fetched.refused:
+        typer.secho(
+            f"{key} could not be read, and its player was left: {why}", err=True, fg="yellow"
+        )
+    for key, why in fetched.unfetched:
+        # An answer that breaks its reader does so at the load too, and is said once.
+        if (key, why) not in summary.left_out:
+            typer.secho(f"{key} was not fetched whole: {why}", err=True, fg="yellow")
+    if fetched.stopped is not None and not isinstance(fetched.stopped, CeilingReached):
+        typer.secho(f"A board could not be read: {fetched.stopped}", err=True, fg="yellow")
+
+
+def _echo_price(done: Draw, files: RawFiles) -> None:
+    """Say how many keys of these samples are not here, and about what they and the boards cost."""
+    absent = {key for one in done.drawn for key in one.sample.held if not is_fetched(files, key)}
+    boards = sum(one.read for one in done.drawn)
+    again = (
+        f", and about {boards * BOARD_POINTS:.0f} for the boards, which the draw reads again"
+        if boards else ""
+    )
+    typer.echo(
+        f"{quantity(len(absent), 'key', 'keys')} to fetch, about "
+        f"{len(absent) * REFERENCE_POINTS:.0f} points{again}"
+    )
+
+
+def _echo_undrawn(undrawn: int, max_points: float | None, run_spent: float) -> None:
+    """Say how many samples a ceiling left without their board, and about which one reads them:
+    what this run spent, and room for those boards."""
+    if undrawn and max_points is not None:
+        typer.secho(
+            f"{quantity(undrawn, 'sample', 'samples')} left to draw, under --max-points "
+            f"{max_points:g}: about {math.ceil(run_spent + undrawn * BOARD_POINTS + IN_HAND)} "
+            "would read their boards",
+            err=True, fg="yellow",
+        )
+
+
+def _echo_standing(done: Draw, fetched: Fetching, files: RawFiles) -> None:
+    """Say how many of the samples have every player they want, how many of their keys are here
+    whole, and which samples came up short."""
+    samples = [one.sample for one in done.drawn]
+    if not samples and not done.undrawn:
+        return
+    held = {key for one in samples for key in one.held}
+    lacking = fetched.left | {key for key, _ in fetched.unfetched}
+    here = sum(is_fetched(files, key) for key in held - lacking)
+    short = [one for one in samples if len(one.references) < one.wanted]
+    typer.echo(
+        f"{len(samples) - len(short)} of {len(samples) + len(done.undrawn)} samples have all "
+        f"their players; {here} of their {len(held)} keys are here"
+    )
+    for one in short:
+        typer.echo(f"  short: {_describe(one)}")
+
+
 @keys_app.command("references")
 def keys_references(
     ctx: typer.Context,
@@ -5768,8 +5850,9 @@ def keys_references(
     """Draw and keep the two samples a character is compared with, in each dungeon: the players
     nearest their score in their region, and the best of the world, at the level of their best key.
 
-    A sample stays as it was drawn until that level changes. A command that was stopped goes on
-    where it was when it is run again. `keys purge --references` removes them.
+    A sample stays as it was drawn until that level changes, and one of another season until it is
+    purged. A command that was stopped, by a ceiling or by an error, keeps what it drew and goes
+    on from there when it is run again. `keys purge --references` removes them.
     """
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -5807,72 +5890,56 @@ def keys_references(
         )
         holds = frozenset(person.keys[zone_id])
         mine = [one for one in ranked if (one.report_code, one.fight_id) in holds]
-        played = choose_spec(mine, spec)
+        played = compared_spec(ranked, mine, spec)
         if played not in classes:
             raise ValueError(
                 f"The base does not say which class {ref.name} plays {played} with: "
                 "`wowperf keys load` fills it again"
             )
         best, best_logged = starts(ranked, played, holds)
-        for dungeon in found_zone.dungeons:
-            kept_best, any_best = (
-                one.get(dungeon.encounter_id) for one in (best, best_logged)
-            )
-            if kept_best is None:
-                typer.echo(f"{dungeon.name}: no key as {played} is kept, so nothing is drawn")
-            elif any_best is not None and any_best.keystone_level != kept_best.keystone_level:
-                say(
-                    f"{dungeon.name}: their best key with a log, a +{any_best.keystone_level}, is "
-                    f"not kept, and the +{kept_best.keystone_level} is compared instead: `wowperf "
-                    "keys add` keeps it"
-                )
-        old = outdated(kept.samples, person, zone_id, played, best)
-        samples = tuple(one for one in kept.samples if one not in old)
+        for line in notices(found_zone, mine, played, best, best_logged):
+            say(line)
         waiting = after_the_reserve(
             capped.execute, lambda: wait_for_reserve(capped, reserve, time.sleep, say),
             lambda: None,
         )
-        drawn = drawings(
-            capped.execute if ask else waiting, person, found_zone, classes[played], played, best,
-            ranked, samples, count,
+        today = datetime.now().date()
+        done = draw(
+            drawings(
+                capped.execute if ask else waiting, person, found_zone, classes[played], played,
+                best, ranked, kept.samples, count,
+            ),
+            today,
         )
-        for drawing in drawn:
-            drawing.fill(datetime.now().date())
-            samples = put(samples, drawing.sample)
-            typer.echo(_describe(drawing.sample))
-        gone = dropping(kept.people, kept.samples, person, old)
-        if old:
-            typer.echo(
-                f"{quantity(len(old), 'sample was', 'samples were')} drawn at another key level: "
-                f"{quantity(len(gone.keys), 'key goes', 'keys go')} with them"
-            )
+        gone = dropping(kept.people, kept.samples, person, done.replaced(kept.samples))
+        _echo_drawn(done, gone)
         for season in sorted({
-            one.zone_id for one in samples if one.is_for(person) and one.zone_id != zone_id
+            one.zone_id for one in kept.samples if one.is_for(person) and one.zone_id != zone_id
         }):
             say(
                 f"Samples of zone {season} are still here: `wowperf keys purge --references "
                 f"--character {url} --zone {season} --yes` removes them"
             )
-        if ask:
-            absent = {
-                key for one in drawn for key in one.sample.held if not is_fetched(kept.files, key)
-            }
-            typer.echo(
-                f"{quantity(len(absent), 'key', 'keys')} to fetch, about "
-                f"{len(absent) * REFERENCE_POINTS:.0f} points"
-            )
+        if ask and done.error is None:
+            _echo_price(done, kept.files)
+            _echo_undrawn(len(done.undrawn), max_points, spent(client))
             _echo_spent(client)
             return
-
-        if old:
+        if gone.samples_gone and not ask:
             remove(kept.people_file, kept.samples_file, kept.database, kept.files, gone)
+        if done.error is not None:
+            if not ask:
+                write_samples(kept.samples_file, done.over(gone.samples))
+            say(str(done.error))
+            _echo_spent(client)
+            raise typer.Exit(1)
+
         answers: list[None] = []
         fetched = fetch_samples(
-            capped, kept.files, kept.people, gone.samples, drawn,
+            capped, kept.files, kept.people, gone.samples, done.drawn,
             functools.partial(write_samples, kept.samples_file),
             functools.partial(take_out, kept.database, kept.files, where_named=True),
-            reserve=reserve, say=say,
-            answered=lambda: answers.append(None),
+            today=today, reserve=reserve, say=say, answered=lambda: answers.append(None),
         )
         loading = keys_to_load(
             kept.database, kept.files, kept.people, fetched.samples, fetched.renewed, fetched.left
@@ -5883,28 +5950,19 @@ def keys_references(
         raise typer.Exit(1) from error
 
     _echo_loaded(summary)
-    for key, why in fetched.refused:
-        typer.secho(
-            f"{key} could not be read, and its player was left: {why}", err=True, fg="yellow"
-        )
-    for key, why in fetched.unfetched:
-        # An answer that breaks its reader does so at the load too, and is said once.
-        if (key, why) not in summary.left_out:
-            typer.secho(f"{key} was not fetched whole: {why}", err=True, fg="yellow")
-    if fetched.stopped is not None:
-        typer.secho(f"A board could not be read: {fetched.stopped}", err=True, fg="yellow")
-    slots = {one.sample.slot for one in drawn}
-    short = [
-        one for one in fetched.samples
-        if one.slot in slots and len(one.references) < one.wanted
-    ]
-    typer.echo(
-        f"{len(slots) - len(short)} of {quantity(len(slots), 'sample', 'samples')} drawn whole"
+    _echo_failed(fetched, summary)
+    _echo_standing(done, fetched, kept.files)
+    halted = fetched.stopped is not None and not isinstance(fetched.stopped, CeilingReached)
+    undrawn = len(done.undrawn) + (fetched.stopped is not None and not halted)
+    _echo_undrawn(undrawn, max_points, spent(client))
+    # A run with more room reads the boards left, then a report's lists, before it fetches a key.
+    before = undrawn * BOARD_POINTS + LIST_POINTS if undrawn else 0.0
+    _echo_left(
+        len(fetched.left), max_points, bool(answers) or halted, spent(client) + before, first=0.0
     )
-    for one in short:
-        typer.echo(f"  short: {_describe(one)}")
-    _echo_left(len(fetched.left), max_points, bool(answers), spent(client), first=0.0)
     _echo_spent(client)
+    if not summary.loaded and (fetched.left or undrawn):
+        raise typer.Exit(1)
 
 
 @keys_app.command("load")

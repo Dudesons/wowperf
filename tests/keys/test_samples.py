@@ -111,6 +111,7 @@ def test_a_character_has_a_sample_for_each_dungeon_specialisation_and_kind() -> 
 
     for other in (
         {"region": "us"}, {"realm": "hyjal"}, {"name": "Stonewake"}, {"encounter_id": 12661},
+        {"zone_id": 46},
         {"spec": "Frost"}, {"kind": "best"},
     ):
         second = first.model_copy(update=other)

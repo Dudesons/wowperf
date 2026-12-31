@@ -111,8 +111,16 @@ twice, by two of its players, is told by a start within a minute and a length wi
 needed in 1,992 rows. A row that names no player is passed over.
 
 **A sample stays as it was drawn** until the character's best key in that dungeon changes level. The same command then
-removes the players drawn at the old level before it draws again. Until then it only completes: a sample stopped
-partway, or asked for with a larger `--count`. The file is written before a key is fetched, as `people.toml` is.
+draws again, and removes the players of the old level once the new board is read. Until then it only completes: a sample
+stopped partway, or asked for with a larger `--count`. A season has samples of its own (`Sample.slot`): those of one that
+is over stay beside this one's until `keys purge --references --zone` takes them, and each run names that command. The
+file is written before a key is fetched, as `people.toml` is.
+
+**A run stopped at the boards keeps what it drew** (`draw`). A ceiling goes on to the end of the run: the samples drawn
+are written, fetched as far as it allows and loaded, and a ceiling that would read the other boards is named. An error
+writes them too, then ends the run. Either way a sample whose board was not read stays as it was, at its old level. A
+sample the file does not hold is read first: one that came up short reads its board at every run, and would keep the
+others from ever being drawn under the same ceiling.
 
 **A player whose key Warcraft Logs refused** (`WclError`, `IngestError`: `Fetched.refused`) gives their place to the next
 of the board, is not drawn again in that run, and is counted (`unreadable`). Once more are lost than are wanted, no more
@@ -134,8 +142,12 @@ every `keys add`, `--ask` included. Under `--max-points` a key that does not fit
 ceiling is not refused, since it can finish a key stopped partway. In what `--ask` says, a key stopped partway counts as
 here, and so does one whose log has grown since it was fetched, which is fetched whole: neither is in the price.
 
-A reference costs about 27 points (`REFERENCE_POINTS`), 26.7 over 30 real ones on 2026-12-30, and a draw about 3 more a
-sample for its board pages.
+A reference costs about 27 points (`REFERENCE_POINTS`), 26.7 over 30 real ones on 2026-12-30. Its sample's board costs
+about 3 more (`BOARD_POINTS`), and every board is read before the first key: over eight dungeons, two boards each, a first
+`keys references` spends about 10 to open and 48 on the boards. By those figures, an estimate, a ceiling of about 21 is
+the least that draws one sample, and about 100 the least that also fetches a first key in the same run. A lower one
+gets there in several runs, since a sample drawn whole reads no board again. `--ask` reads the boards too, and keeps
+none.
 
 ## What a removal takes
 

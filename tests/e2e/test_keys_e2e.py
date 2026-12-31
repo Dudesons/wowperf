@@ -96,11 +96,18 @@ def test_two_real_samples_are_drawn_from_one_key_and_removed(tmp_path: Path) -> 
 
     drawn = keys("references", url, "--count", "3", "--max-points", "260", "--reserve", "0")
 
-    assert "samples drawn whole" in drawn
     samples = read_samples(tmp_path / "samples.json")
-    assert {one.kind for one in samples} == {"level", "best"}
-    [best] = [one for one in samples if one.kind == "best"]
+    assert sorted(one.kind for one in samples) == ["best", "level"]
+    best, level = sorted(samples, key=lambda one: one.kind)
     assert len(best.references) == 3
+    scores = [one.score for one in best.references]
+    assert scores == sorted(scores, reverse=True)
+    # A character under the last page of their region's board has no sample at their level.
+    assert len(level.references) == 3 or level.missing
+    # A comparison and not the two sides, so that no failure prints whom it is about.
+    assert all(one.region == guest.region for one in level.references)
+    complete = sum(len(one.references) == 3 for one in samples)
+    assert f"{complete} of 2 samples have all their players" in drawn
     held = {(one.report_code, one.fight_id) for sample in samples for one in sample.references}
     assert len(held) == sum(len(sample.references) for sample in samples)
     assert (code, int(fight_id)) not in held

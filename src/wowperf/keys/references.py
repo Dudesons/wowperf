@@ -2,8 +2,8 @@
 # ABOUTME: A sample stays as drawn until the character's key level changes; one cut short goes on.
 
 import time
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
-from datetime import UTC, date, datetime
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from datetime import date
 from itertools import islice
 from typing import NamedTuple
 
@@ -12,11 +12,13 @@ import httpx
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.pagination import Execute
 from wowperf.domain.character.model import RankedRun, Zone
+from wowperf.domain.character.selection import choose_spec
 from wowperf.keys.board import LAST_PAGE, Board, BoardRow, best_rows, rows_near
 from wowperf.keys.draw import Start, nearest_first, usable
 from wowperf.keys.fetch import fetch_keys
 from wowperf.keys.people import KeyId, Person
 from wowperf.keys.purge import Leaving, losing
+from wowperf.keys.raw import is_fetched
 from wowperf.keys.samples import Kind, Sample, only_references, put, reference
 from wowperf.storage.budget import CeilingReached, Client
 from wowperf.storage.files import RawFiles
@@ -24,6 +26,9 @@ from wowperf.storage.files import RawFiles
 REFERENCE_POINTS = 27.0
 """What one reference costs to fetch: 26.7 over 30 real ones, measured 2026-12-30, without the
 healing before its deaths, which only the death cards of a key of one's own read."""
+
+BOARD_POINTS = 3.0
+"""About what one sample's board costs to read: its pages are a point each, and three are few."""
 
 SPARE = 3
 """How many rows are read for each player wanted: some are of a key already taken, and some of
@@ -37,19 +42,25 @@ STOPS = (CeilingReached, WclError, httpx.HTTPError)
 
 class Drawing:
     """One sample as it stands, and the board its next players come from, read only once one is
-    needed."""
+    needed. `begun` says that the file held it already."""
 
     def __init__(
         self, sample: Sample, start: Start, board: Board, person: Person,
-        own: Sequence[RankedRun],
+        own: Sequence[RankedRun], *, begun: bool,
     ) -> None:
         self.sample = sample
+        self.begun = begun
         self._start = start
         self._board = board
         self._person = person
         self._own = own
         self._rows: Iterator[BoardRow] | None = None
         self._lost: list[BoardRow] = []
+
+    @property
+    def read(self) -> bool:
+        """Whether its board was read."""
+        return self._rows is not None
 
     def _read(self) -> Sequence[BoardRow]:
         """The rows in the order they are taken, saying in the sample why there are none."""
@@ -103,18 +114,47 @@ class Drawing:
         })
 
 
-def outdated(
-    samples: Sequence[Sample], person: Person, zone_id: int, spec: str,
-    starts: Mapping[int, Start],
-) -> tuple[Sample, ...]:
-    """The character's samples drawn at another key level than their best key is at now, or in
-    another season of the same dungeon."""
-    return tuple(
-        one for one in samples
-        if one.is_for(person) and one.spec == spec and one.encounter_id in starts
-        and (one.zone_id, one.keystone_level)
-        != (zone_id, starts[one.encounter_id].keystone_level)
-    )
+def compared_spec(
+    ranked: Sequence[RankedRun], kept: Sequence[RankedRun], requested: str | None
+) -> str:
+    """The specialisation compared: the one asked for, or the one most of the keys kept are in.
+    `kept` are those of `ranked` that are kept."""
+    asked = None if requested is None else choose_spec(ranked, requested)
+    if ranked and not kept:
+        raise ValueError(
+            "None of the keys kept is ranked any longer: `wowperf keys add` keeps those that are"
+        )
+    if asked is not None and all(run.spec != asked for run in kept):
+        raise ValueError(
+            f"No key as {asked} is kept, though some are ranked: `wowperf keys add --level N` "
+            "keeps those of a level"
+        )
+    return asked or choose_spec(kept, None)
+
+
+def notices(
+    zone: Zone, kept: Sequence[RankedRun], spec: str, best: Mapping[int, Start],
+    best_logged: Mapping[int, Start],
+) -> Iterator[str]:
+    """What to know of the keys the samples are drawn from, by dungeon: that there is none, or
+    that the character has a better one with a log. `best` and `best_logged` are `starts`'."""
+    for dungeon in zone.dungeons:
+        start, better = (one.get(dungeon.encounter_id) for one in (best, best_logged))
+        if start is None:
+            unscored = any(
+                (run.encounter_id, run.spec) == (dungeon.encounter_id, spec) for run in kept
+            )
+            why = f"no key as {spec} is kept"
+            if unscored:
+                why = f"the keys kept as {spec} have no score"
+            yield f"{dungeon.name}: {why}, so nothing is drawn"
+        elif better is not None and better.key != start.key:
+            yield (
+                f"{dungeon.name}: their best key with a log, a +{better.keystone_level} at "
+                f"{better.score:.1f}, is not kept, and the +{start.keystone_level} at "
+                f"{start.score:.1f} is compared instead: `wowperf keys add --level "
+                f"{better.keystone_level}` keeps it"
+            )
 
 
 def drawings(
@@ -122,9 +162,9 @@ def drawings(
     starts: Mapping[int, Start], ranked: Sequence[RankedRun], samples: Sequence[Sample],
     count: int,
 ) -> list[Drawing]:
-    """Both samples of each dungeon the character has a best key in, as `samples` holds them, or
-    empty. Nothing is asked for yet."""
-    held = {one.slot: one for one in samples}
+    """Both samples of each dungeon the character has a best key in, as `samples` holds them at
+    the level of that key, or empty. Nothing is asked for yet."""
+    held = {(one.slot, one.keystone_level): one for one in samples}
     found = []
     for dungeon in zone.dungeons:
         start = starts.get(dungeon.encounter_id)
@@ -138,16 +178,69 @@ def drawings(
                 keystone_level=start.keystone_level, class_name=class_name, spec=spec, kind=kind,
                 score=start.score, wanted=count,
             )
-            sample = held.get(empty.slot, empty)
+            begun = held.get((empty.slot, empty.keystone_level))
+            sample = begun or empty
             board = Board(
                 ask, dungeon.encounter_id, start.keystone_level, class_name, spec,
                 person.region if kind == "level" else None,
             )
             found.append(Drawing(
                 sample.model_copy(update={"wanted": max(count, len(sample.references))}),
-                start, board, person, own,
+                start, board, person, own, begun=begun is not None,
             ))
     return found
+
+
+class Draw(NamedTuple):
+    """What became of a draw: the samples drawn, those whose board was not read, which are as the
+    file has them, and what stopped the reading."""
+
+    drawn: tuple[Drawing, ...]
+    undrawn: tuple[Drawing, ...]
+    stopped: Exception | None
+
+    @property
+    def error(self) -> Exception | None:
+        """What Warcraft Logs, or the way to it, failed by. A ceiling is no failure."""
+        return None if isinstance(self.stopped, CeilingReached) else self.stopped
+
+    def over(self, samples: Iterable[Sample]) -> tuple[Sample, ...]:
+        """These samples, with those drawn in their places."""
+        return placed(samples, self.drawn)
+
+    def replaced(self, samples: Iterable[Sample]) -> tuple[Sample, ...]:
+        """Those of these samples that one drawn here replaces: the same, at another key level.
+        One whose board was not read stays until it is."""
+        levels = {one.sample.slot: one.sample.keystone_level for one in self.drawn}
+        return tuple(
+            one for one in samples if levels.get(one.slot, one.keystone_level) != one.keystone_level
+        )
+
+
+def placed(samples: Iterable[Sample], drawn: Iterable[Drawing]) -> tuple[Sample, ...]:
+    standing = tuple(samples)
+    for drawing in drawn:
+        standing = put(standing, drawing.sample)
+    return standing
+
+
+def draw(asked: Sequence[Drawing], today: date) -> Draw:
+    """Fill these samples, as far as the boards can be read: a ceiling leaves those that need
+    one, and an error ends the reading.
+
+    A sample the file does not hold yet goes first. One that came up short reads its board at
+    every run, and under the same ceiling would keep the others from ever being drawn."""
+    undrawn, stopped = [], None
+    for one in sorted(asked, key=lambda one: one.begun):
+        if stopped is not None and not isinstance(stopped, CeilingReached):
+            undrawn.append(one)
+            continue
+        try:
+            one.fill(today)
+        except STOPS as error:
+            undrawn.append(one)
+            stopped = error
+    return Draw(tuple(one for one in asked if one not in undrawn), tuple(undrawn), stopped)
 
 
 class Fetching(NamedTuple):
@@ -164,10 +257,6 @@ class Fetching(NamedTuple):
     stopped: Exception | None
 
 
-def _utc_now() -> datetime:
-    return datetime.now(UTC)
-
-
 def fetch_samples(
     client: Client,
     files: RawFiles,
@@ -177,10 +266,10 @@ def fetch_samples(
     write: Callable[[tuple[Sample, ...]], None],
     take_out: Callable[[Leaving], None],
     *,
+    today: date,
     reserve: float,
     sleep: Callable[[float], None] = time.sleep,
     say: Callable[[str], None],
-    now: Callable[[], datetime] = _utc_now,
     answered: Callable[[], None] = lambda: None,
 ) -> Fetching:
     """Fetch the keys of these samples, one sample after another, and replace each player whose
@@ -193,9 +282,7 @@ def fetch_samples(
     in its sample with its answers, for the next run: the fault may be the network's, or this
     program's own. The first key that does not fit under a ceiling ends the run, as does a board
     that cannot be read again: what is left is in the file."""
-    standing = tuple(samples)
-    for drawing in drawn:
-        standing = put(standing, drawing.sample)
+    standing = placed(samples, drawn)
     write(standing)
     here: set[KeyId] = set()
     renewed: set[KeyId] = set()
@@ -212,10 +299,11 @@ def fetch_samples(
                 if one.key not in here and one.key not in faulty
             ]
             if left or stopped or not asked:
-                left |= set(asked)
+                # A key here is left for nothing, whether this run came to it or not.
+                left |= {key for key in asked if not is_fetched(files, key)}
                 break
             fetched = fetch_keys(
-                client, files, asked, reserve=reserve, sleep=sleep, say=say, now=now,
+                client, files, asked, reserve=reserve, sleep=sleep, say=say,
                 answered=answered, unhealed=only_references(people, standing),
             )
             here |= set(fetched.here)
@@ -232,7 +320,7 @@ def fetch_samples(
             replaced += len(lost)
             if replaced <= drawing.sample.wanted and not left:
                 try:
-                    drawing.fill(now().date())
+                    drawing.fill(today)
                 except STOPS as error:
                     stopped = error
             standing = put(standing, drawing.sample)

@@ -198,20 +198,21 @@ _SAMPLE: tuple[Column, ...] = (
     ("region", "VARCHAR"),
     ("realm", "VARCHAR"),
     ("name", "VARCHAR"),
+    ("zone_id", "INTEGER"),
     ("encounter_id", "INTEGER"),
     ("spec", "VARCHAR"),
     ("kind", "VARCHAR"),
 )
-"""Which sample a row is of: whose, at which dungeon, for which specialisation, and `level`, the
-players nearest their score in their region, or `best`, the first of the world's board."""
+"""Which sample a row is of: whose, in which season, at which dungeon, for which specialisation,
+and `level`, the players nearest their score in their region, or `best`, the first of the world's
+board."""
 
 SAMPLE_TABLES: dict[str, tuple[Column, ...]] = {
     # `score` is the character's own when the sample was first drawn. `held` under `wanted` is a
     # sample that came up short, and `missing` says why one could not be drawn, NULL otherwise.
-    # `unreadable` counts the players drawn whose key could not be read.
+    # `unreadable` counts the players drawn whose key Warcraft Logs refused.
     "samples": (
         *_SAMPLE,
-        ("zone_id", "INTEGER"),
         ("dungeon", "VARCHAR"),
         ("keystone_level", "INTEGER"),
         ("class_name", "VARCHAR"),
@@ -263,8 +264,8 @@ VIEWS = {
     """,
     "reference_runs": f"""
         SELECT held.name AS character, held.realm, held.region, held.kind AS sample,
-               held.spec AS sample_spec, held.player_name, held.player_server,
-               held.player_region, held.score, held.drawn, {_KEY_AND_PLAYER}
+               held.zone_id AS sample_zone_id, held.spec AS sample_spec, held.player_name,
+               held.player_server, held.player_region, held.score, held.drawn, {_KEY_AND_PLAYER}
         FROM reference_keys held
         {_ITS_PLAYER}
     """,
@@ -281,7 +282,7 @@ NOTES = {
     "reference_runs": "one row for each player of each sample drawn for a character: the key they "
     "were drawn for, who they were in it, and the deaths, their own and the party's; `sample` is "
     "`level`, the players nearest the character's score in their region, or `best`, the first of "
-    "the world's board",
+    "the world's board, and `sample_zone_id` the season it was drawn in",
 }
 
 
