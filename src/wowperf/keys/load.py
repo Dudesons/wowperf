@@ -281,8 +281,9 @@ def _fill(
     """Load the keys, and take out every measure that this, or who the samples hold today, makes
     false. Gives the pairs left to measure too: the base says nothing of them until they are.
 
-    A key that cannot be read keeps the rows it had, if any, and the stamp of the answers they
-    are from: its fetch may have been stopped partway, and the next load tries again."""
+    A key that cannot be read, or that lacks a stream its rows were read with, keeps those rows
+    and the stamp of the answers they are from: its fetch may have been stopped partway, and the
+    next load tries again."""
     catalogue = load_catalogue()
     zones = zones_of(people, samples)
     unhealed = only_references(people, samples)
@@ -294,6 +295,9 @@ def _fill(
         for table in KEY_TABLES:
             con.execute(f"DELETE FROM {table}")
     in_base = _keys_of(con)
+    lacked = set(
+        con.execute("SELECT report_code, fight_id, stream FROM missing_streams").fetchall()
+    )
     for key in sorted(keys_held(files) if keys is None else keys):
         try:
             streams = read_key(source, *key)
@@ -301,16 +305,21 @@ def _fill(
         except UNREADABLE as error:
             (outdated if key in in_base else left_out).append((key, _in_words(error, files, key)))
             continue
-        _forget(con, [key])
-        tables["loaded_from"] = [{**key._asdict(), "stamp": stamp(files, key)}]
-        for table, rows in tables.items():
-            insert(con, table, KEY_TABLES[table], rows)
-        loaded.append(key)
         # The healing of a key here for a comparison alone was never asked for.
         gaps = tuple(
             name for name in streams.lacking
             if key not in unhealed or name != operation(HEALING_QUERY)
         )
+        lost = [name for name in gaps if key in in_base and (*key, name) not in lacked]
+        if lost:
+            named = ", ".join(lost)
+            outdated.append((key, f"its answers hold no {named} any longer; {COMPLETED_BY}"))
+            continue
+        _forget(con, [key])
+        tables["loaded_from"] = [{**key._asdict(), "stamp": stamp(files, key)}]
+        for table, rows in tables.items():
+            insert(con, table, KEY_TABLES[table], rows)
+        loaded.append(key)
         if gaps:
             lacking.append((key, gaps))
     _put_holders(con, people, samples)
@@ -348,7 +357,8 @@ def load_keys(
 
     A key lacking a stream it can be read without is loaded, and named; one lacking any other,
     or holding an answer or a file that cannot be read, is left out and named (`UNREADABLE`).
-    Where keys are named, one of those the base already holds keeps the rows it had.
+    Where keys are named, one the base already holds keeps the rows it had instead, and so does
+    one that lacks a stream those rows were read with.
 
     The measures are made once the keys are in the base for good. Stopped in between, it holds the
     keys and no measure that is false, and the next load makes those missing, whatever keys it is
@@ -411,8 +421,9 @@ def keys_to_load(
     """What a load after a fetch reads: the keys of `fetched`, whatever the base holds of them, and
     every key on disk whose answers are not those its rows were read from, or that has no rows.
     A run stopped before its load leaves such keys, and so does a fetch that failed, whose answers
-    may be readable without what they lack. Those left under a ceiling wait for another run, and
-    one that neither the base, nor anybody of `people`, nor a sample holds is read for nobody."""
+    may be readable without what they lack (`_fill`). Those left under a ceiling wait for another
+    run, and one that neither the base, nor anybody of `people`, nor a sample holds is read for
+    nobody."""
     stamps = _stamps(database)
     changed = frozenset(
         key for key in keys_held(files) if stamps.get(key) != stamp(files, key)
