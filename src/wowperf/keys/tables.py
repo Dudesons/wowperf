@@ -10,7 +10,7 @@ from wowperf.storage.findings import FINDINGS
 from wowperf.storage.opening import Blueprint
 from wowperf.storage.question import Relation
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 """Raised when a table's columns or what fills them change: a base of another version is refused,
 with how to rebuild it."""
 
@@ -241,7 +241,32 @@ SAMPLE_TABLES: dict[str, tuple[Column, ...]] = {
 }
 """The tables `samples.json` fills."""
 
-TABLES: Mapping[str, tuple[Column, ...]] = {**KEY_TABLES, **PEOPLE_TABLES, **SAMPLE_TABLES}
+MEASURE_TABLES: dict[str, tuple[Column, ...]] = {
+    # One measure of one key of a character's, `report_code` and `fight_id`, beside one sample.
+    # `family` is what it is of: `boss` and `trash`, casts a minute there; `buff` and `debuff`, a
+    # share of the time, from 0 to 1; `stat`, a share of the player's own ratings; `key`, a figure
+    # of the whole key. `players` counts those the median and the range are over, which for a cast
+    # or a buff are those of the sample who have it. `verdict` is the core's, NULL for a `key`.
+    "measures": (
+        *FIGHT_KEY,
+        *_SAMPLE,
+        ("family", "VARCHAR"),
+        ("ability_id", "BIGINT"),
+        ("measure", "VARCHAR"),
+        ("icon", "VARCHAR"),
+        ("ours", "DOUBLE"),
+        ("their_median", "DOUBLE"),
+        ("their_low", "DOUBLE"),
+        ("their_high", "DOUBLE"),
+        ("players", "INTEGER"),
+        ("verdict", "VARCHAR"),
+    ),
+}
+"""The table a character's keys and their samples fill together."""
+
+TABLES: Mapping[str, tuple[Column, ...]] = {
+    **KEY_TABLES, **PEOPLE_TABLES, **SAMPLE_TABLES, **MEASURE_TABLES,
+}
 
 _KEY_AND_PLAYER = """
                k.*, a.actor_id, a.class_name, a.spec, a.role, a.item_level,
@@ -282,6 +307,10 @@ NOTES = {
     "under `wanted` is one that came up short; `loaded` counts those whose key the base holds, "
     "the only ones `reference_runs` has a row for; `missing` says why the board gave "
     "no more, where it is known, and always for one that holds nobody",
+    "measures": "one row for each measure of each key of a character, beside each sample: `ours`, "
+    "and the median and the range of the sample's players; a key more than one level from its "
+    "sample, in another specialisation, or whose sample has under three keys loaded has none; "
+    "`report_code` and `fight_id` name the character's key",
     "runs": "one row for each key of each character followed: the key, who they were in it, "
     "and the deaths, their own and the party's; a key that is not loaded has no row here, and is "
     "in `people_keys` alone; `actor_id` and `own_deaths` are NULL where the party holds no one of "

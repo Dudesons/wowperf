@@ -1,22 +1,26 @@
 # ABOUTME: Fills the base from the raw answers, the files of people and of samples; no network.
 # ABOUTME: One key or all of them, in one transaction: a load that stops leaves the base as it was.
 
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from itertools import groupby
 from pathlib import Path
 from typing import NamedTuple
 
 import duckdb
 
+from wowperf.adapters.config.toml import load_aura_groups
 from wowperf.adapters.wcl.queries import HEALING_QUERY
 from wowperf.keys.draw import plain
 from wowperf.keys.judge import load_catalogue
+from wowperf.keys.measure import Reader, are_comparable, measure_rows
 from wowperf.keys.people import KeyId, Person
 from wowperf.keys.raw import COMPLETED_BY, keys_held
 from wowperf.keys.rows import key_rows
 from wowperf.keys.samples import Sample, held_by, only_references, zones_of
-from wowperf.keys.streams import UNREADABLE, read_key, why
+from wowperf.keys.streams import UNREADABLE, KeyStreams, read_key, why
 from wowperf.keys.tables import (
     KEY_TABLES,
+    MEASURE_TABLES,
     PEOPLE_TABLES,
     SAMPLE_TABLES,
     open_base,
@@ -29,11 +33,13 @@ from wowperf.storage.opening import StoreError
 
 class LoadSummary(NamedTuple):
     """What a load did: the keys it read, those it left out and why, and those it read without a
-    stream, with the streams' names."""
+    stream, with the streams' names. `unmeasured` are the keys the base holds and whose answers
+    could not be read again to compare them, and why."""
 
     loaded: tuple[KeyId, ...]
     left_out: tuple[tuple[KeyId, str], ...]
     lacking: tuple[tuple[KeyId, tuple[str, ...]], ...]
+    unmeasured: tuple[tuple[KeyId, str], ...] = ()
 
 
 def actor_of(name: str, realm: str, players: Sequence[Row]) -> int | None:
@@ -98,6 +104,112 @@ def _put_holders(con: Connection, people: Iterable[Person], samples: Iterable[Sa
         insert(con, table, columns, rows[table])
 
 
+class _Pair(NamedTuple):
+    """One key of a character's beside one sample of theirs: what the measures are of."""
+
+    report_code: str
+    fight_id: int
+    region: str
+    realm: str
+    name: str
+    zone_id: int
+    encounter_id: int
+    spec: str
+    kind: str
+
+
+_PAIR = ", ".join(_Pair._fields)
+
+
+class _Side(NamedTuple):
+    """Who one player is in one key."""
+
+    key: KeyId
+    actor_id: int
+
+
+def _pairs(con: Connection) -> dict[_Pair, tuple[_Side, frozenset[_Side]]]:
+    """Each key of a character's that can be read beside a sample of theirs: who they are in it,
+    and the sample's players the base holds."""
+    found: dict[_Pair, tuple[_Side, set[_Side]]] = {}
+    for *pair, own_level, level, actor_id, code, fight_id, their_id in con.execute(
+        "SELECT o.report_code, o.fight_id, o.region, o.realm, o.character, s.zone_id, "
+        "s.encounter_id, s.spec, s.kind, o.keystone_level, s.keystone_level, o.actor_id, "
+        "r.report_code, r.fight_id, r.actor_id "
+        "FROM runs o "
+        "JOIN samples s ON (s.region, s.realm, s.name, s.zone_id, s.encounter_id, s.spec) "
+        "= (o.region, o.realm, o.character, o.zone_id, o.encounter_id, o.spec) "
+        "JOIN reference_keys r "
+        "ON (r.region, r.realm, r.name, r.zone_id, r.encounter_id, r.spec, r.kind) "
+        "= (s.region, s.realm, s.name, s.zone_id, s.encounter_id, s.spec, s.kind) "
+        "WHERE r.actor_id IS NOT NULL"
+    ).fetchall():
+        if are_comparable(own_level, level):
+            of = _Pair(*pair)
+            own = _Side(KeyId(of.report_code, of.fight_id), actor_id)
+            found.setdefault(of, (own, set()))[1].add(_Side(KeyId(code, fight_id), their_id))
+    return {pair: (own, frozenset(theirs)) for pair, (own, theirs) in found.items()}
+
+
+def _drop_measures(con: Connection, pairs: Iterable[_Pair]) -> None:
+    for pair in pairs:
+        con.execute(
+            f"DELETE FROM measures WHERE ({_PAIR}) = ({', '.join('?' * len(pair))})", [*pair]
+        )
+
+
+def _measure(
+    con: Connection, source: Replay, before: Mapping[_Pair, object], loaded: frozenset[KeyId]
+) -> tuple[tuple[KeyId, str], ...]:
+    """Fill again the measures of each key read beside a sample whose own streams, players or
+    players' streams changed, and take out those of a key or a sample that is gone. Gives each
+    key whose answers could not be read, and why: it is left out of what it was read for.
+
+    One dungeon at a time: the streams of a sample are the heaviest thing a load holds."""
+    now = _pairs(con)
+    stale = {
+        pair for pair, sides in now.items()
+        if before.get(pair) != sides
+        or not loaded.isdisjoint({sides[0].key, *(one.key for one in sides[1])})
+    }
+    _drop_measures(con, (before.keys() - now.keys()) | stale)
+    groups = load_aura_groups()
+    failed: dict[KeyId, str] = {}
+
+    def read(key: KeyId) -> KeyStreams | None:
+        try:
+            return read_key(source, *key)
+        except UNREADABLE as error:
+            failed[key] = str(error)
+            return None
+
+    for _, of_one in groupby(
+        sorted(stale), lambda pair: (pair.encounter_id, pair.region, pair.realm, pair.name)
+    ):
+        wanted = tuple(of_one)
+        readers: dict[_Side, Reader] = {}
+        for key, sides in groupby(
+            sorted(frozenset().union(*(now[pair][1] for pair in wanted))), lambda side: side.key
+        ):
+            streams = read(key)
+            if streams is not None:
+                readers |= {side: Reader(streams, side.actor_id) for side in sides}
+        for own, pairs in groupby(
+            sorted(wanted, key=lambda pair: now[pair][0]), lambda pair: now[pair][0]
+        ):
+            streams = read(own.key)
+            if streams is None:
+                continue
+            for pair in pairs:
+                sample = [readers[side] for side in sorted(now[pair][1]) if side in readers]
+                rows = measure_rows(streams, own.actor_id, sample, groups)
+                insert(
+                    con, "measures", MEASURE_TABLES["measures"],
+                    [{**pair._asdict(), **row} for row in rows],
+                )
+    return tuple(failed.items())
+
+
 def _forget(con: Connection, keys: Collection[KeyId]) -> None:
     for table in KEY_TABLES:
         for key in keys:
@@ -113,6 +225,7 @@ def _fill(
     unhealed = only_references(people, samples)
     source = Replay(files)
     loaded, left_out, lacking = [], [], []
+    before = _pairs(con)
     if keys is None:
         for table in KEY_TABLES:
             con.execute(f"DELETE FROM {table}")
@@ -138,7 +251,8 @@ def _fill(
         if gaps:
             lacking.append((key, gaps))
     _put_holders(con, people, samples)
-    return LoadSummary(tuple(loaded), tuple(left_out), tuple(lacking))
+    unmeasured = _measure(con, source, before, frozenset(loaded))
+    return LoadSummary(tuple(loaded), tuple(left_out), tuple(lacking), unmeasured)
 
 
 def _changed[T](database: Path, change: str, act: Callable[[Connection], T]) -> T:
@@ -225,8 +339,10 @@ def forget_keys(
     again."""
 
     def forget(con: Connection) -> None:
+        before = _pairs(con)
         _forget(con, keys)
         _put_holders(con, people, samples)
+        _drop_measures(con, before.keys() - _pairs(con).keys())
 
     if database.exists():
         _changed(database, "Removing keys", forget)

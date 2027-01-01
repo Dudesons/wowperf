@@ -5596,6 +5596,11 @@ def _echo_loaded(summary: KeysLoaded) -> None:
         typer.secho(
             f"{key} was loaded without {', '.join(streams)}: {COMPLETED_BY}", err=True, fg="yellow"
         )
+    for key, why in summary.unmeasured:
+        typer.secho(
+            f"{key} is in the base and could not be read again to be compared: {why}",
+            err=True, fg="yellow",
+        )
 
 
 def _echo_left(

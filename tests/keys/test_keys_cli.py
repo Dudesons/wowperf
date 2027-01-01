@@ -304,6 +304,27 @@ def test_a_key_of_a_sample_alone_is_loaded_by_an_add_and_by_a_load(api: KeysApi)
     assert keys("query", drawn).stdout == f"fight_id,keystone_level\n{FIRST},16\n"
 
 
+def test_a_player_whose_answers_are_damaged_since_is_named_by_the_add_that_compares(
+    api: KeysApi,
+) -> None:
+    theirs = [KeyId(CODE, number) for number in (50, 51, 52)]
+    api.fights += [
+        fight(one.fight_id, (2 + place) * HOUR_MS, 16) for place, one in enumerate(theirs)
+    ]
+    keys("add", CHARACTER_URL, "--level", "15")
+    write_samples(Path("keys-data/samples.json"), [a_sample(*theirs)])
+    stored = files_under(Path("keys-data"))
+    fetch_keys(api.client(), stored, theirs)
+    assert "4 keys loaded" in keys("load").output
+    (stored.directory(CODE, 50) / "Casts.json.gz").write_bytes(b"not gzip")
+
+    added = keys("add", CHARACTER_URL, "--level", "16")
+
+    assert added.exit_code == 0, added.output
+    said = plain(added.stderr)
+    assert f"{CODE}/50 is in the base and could not be read again to be compared: " in said
+
+
 def test_a_closing_quota_read_that_fails_keeps_what_was_fetched(
     api: KeysApi, monkeypatch: pytest.MonkeyPatch
 ) -> None:
