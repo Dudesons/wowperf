@@ -13,7 +13,7 @@ from tests.lab.mechanics.marks.mechanic import plug_marks
 from tests.lab.page_rules import MEASURING, assert_self_contained
 from tests.lab.test_boss_model import LIVES, two_nights
 from wowperf.adapters.render.html import BASE_DIR, TEMPLATE_DIR
-from wowperf.adapters.render.icons import CDN_BASE, CdnIcons
+from wowperf.adapters.render.icons import CDN_BASE, CdnIcons, with_icon_rules
 from wowperf.lab.boss_model import (
     ColumnTone,
     LevelColumn,
@@ -27,7 +27,7 @@ from wowperf.lab.figures import Badge, Spread
 from wowperf.lab.glossary import NO_GLOSSARY, Glossary
 from wowperf.lab.mechanics import MECHANICS
 from wowperf.lab.nights import Night, Tone
-from wowperf.lab.pages.render import PAGES_DIR, environment, with_icon_rules
+from wowperf.lab.pages.render import PAGES_DIR, environment
 from wowperf.lab.reach import Outcome
 from wowperf.lab.spell_facts import MobFacts, SpellFacts, mob_tips, spell_tips
 

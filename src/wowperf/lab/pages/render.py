@@ -1,7 +1,6 @@
 # ABOUTME: The lab's page environment: Jinja over the lab's own and each mechanic's templates.
 # ABOUTME: Escaping on; one theme, one tooltip script, and the kit's French macros.
 
-import re
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -10,7 +9,7 @@ from jinja2 import ChoiceLoader, Environment, FileSystemLoader, PrefixLoader, St
 
 from wowperf.adapters.config.toml import load_raid_cooldowns_given_back
 from wowperf.adapters.render.html import BASE_DIR
-from wowperf.adapters.render.icons import CDN_BASE
+from wowperf.adapters.render.icons import icon_name, with_icon_rules
 from wowperf.lab import mechanics
 from wowperf.lab.boss_life_model import LIFE_RULES, BossLifeView
 from wowperf.lab.boss_model import BossPage
@@ -36,29 +35,6 @@ from wowperf.lab.timeline_model import TIMELINE_RULES
 from wowperf.lab.timeline_view import TimelineView
 
 PAGES_DIR = Path(__file__).parent
-
-DRAWN_ICON = re.compile(r'<i class="ic i-([a-z0-9_-]+)"></i>')
-"""An icon as the kit's `icon` draws it. No text of a page can look like one: it is escaped."""
-
-
-def icon_name(address: str) -> str:
-    """The name of the icon at an address `CdnIcons` gave: its file's, without the extension."""
-    return address.removeprefix(CDN_BASE).removesuffix(".jpg")
-
-
-def with_icon_rules(html: str) -> str:
-    """The page with, at the end of its style, the address of each icon it draws, once.
-
-    A page draws some icons hundreds of times, so each use is a class named after the icon. The
-    icons are read from the page as drawn, which alone knows them all: its sections come from
-    many models, and a list kept beside them could miss one or name one that no section draws.
-    """
-    rules = "".join(
-        f".i-{name}{{background-image:url({CDN_BASE}{name}.jpg)}}\n"
-        for name in sorted(set(DRAWN_ICON.findall(html)))
-    )
-    return html.replace("</style>", f"{rules}</style>", 1)
-
 
 def environment() -> Environment:
     """The environment for the mechanics plugged in now, made once for each list of them."""
