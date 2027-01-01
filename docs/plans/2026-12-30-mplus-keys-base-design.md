@@ -1,7 +1,8 @@
 # A base of Mythic+ keys: a player's own, and two samples to set them beside
 
 **Status:** agreed with the owner on 2026-12-30. Section 2 holds what they decided, and section 13 the choices made
-while writing, which they accepted the same day. Slices 1 and 2 are built; slices 3 and 4 are not.
+while writing, which they accepted the same day. Slices 1 and 2 are built, and slice 3 but for its note; slice 4 is
+not.
 
 **Answers** issue #88, "follow our own keys over time", and the part of issue #89 that asks who a key is compared with.
 
@@ -136,6 +137,8 @@ for which dungeon and level, in which sample.
 | `findings`, `measures` | what the core judged of the key, and each compared figure with its median and range |
 | `people`, `reference_keys` | who is followed; which key stands in which sample, for which draw |
 
+> **Added by slice 3** (section 15): `measured`, what each compared figure was measured from.
+
 The damage of a key is kept by ability and not hit by hit: hit by hit is 36 of the lab's 52 million rows.
 
 **When a query's text changes.** The lab asks such a stream again. That is not enough here, since a guest's or a
@@ -213,6 +216,9 @@ One page for one character, for them to read. It names no teammate and no refere
    talents, by the rules of `domain/comparison/`, each with its badge.
 2. **What changed.** The same measures in the order the keys were played.
 3. **What was not read**: samples missing or under three keys, dungeons without a public log.
+
+> **Settled by slice 3** (section 15): one drawing serves parts 1 and 2, talents are a code and not a measure, and the
+> note's points are still to be built.
 
 **The page gives no verdict on progress of its own accord.** The unit is the key, and a player has few. The owner's
 sixteen keys were cut at the day they received advice, six before and ten after: 5 abilities of 24 moved at one chance
@@ -375,5 +381,63 @@ costs about 4,300, its board pages included, and runs into a second hour of quot
 since the board of its region stops above the character's score. The 30 references were each found in their party, at
 the dungeon, the level and the specialisation asked for, for 861 points. A second run fetched nothing. The purge gave
 back the 20 keys there were before. On the final code, three runs under a ceiling of 45 points went on from one
-another without paying for a filled sample's board twice. The ten-player samples of the owner's own keys are still to
-be drawn, on their word, and how many come up short is known only then.
+another without paying for a filled sample's board twice. The ten-player samples were
+drawn on 2026-12-31, on the owner's word: 150 keys for 4,283 points, 15 samples of 16 whole, and one missing since the
+board of its region stops above the character's score.
+
+**Slice 3**, the page, planned and built from 2026-12-31 to 2027-01-01, in one pull request, #210. Its note is still to
+be built.
+
+**The figures**
+
+- **They are a table, `measures`, filled by a load** and not computed by the page: the answers of a key take about 0.3 s
+  to read, and a page would read 170 of them. `keys query` asks it too. The base goes to schema 3, so it is rebuilt once:
+  `keys.duckdb` deleted by hand, then `keys load`, offline.
+- **A second table, `measured`, records what each was measured from.** A load measures again only what changed, and what
+  an unreadable answer left out is tried again at every load, and named until it is read.
+- **A cast the sample makes and the character does not is a figure too.** The core's page lists those apart; here they
+  are at 0: counted where the character cast it elsewhere in that key, drawn and not counted where they did nowhere,
+  since the log does not say whether they had it. The core gives them through `unpressed_measures`.
+- **Five figures of the whole key are measured here**, since no comparison of the core holds them: the character's deaths
+  and the party's, interrupts, item level, and the length, which is there only where every key is of one level.
+- **Talents are not a measure**: Warcraft Logs gives them as one code. The page gives, per dungeon, the code shared by the
+  most players of the `best` sample, how many play it, and whether it is the character's.
+- **Enemy forces are not compared.** On real keys done in time the count reached stays under the count required, so the
+  field does not say what its name says.
+
+**What is counted, and what is set in front**
+
+- **The page reads the range, and not the core's verdict**, which says `level` for nearly every buff. The verdict only
+  says what is not judged.
+- **A key is counted on a cast, a buff or a debuff only where eight players in ten have it.** The range is over those who
+  have it alone, and for a cast three times at least, so with few of them it says nothing of the sample. On the owner's
+  keys, casts that fewer than eight players had put 89 keys of 244 under the range, and the others 175 of 1,197.
+- **The size of a sample is who was measured beside that key**, and not how many of its keys the base holds: the log does
+  not always identify the player, and a key may no longer be read.
+- **What is set in front is a rule, said on the page**: out of the range on one same side in half of the counted keys at
+  least, over five or more, beside either sample. The others are folded, none is left out, and what is counted nowhere
+  is in three places by why.
+- **"Toi" and "Eux" are medians over the counted keys**, so that they speak of the same keys as the count beside them.
+
+**The page**
+
+- **One drawing serves parts 1 and 2 of section 8.** A row a measure, a strip a sample, a column a key in the order
+  played: where a key stands and what changed are read in the same place, against the same scale.
+- **What was not read is on each key's own line**, with why. A dungeon without a public log is not on the page: the base
+  knows only the keys kept, and `keys add` counts the others.
+- **A dungeon goes by the board's name.** A log may name it after its bosses.
+- **A character has one file**, whatever the season or the specialisation: the page is written again offline at will.
+- **The note, and the points judged from it, are a pull request of their own.** Its points name measures of this page,
+  which the owner has not read yet, and are judged on keys not played yet.
+
+**What the real keys showed.** On a private copy of real keys, 20 of one character's beside 150 of their
+samples, a whole load took five to eight minutes on a busy machine, left no key out and made 4,186 measures; a load of
+nothing took 0.1 s. Of 40 comparisons 38 were read, and 2 were `too_few`, their sample holding nobody. 11 measures were
+set in front by the rule, out of 145 casts, buffs and debuffs; 20 more were `too_few` and 25 `theirs_alone`. A cast at 0
+occurred 55 times, 14 of them counted. Six states never occurred, and only tests show them: `other_spec`,
+`unknown_spec`, `no_sample`, `too_far`, `unread` and `Family.unjudged`. They are kept because each says why a figure is
+not there, where saying nothing would read as nothing to see. Nor was any key loaded without its auras or its debuffs. The
+live test of the page has not run yet.
+
+**Known and left.** Where the report of a sample's key has grown, a `keys references` stopped before its load leaves that
+key's older rows in the base, until `keys load`.
