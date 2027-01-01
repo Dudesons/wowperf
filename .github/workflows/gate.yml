@@ -117,6 +117,7 @@ jobs:
               pathlib.Path('src/wowperf/adapters/render'),
               pathlib.Path('src/wowperf/adapters/render/base'),
               pathlib.Path('src/wowperf/lab/pages'),
+              pathlib.Path('src/wowperf/keys/pages'),
               *mechanics,
           ):
               found = [p for p in sorted(render.iterdir()) if p.is_file() and p.suffix != '.py']

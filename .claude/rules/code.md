@@ -53,9 +53,9 @@ Before implementing new functionality:
 
 Every page starts from the **common base**, `src/wowperf/adapters/render/base/`: `base.css`,
 the palette and the parts any page draws, and `tips.js`, the tooltip engine. It is the one folder
-of the core a template of the lab can name, as `base/…`, and it holds those two files only;
+of the core a template of the lab or of the keys can name, as `base/…`, and it holds those two files only;
 `tests/lab/test_kit.py` and `tests/adapters/render/test_base.py` hold both. What only the lab draws
-stays in its own `theme.css`, and what only the core draws in `report.css.j2`
+stays in its own `theme.css`, what only the keys draw in theirs, and what only the core draws in `report.css.j2`
 (`docs/plans/2026-12-25-common-page-base-design.md`). Every panel of a page sits in one box,
 which the engine places, and a host names one panel or several, shown in the order named.
 

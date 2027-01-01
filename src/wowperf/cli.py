@@ -169,6 +169,10 @@ from wowperf.keys.draw import starts
 from wowperf.keys.fetch import FIRST_KEY_CEILING, LIST_POINTS, after_the_reserve, fetch_keys
 from wowperf.keys.load import LoadSummary as KeysLoaded
 from wowperf.keys.load import classes_played, keys_in_base, keys_to_load, load_keys
+from wowperf.keys.page_model import KINDS, Standing
+from wowperf.keys.page_model import build_page as build_keys_page
+from wowperf.keys.page_rows import page_rows_of
+from wowperf.keys.pages.render import render_keys_page
 from wowperf.keys.people import KeyId, Kind, Person, keep, read_people, with_key, write_people
 from wowperf.keys.purge import (
     Leaving,
@@ -330,6 +334,7 @@ KEYS_DATABASE = "keys.duckdb"
 KEYS_RAW_SUBDIR = "raw"
 KEYS_PEOPLE = "people.toml"
 KEYS_SAMPLES = "samples.json"
+DEFAULT_KEYS_OUT = Path("out") / "keys"
 
 REFERENCE_CACHE_SUBDIR = "references"
 REFERENCE_CACHE_SECONDS = 24 * 3600.0
@@ -5596,6 +5601,12 @@ def _echo_loaded(summary: KeysLoaded) -> None:
         typer.secho(
             f"{key} was loaded without {', '.join(streams)}: {COMPLETED_BY}", err=True, fg="yellow"
         )
+    for key, why in summary.unmeasured:
+        typer.secho(
+            f"{key} is in the base but could not be compared. Until it can be, its measures, or "
+            f"its part in those of the keys it is compared with, are missing: {why}",
+            err=True, fg="yellow",
+        )
 
 
 def _echo_left(
@@ -5730,7 +5741,9 @@ def keys_add(
         loading = keys_to_load(
             kept.database, kept.files, people, kept.samples, fetched.here, fetched.left
         )
-        summary = load_keys(kept.database, kept.files, people, kept.samples, loading)
+        summary = load_keys(
+            kept.database, kept.files, people, kept.samples, loading, say=say
+        )
     except (ValueError, WclError, httpx.HTTPError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
@@ -5971,7 +5984,9 @@ def keys_references(
         loading = keys_to_load(
             kept.database, kept.files, kept.people, fetched.samples, fetched.renewed, fetched.left
         )
-        summary = load_keys(kept.database, kept.files, kept.people, fetched.samples, loading)
+        summary = load_keys(
+            kept.database, kept.files, kept.people, fetched.samples, loading, say=say
+        )
     except (ValueError, WclError, httpx.HTTPError, OSError, StoreError, CeilingReached) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
@@ -6002,7 +6017,10 @@ def keys_load(
             raise ValueError(
                 f"No key is kept under {data_dir}: `wowperf keys add <character-url>` keeps some"
             )
-        summary = load_keys(kept.database, kept.files, kept.people, kept.samples)
+        summary = load_keys(
+            kept.database, kept.files, kept.people, kept.samples,
+            say=functools.partial(typer.echo, err=True),
+        )
     except (ValueError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
@@ -6049,6 +6067,60 @@ def keys_query(
         raise typer.Exit(1) from error
 
 
+def _keys_page_path(out: Path, ref: CharacterRef) -> Path:
+    """Where the page of a character's keys goes under `out`, however the address writes the
+    capitals of their name."""
+    return out / f"{ref.region}-{ref.realm}-{ref.name.casefold()}.html"
+
+
+@keys_app.command("page")
+def keys_page(
+    url: str = typer.Argument(
+        ..., help="Warcraft Logs page URL of a character whose keys are kept"
+    ),
+    zone: int | None = typer.Option(
+        None, help="Zone id; defaults to the URL's ?zone=, or to that of their latest key"
+    ),
+    spec: str | None = typer.Option(
+        None, help="The specialisation compared; defaults to the one most of their keys are in"
+    ),
+    data_dir: Path = typer.Option(DEFAULT_KEYS_DIR, help="Where the keys and the base live"),
+    out: Path = typer.Option(
+        DEFAULT_KEYS_OUT, help="Where to write the page: one file a character, replaced whatever "
+        "the season or the specialisation"
+    ),
+) -> None:
+    """Write one character's page, in French: each of their keys beside their two samples, for
+    every measure of the comparison, in the order they were played. Names no other player. Offline.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+
+    try:
+        ref = parse_character_url(url)
+        page = build_keys_page(page_rows_of(
+            data_dir / KEYS_DATABASE, ref, zone if zone is not None else ref.zone_id, spec
+        ))
+        path = _keys_page_path(out, ref)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(render_keys_page(page), encoding="utf-8", newline="\n")
+    except (ValueError, OSError, StoreError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    for kind in KINDS:
+        read = page.standings(kind)
+        others = "".join(
+            f", {read[why]} {why.value.replace('_', ' ')}"
+            for why in Standing if why is not Standing.COMPARED and read[why]
+        )
+        typer.echo(
+            f"{read[Standing.COMPARED]} of {quantity(len(page.keys), 'key', 'keys')} read beside "
+            f"the sample `{kind}`{others}"
+        )
+    typer.echo(f"Wrote {path}")
+
+
 @keys_app.command("purge")
 def keys_purge(
     ctx: typer.Context,
@@ -6069,7 +6141,7 @@ def keys_purge(
     data_dir: Path = typer.Option(DEFAULT_KEYS_DIR, help="Where the keys and the base live"),
 ) -> None:
     """Remove a guest, their name, their keys and their samples, or the samples alone. A key
-    somebody else needs stays. Offline."""
+    somebody else needs stays, and so does a page already written. Offline."""
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
@@ -6099,10 +6171,17 @@ def keys_purge(
     shared = f"{len(gone.shared)} kept for another reason too"
     partly = held != len(gone.keys)
     samples = quantity(gone.samples_gone, "sample", "samples")
+    # A page names no player of a sample: only a guest's removal leaves one that is about them.
+    page = None if ref is None or references else (
+        f"No page is removed: one that `wowperf keys page` wrote of {gone.who} stays until you "
+        f"delete it, at {_keys_page_path(DEFAULT_KEYS_OUT, ref)} unless --out named another folder"
+    )
     if yes:
         on_it = f", {held} of them on disk" if partly else ""
         too = f"; {samples} removed" if gone.samples_gone else ""
         typer.echo(f"{gone.who}: {keys} removed{on_it}, {shared}{too}")
+        if page is not None:
+            typer.echo(page)
         return
     too = f"; {samples} to remove" if gone.samples_gone else ""
     typer.echo(f"{gone.who}: {keys} to remove, {shared}{too}")
@@ -6111,6 +6190,8 @@ def keys_purge(
             f"{held} of those {len(gone.keys)} {'is' if held == 1 else 'are'} on disk: the rest "
             "were never fetched"
         )
+    if page is not None:
+        typer.echo(page)
     typer.echo("Nothing was removed: --yes removes them, for good.")
 
 

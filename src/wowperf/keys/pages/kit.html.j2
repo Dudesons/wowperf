@@ -1,0 +1,30 @@
+{# What the page draws more than once, and the French of what the base names in English. #}
+{% macro s(count) %}{% if count > 1 %}s{% endif %}{% endmacro %}
+{% macro day(when) %}{{ when.strftime("%d/%m") }}{% endmacro %}
+{% macro badge(confidence) %}<span class="badge badge-{{ confidence }}">{% if confidence == "measured" %}mesuré{% elif confidence == "derived" %}dérivé{% else %}déduit{% endif %}</span>{% endmacro %}
+{% macro sample(kind) %}{% if kind == "level" %}Proches de ton score{% else %}Les meilleurs{% endif %}{% endmacro %}
+{% macro measure(name) %}{{ {
+  "crit": "Coup critique", "haste": "Hâte", "mastery": "Maîtrise", "versatility": "Polyvalence",
+  "speed": "Vitesse", "leech": "Ponction", "avoidance": "Évitement",
+  "deaths": "Tes morts", "party deaths": "Morts du groupe", "interrupts": "Tes interruptions",
+  "minutes": "Durée officielle de la clé, pénalités de mort comprises, en minutes", "item level": "Niveau d'objet",
+}.get(name, name) }}{% endmacro %}
+{% macro name(row) %}{% if row.icon %}<i class="ic i-{{ row.icon | icon_name }}"></i>{% endif %}{{ measure(row.name) }}{% if row.ability_id %} <small class="note">n° {{ row.ability_id }}</small>{% endif %}{% endmacro %}
+{% macro out(strip) %}{% if not strip.read %}pas compté{% elif not strip.below and not strip.above %}aucune{% else %}{% if strip.below %}{{ strip.below }} sous{% endif %}{% if strip.below and strip.above %}<br>{% endif %}{% if strip.above %}{{ strip.above }} au-dessus{% endif %}{% endif %}{% if strip.read %}<br><small class="note">sur {{ strip.read }}</small>{% endif %}{% endmacro %}
+{% macro drawing(row, kind, strip, page) %}<svg class="st" tabindex="0" role="img" aria-label="{{ measure(row.name) }}, {{ sample(kind)|lower }}" data-tip="tip-{{ row.key }}-{{ kind }}" width="{{ page.width }}" height="{{ page.height }}">{% for mark in strip.marks %}<rect x="{{ mark.x - 4 }}" y="{{ mark.top }}" width="8" height="{{ [mark.bottom - mark.top, 2]|max|round(1) }}" rx="2"/>{% endfor %}<path d="{% for mark in strip.marks %}M{{ mark.x - 5 }} {{ mark.middle }}h10{% endfor %}"/>{% for mark in strip.marks %}<circle cx="{{ mark.x }}" cy="{{ mark.y }}" r="4"{% if mark.side in ("unjudged", "too_few") %} class="un"{% elif mark.side != "within" %} class="out"{% endif %}/>{% endfor %}</svg>{% endmacro %}
+{% macro numbers(page) %}<span class="sth" aria-hidden="true">{% for key in page.keys %}<span>{{ key.number if key.number == 1 or key.number % 5 == 0 }}</span>{% endfor %}</span>{% endmacro %}
+{% macro unread(families) %}{% for family in families %}{{ {"buff": "améliorations non lues", "debuff": "affaiblissements non lus"}[family] }}{{ ", " if not loop.last }}{% endfor %}{% endmacro %}
+{% macro measures(rows, page, confidence) %}<div class="card scroll">
+<table>
+<thead><tr><th rowspan="2">Mesure {{ badge(confidence) }}</th>{% for kind in ("level", "best") %}<th colspan="4" class="first">{{ sample(kind) }}</th>{% endfor %}</tr>
+<tr>{% for kind in ("level", "best") %}<th class="num first">Toi</th><th class="num">Eux</th><th>Clé par clé{{ numbers(page) }}</th><th class="num">Hors de leur fourchette</th>{% endfor %}</tr></thead>
+<tbody>
+{% for row in rows %}
+<tr><td>{{ name(row) }}</td>{% for kind in ("level", "best") %}{% set strip = row.strips.get(kind) %}{% if strip %}<td class="num first">{{ strip.ours }}</td><td class="num">{{ strip.theirs }}</td><td class="sc">{{ drawing(row, kind, strip, page) }}</td><td class="num">{{ out(strip) }}</td>{% else %}<td class="first note" colspan="4">{% if row.name == "minutes" %}aucune de tes clés n'est lue à côté de clés toutes du même niveau qu'elle{% else %}rien à comparer : trop peu d'entre eux l'ont, ou trop peu longtemps, ou aucune de tes clés n'est lue à côté d'eux{% endif %}</td>{% endif %}{% endfor %}</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>{% endmacro %}
+{% macro tips(rows, page) %}{% for row in rows %}{% for kind, strip in row.strips.items() %}<div class="tipc" id="tip-{{ row.key }}-{{ kind }}" role="tooltip" hidden><b>{{ measure(row.name) }}</b> · {{ sample(kind)|lower }}<table><tr><th>Clé</th><th class="num">Toi</th><th class="num">Eux, médiane</th><th class="num">Fourchette</th><th class="num">Joueurs</th></tr>{% for mark in strip.marks %}{% set key = page.keys[mark.number - 1] %}<tr><td>{{ mark.number }} · {{ key.dungeon }} +{{ key.level }}</td><td class="num">{{ mark.ours }}</td><td class="num">{{ mark.median }}</td><td class="num">{{ mark.low }} à {{ mark.high }}</td><td class="num">{{ mark.players }}</td></tr>{% endfor %}</table></div>
+{% endfor %}{% endfor %}{% endmacro %}
+{% macro standing(beside) %}{% if beside.standing == "compared" %}<b>+{{ beside.level }}</b>, {{ beside.players }} joueurs{% if beside.players < beside.wanted %} sur {{ beside.wanted }} voulus{% endif %}{% if beside.item_level %}, niveau d'objet {{ beside.item_level }}{% endif %}{% elif beside.standing == "unknown_spec" %}spécialisation inconnue : le journal ne la donne pas, ou on ne t'y retrouve pas sous ce nom{% elif beside.standing == "other_spec" %}autre spécialisation{% elif beside.standing == "no_sample" %}aucun échantillon tiré{% elif beside.standing == "too_few" %}{{ beside.players or "aucun" }} joueur{{ s(beside.players) }} lu{{ s(beside.players) }} : il en faut {{ least_players }}{% elif beside.standing == "too_far" %}échantillon à +{{ beside.level }} : plus d'un niveau d'écart{% elif beside.standing == "unread" %}ta clé, ou trop de joueurs de l'échantillon, n'ont pas été relus{% endif %}{% endmacro %}

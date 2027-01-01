@@ -106,7 +106,7 @@ knows no component, and the core never imports it. DuckDB is imported there, in 
 alone, `obstore` in the lab alone. `tests/test_boundaries.py` enforces all of it.
 
 Every page starts from the **common base**, `src/wowperf/adapters/render/base/`, the one folder of the
-core a template of the lab can name (`.claude/rules/code.md`).
+core a lab or keys template can name (`.claude/rules/code.md`).
 
 The lab reads any boss with no file and no code of its own. What only one boss has is a mechanic, in
 a folder of its own under `src/wowperf/lab/mechanics/`, and a mechanic never imports another.
@@ -145,6 +145,7 @@ references', on this machine alone and with a purge, by the owner's decision of 
 | `uv run wowperf keys references <character-url> [--zone ID] [--spec NAME] [--count N] [--ask] [--max-points N] [--reserve F] [--data-dir DIR]` | Keep, per dungeon, two samples of `--count` players at a character's best kept key level: the nearest in score in their region, the world's best; spends quota, leaving `--reserve`; `--ask` only counts |
 | `uv run wowperf keys load [--data-dir DIR]` | Rebuild the base of keys from the raw answers; offline |
 | `uv run wowperf keys query [<sql>] [--file FILE] [--schema] [--out FILE] [--limit N] [--data-dir DIR]` | Ask the base of keys one `SELECT`, read-only; offline |
+| `uv run wowperf keys page <character-url> [--zone ID] [--spec NAME] [--data-dir DIR] [--out DIR]` | Write a character's page, in French: keys beside both samples; offline |
 | `uv run wowperf keys purge [--character URL] [--references] [--zone ID] [--yes] [--data-dir DIR]` | Remove a guest, or with `--references` samples, of `--zone` or the address's zone if any; a key needed elsewhere stays; no match is refused; without `--yes` it only counts; for good |
 | `uv run wowperf lab provision <url> [--fight N]... [--others] [--max-points N] [--ask] [--reserve F] [--data-dir DIR]` | Fetch every boss pull of one of our reports, or the named ones, into the lab's raw store under `--data-dir` (default `lab-data/`), then into `lab.duckdb` beside it; `--others` files the named ones as another guild's; spends quota, leaving `--reserve`; `--ask` only counts |
 | `uv run wowperf lab follow <url> [--boss ID] [--reserve F] [--data-dir DIR] [--out DIR]` | Follow one of our reports while it is being logged: read each boss pull once it is over, and write its boss's night page again; spends quota, until Ctrl+C or an hour without a change |
@@ -163,10 +164,9 @@ references', on this machine alone and with a purge, by the owner's decision of 
 | `uv run wowperf lab compress [--yes] [--data-dir DIR]` | Gzip the raw store's large streams still in plain JSON; only counts without `--yes` |
 | `uv run wowperf lab purge [--boss ID] [--only here\|bucket] [--yes] [--data-dir DIR]` | Remove what the lab holds of other guilds, at one boss or at every one, then in the shared bucket too, for everybody; without `--yes` it only counts; for good |
 
-Five commands read a report and take a report URL or a bare report code; `character`, `keys add` and
-`keys references` take a character page URL instead, with `?zone=` or `--zone` naming the season, and
-`keys purge` takes one in `--character`. All but `keys purge` print what they spent of the hourly points, by operation.
-Of the lab's commands and the keys', those whose row says so spend quota and print it the same way. A
+`<url>` is a report's address or bare code, `<character-url>` a character page's, with `?zone=` or
+`--zone` naming the season. What spends quota prints the hourly points it spent, by operation:
+`fetch` to `character`, and each whose row says so. A
 page of the lab may fetch a night no base holds, unless given `--source`. The others are offline, but
 for the raid's bucket.
 

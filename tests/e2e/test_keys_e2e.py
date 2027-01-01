@@ -8,11 +8,14 @@ samples of three."""
 import csv
 import io
 import os
+import re
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
+from tests.keys.drawn import words_of
+from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
 from wowperf.adapters.config.dotenv import apply_dotenv
 from wowperf.cli import app
 from wowperf.keys.people import KeyId, read_people, write_people
@@ -119,7 +122,32 @@ def test_two_real_samples_are_drawn_from_one_key_and_removed(tmp_path: Path) -> 
     )
     assert int(whole) == len(held)
 
+    # The one key kept is read beside the best, and beside those of its level where there are any.
+    written = keys("page", url, "--out", str(tmp_path / "out"))
+    assert "1 of 1 key read beside the sample `best`\n" in written
+    beside_level = 1 if len(level.references) == 3 else 0
+    assert f"{beside_level} of 1 key read beside the sample `level`" in written
+    [page] = (tmp_path / "out").glob("*.html")
+    html = page.read_text(encoding="utf-8")
+    assert_self_contained(html)
+    assert_every_tooltip_is_named(html)
+    # Counts and not the names, so that no failure prints one. Whole words: a name may be short.
+    text = words_of(html)
+    own = guest.name.casefold()
+    drawn_names = {one.name for sample in samples for one in sample.references}
+    party_names = {name for [name] in rows("SELECT DISTINCT name FROM players")}
+    for names in (drawn_names, party_names):
+        others = [name for name in names if name.casefold() != own]
+        assert len(others) > 0
+        assert sum(bool(re.search(rf"\b{re.escape(name)}\b", text)) for name in others) == 0
+    # Every key has its deaths, and three players of one specialisation all press some button three
+    # times on the bosses of a whole key. The rest may be missing: packs no two routes share, a
+    # stream of auras or of debuffs, a log without readable statistics.
+    families = {family for [family] in rows("SELECT DISTINCT family FROM measures")}
+    assert {"boss", "key"} <= families
+
     keys("purge", "--references", "--yes")
+    assert rows("SELECT count(*) FROM measures") == [["0"]]
     assert rows("SELECT report_code, fight_id FROM keys") == [[code, fight_id]]
     assert stored() == before
     assert read_samples(tmp_path / "samples.json") == ()

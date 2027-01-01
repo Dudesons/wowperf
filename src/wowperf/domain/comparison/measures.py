@@ -11,10 +11,12 @@ from wowperf.domain.debuffs import PairingTally
 class Verdict(StrEnum):
     """Which branch a compared ability or aura took.
 
-    `UNJUDGED` is reached only by auras: `onSelf` carries no source, so an aura
+    `UNJUDGED` is reached by auras: `onSelf` carries no source, so an aura
     we show none of may be a teammate's buff nobody gave this player, and that
-    is not the same claim as being below the sample. No cast rate is ever
-    unjudged, because a cast is unambiguously the player's own.
+    is not the same claim as being below the sample. No cast the player made is
+    ever unjudged, because a cast is unambiguously the player's own. A cast
+    they made nowhere in the key, where the sample made it, is unjudged too: the
+    log does not say they had it. Only `tables.unpressed_measures` gives that one.
 
     `BOSSES_ONLY` is reached only by a debuff row, and is not `UNJUDGED`: that one
     says our own side showed none of it, this one says the references carry the
