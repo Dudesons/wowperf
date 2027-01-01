@@ -490,6 +490,6 @@ def test_a_figure_is_written_in_french(value: float, text: str) -> None:
 
 
 def test_a_share_is_a_percentage() -> None:
-    assert [share_text(one) for one in (0.934, 1.0, 0.0, 0.0042, 0.0004)] == [
-        "93,4 %", "100 %", "0 %", "0,40 %", "< 0,1 %"
+    assert [share_text(one) for one in (0.934, 1.0, 0.0, 0.0042, 0.0097, 0.0004)] == [
+        "93,4 %", "100 %", "0 %", "0,4 %", "1 %", "< 0,1 %"
     ]

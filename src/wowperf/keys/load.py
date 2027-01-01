@@ -1,5 +1,5 @@
 # ABOUTME: Fills the base from the raw answers, the files of people and of samples; no network.
-# ABOUTME: One key or all of them, in one transaction: a load that stops leaves the base as it was.
+# ABOUTME: The keys in one transaction, their measures in another: each goes whole or not at all.
 
 from collections.abc import Callable, Collection, Iterable, Sequence
 from itertools import groupby
@@ -10,6 +10,7 @@ import duckdb
 
 from wowperf.adapters.config.toml import load_aura_groups
 from wowperf.adapters.wcl.queries import HEALING_QUERY
+from wowperf.domain.findings import quantity
 from wowperf.keys.draw import plain
 from wowperf.keys.judge import load_catalogue
 from wowperf.keys.measure import Reader, are_comparable, measure_rows
@@ -164,9 +165,13 @@ def _said(own: _Side, theirs: Collection[_Side]) -> str:
     return f"{one(own)} beside {', '.join(one(side) for side in sorted(theirs))}"
 
 
+_Unmeasured = dict[_Pair, tuple[_Side, frozenset[_Side]]]
+"""The pairs to be measured, each with who the character is in the key and the sample's players."""
+
+
 def _drop_outdated(
     con: Connection, loaded: frozenset[KeyId] = frozenset()
-) -> dict[_Pair, tuple[_Side, frozenset[_Side]]]:
+) -> _Unmeasured:
     """Take out what was measured of each pair that is gone, and of each that is not recorded as
     measured from who is in it today, or that a key loaded just now is part of. Gives those of
     today that are left without, to be measured.
@@ -202,15 +207,14 @@ def _in_words(error: Exception, files: RawFiles, key: KeyId) -> str:
 
 
 def _measure(
-    con: Connection, files: RawFiles, source: Replay, loaded: frozenset[KeyId]
+    con: Connection, files: RawFiles, stale: _Unmeasured
 ) -> tuple[tuple[KeyId, str], ...]:
-    """Fill again the measures of each key read beside a sample that were not made from the
-    players and the answers of today, and take out those of a key or a sample that is gone. Gives
-    each key that could not be read again or measured, and why: it is left out of what it was read
-    for, and the pairs it is in are not recorded as measured, so that the next load tries again.
+    """Fill the measures of these pairs, which have none. Gives each key that could not be read
+    again or measured, and why: it is left out of what it was read for, and the pairs it is in are
+    not recorded as measured, so that the next load tries again.
 
     One dungeon at a time: the streams of a sample are the heaviest thing a load holds."""
-    stale = _drop_outdated(con, loaded)
+    source = Replay(files)
     groups = load_aura_groups()
     failed: dict[KeyId, str] = {}
 
@@ -271,7 +275,9 @@ def _forget(con: Connection, keys: Collection[KeyId]) -> None:
 def _fill(
     con: Connection, files: RawFiles, people: Sequence[Person], samples: Sequence[Sample],
     keys: Collection[KeyId] | None,
-) -> LoadSummary:
+) -> tuple[LoadSummary, _Unmeasured]:
+    """Load the keys, and take out every measure that this, or who the samples hold today, makes
+    false. Gives the pairs left to measure too: the base says nothing of them until they are."""
     catalogue = load_catalogue()
     zones = zones_of(people, samples)
     unhealed = only_references(people, samples)
@@ -299,8 +305,8 @@ def _fill(
         if gaps:
             lacking.append((key, gaps))
     _put_holders(con, people, samples)
-    unmeasured = _measure(con, files, source, frozenset(loaded))
-    return LoadSummary(tuple(loaded), tuple(left_out), tuple(lacking), unmeasured)
+    stale = _drop_outdated(con, frozenset(loaded))
+    return LoadSummary(tuple(loaded), tuple(left_out), tuple(lacking)), stale
 
 
 def _changed[T](database: Path, change: str, act: Callable[[Connection], T]) -> T:
@@ -323,17 +329,31 @@ def _changed[T](database: Path, change: str, act: Callable[[Connection], T]) -> 
 
 def load_keys(
     database: Path, files: RawFiles, people: Sequence[Person], samples: Sequence[Sample],
-    keys: Collection[KeyId] | None = None,
+    keys: Collection[KeyId] | None = None, say: Callable[[str], None] = lambda _: None,
 ) -> LoadSummary:
     """Replace the rows of these keys with what the raw store holds of them, or of every key
     there is when none is named, and the tables of people and of samples with what their files
     say.
 
     A key lacking a stream it can be read without is loaded, and named; one lacking any other,
-    or holding an answer or a file that cannot be read, is left out and named (`UNREADABLE`)."""
-    return _changed(
+    or holding an answer or a file that cannot be read, is left out and named (`UNREADABLE`).
+
+    The measures are made once the keys are in the base for good. Stopped in between, it holds the
+    keys and no measure that is false, and the next load makes those missing, whatever keys it is
+    given, none included. `say` is told before they are made, since that is the long part."""
+    summary, stale = _changed(
         database, "Loading the keys", lambda con: _fill(con, files, people, samples, keys)
     )
+    if not stale:
+        return summary
+    count = quantity(len({own.key for own, _ in stale.values()}), "key", "keys")
+    say(
+        f"Measuring {count} beside their samples, which may take minutes. If it is stopped, the "
+        "keys stay loaded, and the same command run again measures them"
+    )
+    return summary._replace(unmeasured=_changed(
+        database, "Measuring the keys", lambda con: _measure(con, files, stale)
+    ))
 
 
 def classes_played(database: Path, person: Person) -> dict[str, str]:

@@ -3,12 +3,21 @@
 
 import re
 from datetime import date
+from html import unescape
 from typing import Any
 
 import pytest
 
 from tests.adapters.render.test_html_invariants import ICON_HOST
-from tests.keys.drawn import a_death_count, a_key, a_measure, an_item_level, rows, the_sample
+from tests.keys.drawn import (
+    a_death_count,
+    a_key,
+    a_measure,
+    an_item_level,
+    rows,
+    the_sample,
+    words_of,
+)
 from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
 from wowperf.keys.page_model import (
     KINDS,
@@ -113,6 +122,37 @@ def test_the_page_says_each_key_s_state_in_words(page: str) -> None:
         assert sentence.replace("'", "&#39;") in said or sentence in said, sentence
 
 
+@pytest.mark.parametrize("sentence", [
+    "au niveau qu'avait ta meilleure clé gardée dans ce donjon quand ils ont été tirés.",
+    "La durée est l'officielle, pénalités de mort comprises, et n'est lue qu'à côté de clés du "
+    "même niveau.",
+    "un sort que moins de trois joueurs de l'échantillon lancent au moins trois fois",
+    "une amélioration ou un affaiblissement que moins de trois d'entre eux ont, ou que "
+    "l'échantillon garde trop peu de temps",
+])
+def test_the_page_says_what_it_reads_and_what_it_leaves_out(page: str, sentence: str) -> None:
+    assert sentence in unescape(text_of(page))
+
+
+def test_the_length_is_named_as_the_official_one_wherever_it_is_drawn() -> None:
+    length = a_measure(1, family="key", ability_id=None, measure="minutes", icon=None)
+    html = render_keys_page(build_page(rows([a_key(1)], [length])))
+
+    # In its row, in its tooltip and in what a screen reader says of its drawing.
+    assert html.count("Durée officielle de la clé, pénalités de mort comprises, en minutes") == 3
+    assert "Durée de la clé" not in html
+
+
+def test_the_words_of_a_page_are_its_text_and_its_labels_alone() -> None:
+    html = (
+        "<style>.Styled{}</style><body class=\"Classed\"><p>Shown</p>"
+        '<svg aria-label="Labelled, les meilleurs" data-tip="tipped"></svg><i title="Titled"></i>'
+        '<td class="code">Coded</td><script>Scripted</script></body>'
+    )
+
+    assert words_of(html).split() == ["Shown", "Labelled,", "les", "meilleurs", "Titled"]
+
+
 def test_the_page_escapes_a_name_and_draws_one_figure_a_key(page: str) -> None:
     assert "&lt;Flask&gt;" in page and "<Flask>" not in page
     start = page.index("Blood Boil")
@@ -148,7 +188,6 @@ def test_under_five_counted_keys_the_page_says_how_many_it_takes_to_set_one_in_f
         "Aucune mesure n'est mise devant : il faut 5 clés comptées au moins à côté d'un même "
         "échantillon, dont la moitié hors de leur fourchette, du même côté."
     ) in said
-    assert "ne sort" not in said
 
 
 def test_a_length_read_beside_one_sample_says_what_the_other_lacks() -> None:

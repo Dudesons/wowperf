@@ -1,6 +1,7 @@
 # ABOUTME: Rows of the base as a page of keys reads them, made by hand for the page's tests.
 # ABOUTME: Plausible by default: each test says only what it is about.
 
+import re
 from datetime import datetime
 from typing import Any
 
@@ -68,6 +69,18 @@ def _with_deaths(
         for number, kind, encounter_id in dict.fromkeys(map(beside, measures))
         if (number, kind, encounter_id) not in counted
     ]
+
+
+def words_of(html: str) -> str:
+    """What a page tells its reader, in sight or to a screen reader: its text, and the values of
+    the attributes that hold words. Neither its styles, nor its script, nor a code of talents,
+    whose letters, drawn at random, may hold a short name."""
+    told = re.sub(
+        r'<style>.*?</style>|<script>.*?</script>|<td class="code">.*?</td>', " ", html,
+        flags=re.DOTALL,
+    )
+    labels = re.findall(r'\s(?:aria-label|title|alt)="([^"]*)"', told)
+    return " ".join([re.sub(r"<[^>]+>", " ", told), *labels])
 
 
 def rows(

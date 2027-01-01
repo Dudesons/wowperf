@@ -7,7 +7,7 @@
   "crit": "Coup critique", "haste": "Hâte", "mastery": "Maîtrise", "versatility": "Polyvalence",
   "speed": "Vitesse", "leech": "Ponction", "avoidance": "Évitement",
   "deaths": "Tes morts", "party deaths": "Morts du groupe", "interrupts": "Tes interruptions",
-  "minutes": "Durée de la clé, en minutes", "item level": "Niveau d'objet",
+  "minutes": "Durée officielle de la clé, pénalités de mort comprises, en minutes", "item level": "Niveau d'objet",
 }.get(name, name) }}{% endmacro %}
 {% macro name(row) %}{% if row.icon %}<i class="ic i-{{ row.icon | icon_name }}"></i>{% endif %}{{ measure(row.name) }}{% if row.ability_id %} <small class="note">n° {{ row.ability_id }}</small>{% endif %}{% endmacro %}
 {% macro out(strip) %}{% if not strip.read %}pas compté{% elif not strip.below and not strip.above %}aucune{% else %}{% if strip.below %}{{ strip.below }} sous{% endif %}{% if strip.below and strip.above %}<br>{% endif %}{% if strip.above %}{{ strip.above }} au-dessus{% endif %}{% endif %}{% if strip.read %}<br><small class="note">sur {{ strip.read }}</small>{% endif %}{% endmacro %}

@@ -316,7 +316,8 @@ NOTES = {
     "measures": "one row for each measure of each key of a character, beside each sample: `ours`, "
     "and the median and the range of the sample's players; a key more than one level from its "
     "sample, in another specialisation, or whose sample has under three keys loaded has none, "
-    "nor has one whose answers could not be read again; for a cast, `ours` at 0 is one the sample "
+    "nor has one whose answers could not be read again, nor, until the next load, one whose "
+    "measuring was stopped; for a cast, `ours` at 0 is one the sample "
     "makes and the character did not make there: `below` where they made it elsewhere in that "
     "key, `unjudged` where nowhere in it, since the log does not say whether they had it; "
     "`report_code` and `fight_id` name the character's key",

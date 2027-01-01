@@ -5741,7 +5741,9 @@ def keys_add(
         loading = keys_to_load(
             kept.database, kept.files, people, kept.samples, fetched.here, fetched.left
         )
-        summary = load_keys(kept.database, kept.files, people, kept.samples, loading)
+        summary = load_keys(
+            kept.database, kept.files, people, kept.samples, loading, say=say
+        )
     except (ValueError, WclError, httpx.HTTPError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
@@ -5982,7 +5984,9 @@ def keys_references(
         loading = keys_to_load(
             kept.database, kept.files, kept.people, fetched.samples, fetched.renewed, fetched.left
         )
-        summary = load_keys(kept.database, kept.files, kept.people, fetched.samples, loading)
+        summary = load_keys(
+            kept.database, kept.files, kept.people, fetched.samples, loading, say=say
+        )
     except (ValueError, WclError, httpx.HTTPError, OSError, StoreError, CeilingReached) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
@@ -6013,7 +6017,10 @@ def keys_load(
             raise ValueError(
                 f"No key is kept under {data_dir}: `wowperf keys add <character-url>` keeps some"
             )
-        summary = load_keys(kept.database, kept.files, kept.people, kept.samples)
+        summary = load_keys(
+            kept.database, kept.files, kept.people, kept.samples,
+            say=functools.partial(typer.echo, err=True),
+        )
     except (ValueError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
@@ -6060,6 +6067,12 @@ def keys_query(
         raise typer.Exit(1) from error
 
 
+def _keys_page_path(out: Path, ref: CharacterRef) -> Path:
+    """Where the page of a character's keys goes under `out`, however the address writes the
+    capitals of their name."""
+    return out / f"{ref.region}-{ref.realm}-{ref.name.casefold()}.html"
+
+
 @keys_app.command("page")
 def keys_page(
     url: str = typer.Argument(
@@ -6089,7 +6102,7 @@ def keys_page(
         page = build_keys_page(page_rows_of(
             data_dir / KEYS_DATABASE, ref, zone if zone is not None else ref.zone_id, spec
         ))
-        path = out / f"{ref.region}-{ref.realm}-{ref.name.casefold()}.html"
+        path = _keys_page_path(out, ref)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(render_keys_page(page), encoding="utf-8", newline="\n")
     except (ValueError, OSError, StoreError) as error:
@@ -6128,7 +6141,7 @@ def keys_purge(
     data_dir: Path = typer.Option(DEFAULT_KEYS_DIR, help="Where the keys and the base live"),
 ) -> None:
     """Remove a guest, their name, their keys and their samples, or the samples alone. A key
-    somebody else needs stays. Offline."""
+    somebody else needs stays, and so does a page already written. Offline."""
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
@@ -6158,10 +6171,17 @@ def keys_purge(
     shared = f"{len(gone.shared)} kept for another reason too"
     partly = held != len(gone.keys)
     samples = quantity(gone.samples_gone, "sample", "samples")
+    # A page names no player of a sample: only a guest's removal leaves one that is about them.
+    page = None if ref is None or references else (
+        f"No page is removed: one that `wowperf keys page` wrote of {gone.who} stays until you "
+        f"delete it, at {_keys_page_path(DEFAULT_KEYS_OUT, ref)} unless --out named another folder"
+    )
     if yes:
         on_it = f", {held} of them on disk" if partly else ""
         too = f"; {samples} removed" if gone.samples_gone else ""
         typer.echo(f"{gone.who}: {keys} removed{on_it}, {shared}{too}")
+        if page is not None:
+            typer.echo(page)
         return
     too = f"; {samples} to remove" if gone.samples_gone else ""
     typer.echo(f"{gone.who}: {keys} to remove, {shared}{too}")
@@ -6170,6 +6190,8 @@ def keys_purge(
             f"{held} of those {len(gone.keys)} {'is' if held == 1 else 'are'} on disk: the rest "
             "were never fetched"
         )
+    if page is not None:
+        typer.echo(page)
     typer.echo("Nothing was removed: --yes removes them, for good.")
 
 

@@ -249,8 +249,8 @@ def number_text(value: float) -> str:
 def share_text(value: float) -> str:
     """A share from 0 to 1 as a percentage to one decimal: "93,4 %", and "< 0,1 %" where one above
     zero would read as none."""
-    percent = round(100 * value, 1)
-    return "< 0,1 %" if value > 0 and not percent else f"{number_text(percent)} %"
+    percent = f"{100 * value:.1f}".removesuffix(".0").replace(".", ",")
+    return "< 0,1 %" if value > 0 and percent == "0" else f"{percent} %"
 
 
 SHOWN: dict[str, Callable[[float], str]] = {

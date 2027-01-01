@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from tests.keys.drawn import words_of
 from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
 from wowperf.adapters.config.dotenv import apply_dotenv
 from wowperf.cli import app
@@ -130,12 +131,8 @@ def test_two_real_samples_are_drawn_from_one_key_and_removed(tmp_path: Path) -> 
     html = page.read_text(encoding="utf-8")
     assert_self_contained(html)
     assert_every_tooltip_is_named(html)
-    # Counts and not the names, so that no failure prints one. Whole words: a name may be short, and
-    # a code of talents, which is letters drawn at random, may hold one.
-    text = re.sub(
-        r'<style>.*?</style>|<script>.*?</script>|<td class="code">.*?</td>|<[^>]+>', " ", html,
-        flags=re.DOTALL,
-    )
+    # Counts and not the names, so that no failure prints one. Whole words: a name may be short.
+    text = words_of(html)
     own = guest.name.casefold()
     drawn_names = {one.name for sample in samples for one in sample.references}
     party_names = {name for [name] in rows("SELECT DISTINCT name FROM players")}

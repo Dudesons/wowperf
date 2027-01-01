@@ -27,6 +27,7 @@ from tests.test_cli import plain
 from wowperf.adapters.wcl.client import RateLimit, WclClient
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.cli import app
+from wowperf.keys import load
 from wowperf.keys.alone import alone
 from wowperf.keys.fetch import fetch_keys
 from wowperf.keys.people import KeyId, read_people, with_key, write_people
@@ -328,6 +329,44 @@ def test_a_player_whose_answers_are_damaged_since_is_named_by_the_add_that_compa
     ) in said
 
 
+@pytest.mark.parametrize(
+    "again", [("add", CHARACTER_URL), ("references", CHARACTER_URL, "--count", "3")]
+)
+def test_measures_a_stopped_load_left_are_made_by_a_command_with_nothing_to_fetch(
+    api: KeysApi, monkeypatch: pytest.MonkeyPatch, again: tuple[str, ...]
+) -> None:
+    theirs = [KeyId(CODE, number) for number in (50, 51, 52)]
+    api.fights += [
+        fight(one.fight_id, (2 + place) * HOUR_MS, 16) for place, one in enumerate(theirs)
+    ]
+    keys("add", CHARACTER_URL)
+    write_samples(Path("keys-data/samples.json"), [
+        a_sample(*theirs, kind="level", wanted=3), a_sample(*theirs, kind="best", wanted=3),
+    ])
+    fetch_keys(api.client(), files_under(Path("keys-data")), theirs)
+    counted = "SELECT count(DISTINCT (fight_id, kind)) FROM measures"
+
+    def stop(*_: object) -> None:
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as stopping:
+        stopping.setattr(load, "measure_rows", stop)
+        stopped = keys("load")
+
+    assert stopped.exit_code != 0
+    assert "Measuring 2 keys beside their samples, which may take minutes" in stopped.stderr
+    assert keys("query", "SELECT count(*) FROM keys").stdout.splitlines()[1:] == ["5"]
+    assert keys("query", counted).stdout.splitlines()[1:] == ["0"]
+    api.asked.clear()
+
+    done = keys(*again)
+
+    assert done.exit_code == 0, done.output
+    assert "Measuring 2 keys beside their samples" in done.stderr
+    assert {name for name, _ in api.asked} == {"Zone", "CharacterRuns"}
+    assert keys("query", counted).stdout.splitlines()[1:] == ["4"]
+
+
 def test_a_closing_quota_read_that_fails_keeps_what_was_fetched(
     api: KeysApi, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -546,7 +585,9 @@ def test_a_guest_is_counted_then_removed(api: KeysApi) -> None:
 
     removed = keys("purge", "--character", GUEST_URL, "--yes")
     assert removed.exit_code == 0
-    assert removed.stdout == "Stonewake: 0 keys removed, 1 kept for another reason too\n"
+    assert removed.stdout.splitlines()[0] == (
+        "Stonewake: 0 keys removed, 1 kept for another reason too"
+    )
     assert [one.name for one in read_people(Path("keys-data/people.toml"))] == ["Emberkin"]
 
 
@@ -650,7 +691,35 @@ def test_a_purge_counts_the_samples_it_takes(
     removed = keys("purge", *arguments, "--yes")
 
     assert counted.stdout.splitlines()[0] == f"{who}: {gone} to remove, {rest}; {samples} to remove"
-    assert removed.stdout == f"{who}: {gone} removed{on_disk}\n"
+    assert removed.stdout.splitlines()[0] == f"{who}: {gone} removed{on_disk}"
+
+
+def test_a_guest_s_removal_says_that_their_page_stays_and_leaves_it(api: KeysApi) -> None:
+    keys("add", GUEST_URL, "--guest", "--level", "15")
+    written = keys("page", GUEST_URL)
+    assert written.exit_code == 0, written.output
+    [page] = Path("out/keys").iterdir()
+
+    for arguments in ((), ("--yes",)):
+        said = keys("purge", "--character", GUEST_URL.replace("Stonewake", "STONEWAKE"), *arguments)
+
+        assert said.exit_code == 0, said.output
+        (line,) = [one for one in said.stdout.splitlines() if "`wowperf keys page`" in one]
+        assert str(page) in line and "--out" in line
+        assert page.exists()
+
+
+@pytest.mark.parametrize("arguments", [(), ("--character", GUEST_URL)])
+@pytest.mark.parametrize("yes", [(), ("--yes",)])
+def test_a_removal_of_samples_says_nothing_of_a_page(
+    api: KeysApi, arguments: tuple[str, ...], yes: tuple[str, ...]
+) -> None:
+    three_samples()
+
+    said = keys("purge", "--references", *arguments, *yes)
+
+    assert said.exit_code == 0, said.output
+    assert "page" not in said.output
 
 
 def test_a_purge_of_samples_leaves_a_comment_in_the_file_of_people(api: KeysApi) -> None:

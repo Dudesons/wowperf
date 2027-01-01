@@ -175,7 +175,7 @@ below, or at each `--level` given. A key costs about 30 points of the hourly 360
 whole is not fetched again: `--ask` says which would be fetched and keeps none, and `--max-points` caps a
 run, which the same command then goes on from, given about 52 points for a first key.
 `--guest` keeps somebody else's keys, who asked you to read them, and `keys purge --character <url> --yes`
-removes them again, but for a key kept for somebody else too.
+removes them again, but for a key kept for somebody else too, and for a page already written, which it names.
 
 ```bash
 uv run wowperf keys references https://www.warcraftlogs.com/character/eu/<realm>/<name>?zone=<id> --ask

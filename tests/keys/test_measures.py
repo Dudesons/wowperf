@@ -32,9 +32,10 @@ from wowperf.urls import CharacterRef
 
 
 def loaded(
-    root: Path, people: list[Person], samples: list[Sample], keys: list[KeyId] | None = None
+    root: Path, people: list[Person], samples: list[Sample], keys: list[KeyId] | None = None,
+    say: Callable[[str], None] = lambda _: None,
 ) -> LoadSummary:
-    return load_keys(root / "keys.duckdb", files_under(root), people, samples, keys)
+    return load_keys(root / "keys.duckdb", files_under(root), people, samples, keys, say=say)
 
 
 def measures(root: Path, where: str = "true") -> list[dict[str, Any]]:
@@ -220,14 +221,90 @@ def test_a_player_s_key_loaded_again_measures_every_key_beside_it(tmp_path: Path
     fetched(tmp_path, api)
     people, samples = [the_character(OWN, EARLIER)], [the_sample()]
     loaded(tmp_path, people, samples)
-    api.casts[11] = 40
-    for one in files_under(tmp_path).directory(*PLAYED[0]).glob("*"):
-        one.unlink()
-    fetched(tmp_path, api)
+    cast_again(tmp_path, api, PLAYED[0], 40)
 
     loaded(tmp_path, people, samples, [PLAYED[0]])
 
     assert [one["their_high"] for one in measures(tmp_path, "family = 'boss'")] == [20.0, 20.0]
+
+
+def test_a_load_stopped_while_measuring_keeps_its_keys_and_no_measure_of_what_they_were(
+    tmp_path: Path,
+) -> None:
+    api = ComparedApi({11: 30})
+    fetched(tmp_path, api)
+    people = [the_character(OWN, EARLIER)]
+    samples = [the_sample(), the_sample(*PLAYED[1:], kind="best")]
+    loaded(tmp_path, people, samples)
+    cast_again(tmp_path, api, PLAYED[0], 40)
+    said: list[str] = []
+
+    with pytest.MonkeyPatch.context() as stopping:
+        stopping.setattr(load, "measure_rows", stop)
+        with pytest.raises(KeyboardInterrupt):
+            loaded(tmp_path, people, samples, [PLAYED[0]], said.append)
+
+    assert casts_of(tmp_path, PLAYED[0]) == 4 * 40
+    # The other sample has no part in that key: what was measured beside it still holds.
+    assert compared(tmp_path) == {(OWN.fight_id, "best"), (EARLIER.fight_id, "best")}
+    (line,) = said
+    assert line.startswith("Measuring 2 keys ") and "may take minutes" in line
+
+    assert loaded(tmp_path, people, samples, []).loaded == ()
+
+    highest = measures(tmp_path, "family = 'boss' AND kind = 'level'")
+    assert [one["their_high"] for one in highest] == [20.0, 20.0]
+
+
+def test_a_first_load_stopped_while_measuring_leaves_its_keys_to_the_next(tmp_path: Path) -> None:
+    fetched(tmp_path, ComparedApi())
+    people, samples = [the_character()], [the_sample()]
+
+    with pytest.MonkeyPatch.context() as stopping:
+        stopping.setattr(load, "measure_rows", stop)
+        with pytest.raises(KeyboardInterrupt):
+            loaded(tmp_path, people, samples)
+
+    assert measures(tmp_path) == [] == sides(tmp_path)
+    assert casts_of(tmp_path, OWN) > 0
+    loaded(tmp_path, people, samples, [])
+    assert compared(tmp_path) == {(OWN.fight_id, "level")}
+
+
+def test_a_load_with_nothing_to_measure_says_nothing_of_it(tmp_path: Path) -> None:
+    fetched(tmp_path, ComparedApi())
+    people, samples, said = [the_character()], [the_sample()], list[str]()
+    loaded(tmp_path, people, samples)
+
+    loaded(tmp_path, people, samples, [], said.append)
+    loaded(tmp_path, people, [], None, said.append)
+
+    assert said == []
+
+
+def stop(*_: object) -> None:
+    """What Ctrl+C does to whatever this stands for."""
+    raise KeyboardInterrupt
+
+
+def cast_again(root: Path, api: ComparedApi, key: KeyId, count: int) -> None:
+    """Fetch a key whole again, where its two players now cast this often."""
+    api.casts[key.fight_id] = count
+    for one in files_under(root).directory(*key).glob("*"):
+        one.unlink()
+    fetched(root, api)
+
+
+def casts_of(root: Path, key: KeyId) -> int:
+    """How many casts the base holds of a key."""
+    con = open_question(root / "keys.duckdb")
+    try:
+        (row,) = records(
+            con, "SELECT count(*) AS held FROM casts WHERE (report_code, fight_id) = (?, ?)", key
+        )
+        return int(row["held"])
+    finally:
+        con.close()
 
 
 def test_measures_go_with_their_key_and_with_their_sample(tmp_path: Path) -> None:

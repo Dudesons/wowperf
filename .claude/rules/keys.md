@@ -182,6 +182,15 @@ named at every load until it can, and left out of what it was read for: what was
 `measured`, so the next load tries it again. `forget_keys` drops the measures a removal made false, and the next load
 makes them again.
 
+**A load is two transactions** (`load_keys`): the keys, with every measure they or the samples of today make false taken
+out, then the measures. Stopped while measuring, it leaves the keys and no false measure. The next load makes those
+missing, whoever they are of and even with no key to load: `keys add` and `keys references` both end on one, where no
+error stopped them before. It says before it measures that it does, and that it may take minutes.
+
+A measure is that of the code and the data files when it was made. `keys load` makes them all again, since it loads
+every key; the two others make again only those of a key they load, of a sample that changed or of a stopped load. A
+change to what a measure is raises `SCHEMA_VERSION`, or a base would hold both.
+
 A key is read beside a sample of its dungeon and specialisation, one key level apart at most, with three players at
 least whom the log of their key identifies: `Standing` (`page_model.py`) names each other case, a specialisation the log
 does not give among them, and the page says it on the key's line. **The size of a sample is who was measured beside that
@@ -227,3 +236,7 @@ the samples alone: everybody's, or those of the character at `--character`, foll
 which `--zone` names, or else the address's `?zone=`. It says whose samples go, and how many, and refuses a choice that
 matches none, naming the zones that hold some. A key somebody followed or another sample holds stays, and the rows
 naming its party with it. A file is written only where what it holds changes.
+
+**A page already written stays**: a guest's removal, and its count, say so and name where `keys page` puts it by default
+(`_keys_page_path`, `cli.py`), since `--out` may have put it anywhere. A removal of samples alone says nothing of it: a
+page names no player of a sample.
