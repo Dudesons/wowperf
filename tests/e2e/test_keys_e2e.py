@@ -8,11 +8,13 @@ samples of three."""
 import csv
 import io
 import os
+import re
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
+from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
 from wowperf.adapters.config.dotenv import apply_dotenv
 from wowperf.cli import app
 from wowperf.keys.people import KeyId, read_people, write_people
@@ -119,7 +121,24 @@ def test_two_real_samples_are_drawn_from_one_key_and_removed(tmp_path: Path) -> 
     )
     assert int(whole) == len(held)
 
+    # The one key kept is read beside the best, and beside those of its level where there are any.
+    written = keys("page", url, "--out", str(tmp_path / "out"))
+    assert "1 of 1 key read beside the sample `best`\n" in written
+    beside_level = 1 if len(level.references) == 3 else 0
+    assert f"{beside_level} of 1 key read beside the sample `level`" in written
+    [page] = (tmp_path / "out").glob("*.html")
+    html = page.read_text(encoding="utf-8")
+    assert_self_contained(html)
+    assert_every_tooltip_is_named(html)
+    # A count and not the names, so that no failure prints one. Whole words: a name may be short.
+    named = [one.name for sample in samples for one in sample.references]
+    assert sum(bool(re.search(rf"\b{re.escape(name)}\b", html)) for name in named) == 0
+    families = {family for [family] in rows("SELECT DISTINCT family FROM measures")}
+    # Some specialisations keep no debuff on an enemy.
+    assert families - {"debuff"} == {"boss", "trash", "buff", "stat", "key"}
+
     keys("purge", "--references", "--yes")
+    assert rows("SELECT count(*) FROM measures") == [["0"]]
     assert rows("SELECT report_code, fight_id FROM keys") == [[code, fight_id]]
     assert stored() == before
     assert read_samples(tmp_path / "samples.json") == ()

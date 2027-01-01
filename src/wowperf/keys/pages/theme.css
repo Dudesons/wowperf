@@ -1,0 +1,25 @@
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.alt{background:var(--panel)}
+.wrap{max-width:1240px;margin:0 auto}
+.lede{font-size:18px;max-width:64ch}
+.top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:end}
+.scroll{overflow-x:auto}
+.ic{display:inline-block;width:18px;height:18px;margin-right:6px;border-radius:3px;background-size:cover;vertical-align:-4px}
+.meth li{margin-bottom:8px}
+details>summary{cursor:pointer;margin:12px 0 8px;font-weight:600}
+.st{display:block;overflow:visible}
+.st rect{fill:var(--kr2)}
+.st path{stroke:var(--kr);stroke-width:2;fill:none}
+.st circle{fill:var(--bg);stroke:var(--n1);stroke-width:2}
+.st circle.out{fill:var(--n1)}
+.st circle.un{stroke:var(--ink2)}
+.sth{display:flex;font-size:11px;line-height:14px;font-weight:400;color:var(--ink2)}
+.sth span{flex:0 0 14px;text-align:center}
+td.sc{padding:4px 8px}
+td.first,th.first{border-left:1px solid var(--rule)}
+.key{display:inline-block;vertical-align:-3px;margin-right:6px}
+.tips{max-width:460px}
+.tipc table{font-size:12px;margin-top:4px}
+.tipc td,.tipc th{padding:1px 6px;white-space:nowrap}
+.code{font:12px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;user-select:all}
+@media(max-width:900px){.top{grid-template-columns:minmax(0,1fr)}}

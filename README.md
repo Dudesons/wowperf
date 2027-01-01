@@ -188,6 +188,14 @@ the ten best of the world. A whole draw over eight dungeons costs about 4,300 po
 drawn and about what it costs; under a `--max-points` too low for every board, the samples drawn are kept and the same
 command goes on with the others.
 
+```bash
+uv run wowperf keys page https://www.warcraftlogs.com/character/eu/<realm>/<name>?zone=<id>
+```
+
+`keys page` writes one page, in French, under `out/keys/`: each key of the character in the order they were played,
+beside the range and the median of both samples, for casts, buffs, debuffs, statistics, deaths and interrupts, with
+the talents most of the best players share. It names no other player, and spends nothing.
+
 `keys purge --references` counts the samples and says whose they are, and `--yes` removes them: every one, or with
 `--character <url>` that character's, of the season the address or `--zone` names, if one does. `keys query --schema`
 lists what can be asked, and `keys load` rebuilds the database from the answers already fetched. Nothing leaves your

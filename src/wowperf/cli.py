@@ -169,6 +169,10 @@ from wowperf.keys.draw import starts
 from wowperf.keys.fetch import FIRST_KEY_CEILING, LIST_POINTS, after_the_reserve, fetch_keys
 from wowperf.keys.load import LoadSummary as KeysLoaded
 from wowperf.keys.load import classes_played, keys_in_base, keys_to_load, load_keys
+from wowperf.keys.page_model import KINDS, Standing
+from wowperf.keys.page_model import build_page as build_keys_page
+from wowperf.keys.page_rows import read_page_rows
+from wowperf.keys.pages.render import render_keys_page
 from wowperf.keys.people import KeyId, Kind, Person, keep, read_people, with_key, write_people
 from wowperf.keys.purge import (
     Leaving,
@@ -330,6 +334,7 @@ KEYS_DATABASE = "keys.duckdb"
 KEYS_RAW_SUBDIR = "raw"
 KEYS_PEOPLE = "people.toml"
 KEYS_SAMPLES = "samples.json"
+DEFAULT_KEYS_OUT = Path("out") / "keys"
 
 REFERENCE_CACHE_SUBDIR = "references"
 REFERENCE_CACHE_SECONDS = 24 * 3600.0
@@ -6053,6 +6058,55 @@ def keys_query(
     except (ValueError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
+
+
+@keys_app.command("page")
+def keys_page(
+    url: str = typer.Argument(
+        ..., help="Warcraft Logs page URL of a character whose keys are kept"
+    ),
+    zone: int | None = typer.Option(
+        None, help="Zone id; defaults to the URL's ?zone=, or to that of their latest key"
+    ),
+    spec: str | None = typer.Option(
+        None, help="The specialisation compared; defaults to the one most of their keys are in"
+    ),
+    data_dir: Path = typer.Option(DEFAULT_KEYS_DIR, help="Where the keys and the base live"),
+    out: Path = typer.Option(DEFAULT_KEYS_OUT, help="Where to write the page"),
+) -> None:
+    """Write one character's page, in French: each of their keys beside their two samples, for
+    every measure of the comparison, in the order they were played. Names no other player. Offline.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+
+    try:
+        ref = parse_character_url(url)
+        con = open_keys(data_dir / KEYS_DATABASE)
+        try:
+            page = build_keys_page(
+                read_page_rows(con, ref, zone if zone is not None else ref.zone_id, spec)
+            )
+        finally:
+            con.close()
+        path = out / f"{ref.region}-{ref.realm}-{ref.name.casefold()}.html"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(render_keys_page(page), encoding="utf-8", newline="\n")
+    except (ValueError, OSError, StoreError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    for kind in KINDS:
+        read = page.standings(kind)
+        others = "".join(
+            f", {read[why]} {why.value.replace('_', ' ')}"
+            for why in Standing if why is not Standing.COMPARED and read[why]
+        )
+        typer.echo(
+            f"{read[Standing.COMPARED]} of {quantity(len(page.keys), 'key', 'keys')} read beside "
+            f"the sample `{kind}`{others}"
+        )
+    typer.echo(f"Wrote {path}")
 
 
 @keys_app.command("purge")

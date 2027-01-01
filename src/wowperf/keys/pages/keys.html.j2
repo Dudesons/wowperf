@@ -1,0 +1,133 @@
+{% import "kit.html.j2" as kit with context %}
+{%- set titles = {
+  "boss": ("Sur les boss", "Tes lancers par minute, pendant les combats de boss."),
+  "trash": ("Sur les packs", "Tes lancers par minute, sur les packs que tu as faits et qu'eux aussi ont faits."),
+  "buff": ("Tes améliorations", "La part de la clé, du début à la fin, où chacune était sur toi."),
+  "debuff": ("Tes affaiblissements", "La part de la vie des ennemis où chacun était sur eux, posé par toi."),
+  "stat": ("Tes statistiques", "La part de chacune dans tes propres scores : ce qu'un équipement plus haut ne change pas à lui seul."),
+  "key": ("La clé entière", "Ce que la clé donne d'un coup. Les morts du groupe et la durée sont celles des cinq joueurs. La durée n'est lue qu'à côté de clés du même niveau."),
+} -%}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ page.character }} · clés mythiques +</title>
+<style>
+{% include "base/base.css" %}
+{% include "theme.css" %}
+</style>
+</head>
+<body>
+<header class="band">
+<div class="wrap top">
+<div>
+<p class="sub">{{ page.class_name }} · {{ page.spec }} · clés mythiques +</p>
+<h1>{{ page.character }}</h1>
+<p class="lede">Tes clés, une par une et dans l'ordre où tu les as jouées, à côté de deux échantillons de joueurs de ta spécialisation, dans le même donjon : ceux dont le score est le plus proche du tien, et les meilleurs du monde au même niveau de clé.</p>
+<p class="note">La page décrit, elle ne te note pas, et elle ne dit pas si tu progresses.{% if page.drawn %} Échantillons tirés {% if page.drawn[0] == page.drawn[1] %}le {{ kit.day(page.drawn[0]) }}{% else %}du {{ kit.day(page.drawn[0]) }} au {{ kit.day(page.drawn[1]) }}{% endif %}.{% endif %}</p>
+</div>
+<div class="figs">
+<div class="fig1"><b>{{ page.keys|length }}</b><span>clé{{ kit.s(page.keys|length) }} gardée{{ kit.s(page.keys|length) }} {{ kit.badge("measured") }}</span><small>du {{ kit.day(page.keys[0].day) }} au {{ kit.day(page.keys[-1].day) }}</small></div>
+<div class="fig1"><b>{{ page.in_time }}</b><span>dans les temps {{ kit.badge("measured") }}</span></div>
+<div class="fig1"><b>{{ page.keys[-1].item_level }}</b><span>ton niveau d'objet à la dernière {{ kit.badge("measured") }}</span><small>{{ page.keys[0].item_level }} à la première</small></div>
+</div>
+</div>
+</header>
+<section class="band alt" id="cles">
+<div class="wrap">
+<h2>Tes clés</h2>
+<p>Le numéro d'une clé est sa colonne dans tous les dessins de la page.</p>
+<div class="card scroll">
+<table>
+<thead><tr><th class="num">N°</th><th>Jour</th><th>Donjon</th><th>Dans les temps</th><th class="num">Ton niveau d'objet</th><th class="first">Proches de ton score</th><th class="first">Les meilleurs</th></tr></thead>
+<tbody>
+{% for key in page.keys %}
+<tr><td class="num">{{ key.number }}</td><td>{{ kit.day(key.day) }}</td><td>{{ key.dungeon }} <b>+{{ key.level }}</b>{% if key.unread %}<br><small class="note">{{ kit.unread(key.unread) }}</small>{% endif %}</td><td>{% if key.chests %}oui, +{{ key.chests }}{% else %}non{% endif %}</td><td class="num">{{ key.item_level }}</td>{% for kind in ("level", "best") %}<td class="first">{{ kit.standing(key.beside[kind]) }}</td>{% endfor %}</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+</div>
+</section>
+{% for family in page.families %}
+<section class="band{{ loop.cycle("", " alt") }}" id="{{ family.name }}">
+<div class="wrap">
+<h2>{{ titles[family.name][0] }}</h2>
+<p>{{ titles[family.name][1] }}</p>
+<p class="legend"><span><svg class="st key" width="12" height="18" aria-hidden="true"><rect x="2" y="2" width="8" height="14" rx="2"/><path d="M1 9h10"/></svg>leur fourchette, et leur médiane</span><span><svg class="st key" width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4"/></svg>toi, dedans</span><span><svg class="st key" width="12" height="12" aria-hidden="true"><circle class="out" cx="6" cy="6" r="4"/></svg>toi, en dehors</span><span><svg class="st key" width="12" height="12" aria-hidden="true"><circle class="un" cx="6" cy="6" r="4"/></svg>toi, pas compté</span></p>
+{% if family.leaning %}
+{{ kit.measures(family.leaning, page, family.confidence) }}
+{% else %}
+<p>Aucune mesure ne sort de leur fourchette, du même côté, dans la moitié de tes clés.</p>
+{% endif %}
+{% if family.others %}
+<details><summary>{{ family.others|length }} autre{{ kit.s(family.others|length) }} mesure{{ kit.s(family.others|length) }}</summary>
+{{ kit.measures(family.others, page, family.confidence) }}
+</details>
+{% endif %}
+{% if family.too_few %}
+<details><summary>{{ family.too_few|length }} que trop peu d'entre eux ont</summary>
+<p class="note">La fourchette ne porte que sur ceux qui l'ont. Quand beaucoup ne l'ont pas, être en dessous ne veut rien dire : rien n'est compté. Un joueur dont l'information manque, ou qui n'a pas affronté les mêmes groupes d'ennemis, compte comme ne l'ayant pas.</p>
+{{ kit.measures(family.too_few, page, family.confidence) }}
+</details>
+{% endif %}
+{% if family.unjudged %}
+<details><summary>{{ family.unjudged|length }} que rien ne permet de juger</summary>
+<p class="note">Dans une clé au moins, le même affaiblissement posé par un autre joueur prend la place du tien, ou les joueurs de l'échantillon ne le tiennent assez longtemps pour être comparés que sur les boss : ta part sur la clé entière ne dit pas si tu l'as bien tenu.</p>
+{{ kit.measures(family.unjudged, page, family.confidence) }}
+</details>
+{% endif %}
+{% if family.theirs_alone %}
+<details><summary>{{ family.theirs_alone|length }} vue{{ kit.s(family.theirs_alone|length) }} chez eux et jamais sur toi, dans les clés dessinées</summary>
+<p class="note">Un bouton jamais pressé, un talent, un équipement ou un consommable que tu n'as pas, ou ce qu'un autre joueur ne t'a pas donné : le journal ne dit pas lequel, donc rien n'est jugé.</p>
+{{ kit.measures(family.theirs_alone, page, family.confidence) }}
+</details>
+{% endif %}
+</div>
+</section>
+{% endfor %}
+{% if page.builds %}
+<section class="band" id="talents">
+<div class="wrap">
+<h2>Leurs talents</h2>
+<p>Le code que le plus de joueurs partagent parmi les meilleurs de chaque donjon, à côté de celui de ta dernière clé là-bas. Un clic le sélectionne en entier. Un build différent n'est pas un build moins bon.</p>
+<div class="card scroll">
+<table>
+<thead><tr><th>Donjon {{ kit.badge("measured") }}</th><th class="num">Le jouent</th><th class="num">Le tien</th><th>Code à importer</th></tr></thead>
+<tbody>
+{% for build in page.builds %}
+<tr><td>{{ build.dungeon }}</td><td class="num">{{ build.sharing }} sur {{ build.players }}</td><td class="num">{{ "le même" if build.is_ours else "un autre" }}</td><td class="code">{{ build.code }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+</div>
+</section>
+{% endif %}
+<section class="band alt" id="methode">
+<div class="wrap">
+<h2>Comment c'est lu</h2>
+<ul class="meth">
+<li><b>Les échantillons.</b> Dans chaque donjon, au niveau de ta meilleure clé gardée : les joueurs de ta région au score le plus proche du tien, et les premiers du classement mondial. Aucun n'est nommé. Un même score veut dire qu'un groupe a fini une clé aussi haute, aussi vite ; pas que le joueur joue comme toi.</li>
+<li><b>Une clé à côté d'un échantillon.</b> Du même donjon, à un niveau d'écart au plus, et avec au moins {{ least_players }} joueurs lus. Le tableau de tes clés dit lesquelles ne le sont pas.</li>
+<li><b>La fourchette.</b> Du plus bas au plus haut des joueurs de l'échantillon. Un lancer ou une amélioration n'y compte que ceux qui l'ont, trois lancers au moins : leur nombre est dans l'infobulle. Une clé n'est comptée que si huit joueurs lus sur dix l'ont. À côté de dix joueurs, un onzième pris comme eux tombe au-dessous une fois sur onze, et au-dessus une fois sur onze.</li>
+<li><b>Un sort que tu n'as pas lancé.</b> S'il manque sur les boss ou sur les groupes d'ennemis mais que tu l'as lancé ailleurs dans la clé, il y compte pour zéro. Si tu ne l'as lancé nulle part dans la clé, il est dessiné à zéro et pas compté : le journal ne dit pas si tu l'avais.</li>
+<li><b>Ce qui est mis devant.</b> Une mesure hors de la fourchette, du même côté, dans la moitié au moins de tes clés, à partir de {{ least_keys }} clés. Les autres sont repliées dessous.</li>
+<li><b>Toi, Eux.</b> La médiane de tes clés comptées, et la médiane des médianes de l'échantillon dans ces mêmes clés. Quand aucune n'est comptée, c'est celle de toutes les clés dessinées.</li>
+<li><b>Les dessins.</b> Une colonne par clé. Chaque ligne a sa propre échelle, la même des deux côtés, et elle ne part pas toujours de zéro.</li>
+<li><b>D'une clé à la suivante.</b> Ton équipement, le donjon et le groupe changent aussi. La page montre l'ordre et n'en tire pas de progrès.</li>
+<li><b>Ce qui n'est pas lu.</b> L'équipement, les gemmes et les enchantements. Les meilleurs ont souvent un niveau d'objet plus haut que le tien : un écart peut venir de là.</li>
+</ul>
+</div>
+</section>
+<div class="tips">
+{% for family in page.families %}
+{{ kit.tips(family.leaning + family.others + family.too_few + family.unjudged + family.theirs_alone, page) }}
+{% endfor %}
+</div>
+<script>
+{% include "base/tips.js" %}
+</script>
+</body>
+</html>

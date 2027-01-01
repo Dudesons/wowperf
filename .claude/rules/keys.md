@@ -33,7 +33,7 @@ Everything is under `keys-data/`, which git ignores, and the base is rebuilt fro
 - **`keys.duckdb`** (`tables.py`). One schema version: a change to a table, or to what fills it, raises
   `SCHEMA_VERSION`, and a base of another version is refused with the command that rebuilds it. A key that is not loaded
   has no row in `runs` nor in `reference_runs`: `loaded`, in the table `samples`, counts the players whose key is, and a
-  median over a sample is read against it.
+  median over a sample is read against it. What the table `measures` holds is below, "The page".
 
 `keys add` and `keys references`, but for `--ask`, `keys load` and `keys purge --yes` run one at a time over a data
 folder: each holds a lock of the operating system on `keys.lock` there (`alone.py`), which goes with the program however
@@ -162,6 +162,59 @@ first `keys references` spends about 10 to open and 48 on the boards. By those f
 21 is the least that draws one sample, and about 100 the least that also fetches a first key in the same run. A lower
 one gets there in several runs, since a sample drawn whole reads no board again. `--ask` reads the boards too, and keeps
 none.
+
+## The page
+
+`keys page` writes one character's keys of one season beside their two samples, in French, from the base alone. It names
+no teammate and no player of a sample, and gives no verdict on progress: the design, section 8, says why.
+
+**The figures are in the table `measures`**, one row for each measure of each key beside each sample, and a load fills
+it (`measure.py`, `load.py`). They are the core's own, by `comparison_measures`, but for five of the whole key that no
+comparison of the core holds: the character's deaths and the party's, interrupts, item level, and the length, which is
+there only where every key is of one level. The core finds a member of a sample by name: each is handed over alone, so
+that no namesake is read in their place.
+
+**The table `measured` records what each was measured from**: for each key beside each sample, which player of which key
+was read, the character's first (`sides`). A load measures again only where that is not what is there today, or where it
+loads one of those keys again, one dungeon at a time, from the raw answers. A key whose answers no longer can be read is
+named at every load until it can, and left out of what it was read for: what was measured without it has no row in
+`measured`, so the next load tries it again. `forget_keys` drops the measures a removal made false, and the next load
+makes them again.
+
+A key is read beside a sample of its dungeon and specialisation, one key level apart at most, with three players at
+least whom the log of their key identifies: `Standing` (`page_model.py`) names each other case, a specialisation the log
+does not give among them, and the page says it on the key's line. **The size of a sample is who was measured beside that
+key**, the `players` of its row `deaths`, which nobody is without, and never `loaded`: a player whose key could not be
+read again is in `loaded` still.
+
+A key loaded without its auras or its debuffs has no buff or no debuff here: `missing_streams` names the stream, and the
+key's line says which of the two was not read (`STREAMS`, `KeyLine.unread`).
+
+**What is counted.** A cast, a buff or a debuff has a median and a range over the players who have it alone, and for a
+cast three times at least. So a key is counted on it only where eight players in ten do (`LEAST_SHARE`): with fewer, a
+figure below the range is in the middle of the sample, and one cast in three came out below on real keys, against one in
+seven. Nor is one counted that the core does not judge, as a buff never seen on the character. What is counted falls
+under the range, in it, or above: this is read here, from the range, and not from the core's verdict, which the page
+does not show.
+
+A cast the sample makes and the character does not is a row at 0, which `unpressed_measures` of the core gives: `below`,
+and counted, where they cast it elsewhere in that key; `unjudged`, drawn and not counted, where they cast it nowhere in
+it, since the log does not say whether they had it.
+
+A measure counted in no key is folded in one of three places (`Family`). `theirs_alone`: the core judges it in none of
+the keys drawn, and the character is at zero in each. `unjudged`: judged in none either, but the character had it in one
+at least, as a debuff whose slot another player's takes, or one the sample keeps up long enough on bosses alone.
+`too_few`: the rest, which too few of the sample have in one key at least.
+
+**What is set in front** is a measure out of the range on one same side in half of the counted keys at least, over five
+or more, beside either sample. Beside ten players, an eleventh drawn like them falls under the range one time in
+eleven, and the page says so. The others are folded, none is left out.
+
+**The drawing** has one column a key, in the order played, the same in every row. Both strips of a row share a scale,
+which starts at zero only where the figures do, and spans a quarter of its highest value at least (`LEAST_SPAN`). A
+key's own state is in the tooltip as figures, and the count beside the drawing in words.
+
+What the note says of the character, and the points judged from it, is not built.
 
 ## What a removal takes
 

@@ -432,6 +432,8 @@ src/wowperf/
 │   ├── streams.py         every stream of one key, read from the API or from the raw answers
 │   ├── fetch.py · raw.py  fetches the keys not here yet, and where their answers are
 │   ├── tables.py · rows.py · judge.py · load.py    the schema, and what fills it — `keys load`
+│   ├── measure.py         one key beside a sample, by the core's own comparison
+│   ├── page_rows.py · page_model.py · pages/    a character's page, in French — `keys page`
 │   └── purge.py           the removal of a guest, or of samples — `keys purge`
 └── lab/                   the raid lab, `wowperf lab …` — a component apart
     ├── raw_store.py       the two sides of the raw store, ours and other guilds', each a folder of `storage/files.py`
@@ -525,6 +527,7 @@ The base of Mythic+ keys has its commands under `wowperf keys`:
 | `keys references` | a character's ranked keys, the score boards at the level of the best one kept, then each player's key, from the API | the raw answers, `samples.json`, then the base |
 | `keys load` | the raw answers, `people.toml` and `samples.json` | the base, whole |
 | `keys query` | the base | the answer to one `SELECT`, printed or written to a file |
+| `keys page` | the base | one character's page, in French: each of their keys beside their two samples |
 | `keys purge` | who is followed, and the samples | the base, `people.toml` and `samples.json` without a guest, or without the samples of one character, of one season or all; the keys nothing else needs are removed |
 
 The raid lab's commands sit under `wowperf lab`, and write their pages in French:
