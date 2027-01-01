@@ -6,6 +6,7 @@ import shutil
 import time
 from datetime import date, datetime, tzinfo
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -28,11 +29,13 @@ from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import IngestError
 from wowperf.adapters.wcl.pagination import Execute
 from wowperf.cli import app
+from wowperf.keys import load
 from wowperf.keys.alone import alone
 from wowperf.keys.fetch import FIRST_KEY_CEILING, fetch_keys
 from wowperf.keys.people import KeyId, Person, read_people, write_people
 from wowperf.keys.samples import Kind, Sample, read_samples, write_samples
 from wowperf.keys.streams import KeyStreams, read_key
+from wowperf.keys.tables import TABLES
 
 SAMPLES = Path("keys-data/samples.json")
 ONE_BOARD = "15"
@@ -116,6 +119,50 @@ def unreadable(monkeypatch: pytest.MonkeyPatch, codes: list[str], error: Excepti
 
     monkeypatch.setattr("wowperf.keys.fetch.read_key", failing)
     monkeypatch.setattr("wowperf.keys.load.read_key", failing)
+
+
+def log_further(api: KeysApi) -> None:
+    """Have every report go on past the first key: it ends a minute later, with one cast more."""
+    whole = api.answer
+    api.fights[0]["endTime"] += 60_000
+
+    def longer(name: str, variables: dict[str, Any]) -> dict[str, Any]:
+        data = whole(name, variables)
+        if name == "Casts" and variables["fightId"] == FIRST:
+            events = data["reportData"]["report"]["events"]["data"]
+            events.append({**events[0], "timestamp": events[0]["timestamp"] + 1_000})
+        return data
+
+    api.answer = longer  # type: ignore[method-assign]
+
+
+def stop_at(api: KeysApi, stopping: pytest.MonkeyPatch, code: str) -> None:
+    """Have Ctrl+C come once the first stream of this report's key is here, and not the others."""
+    whole = api.answer
+
+    def answer(name: str, variables: dict[str, Any]) -> dict[str, Any]:
+        if variables.get("code") == code and "fightId" in variables and name != "Resurrects":
+            raise KeyboardInterrupt
+        return whole(name, variables)
+
+    stopping.setattr(api, "answer", answer)
+
+
+def stop(*_: object) -> None:
+    """What Ctrl+C does to whatever this stands for."""
+    raise KeyboardInterrupt
+
+
+def held_of(code: str) -> list[str]:
+    """When the base says the key of this report ended, and how many casts it holds of it."""
+    return in_base(
+        "SELECT end_ms, (SELECT count(*) FROM casts c WHERE c.report_code = k.report_code) "
+        f"FROM keys k WHERE report_code = '{code}'"
+    )
+
+
+def whole_base() -> dict[str, list[str]]:
+    return {table: in_base(f"SELECT * FROM {table} ORDER BY ALL") for table in TABLES}
 
 
 def follow_the_player_of(code: str) -> None:
@@ -629,6 +676,58 @@ def test_a_board_that_fails_while_a_player_is_replaced_stops_the_drawing_alone(
     assert "1 key left for another run: the same command goes on from here" in stopped.output
     assert (reports("level"), reports("best")) == (["near1"], ["best0"])
     assert api.count("ScoreBoard") == 1
+
+
+@pytest.mark.parametrize("stopped_at", ["the next key", "the load"])
+@pytest.mark.parametrize(
+    "again", [("references", CHARACTER_URL, "--count", "2"), ("add", CHARACTER_URL)]
+)
+def test_a_key_renewed_by_a_run_that_was_stopped_is_loaded_again_by_the_next(
+    api: KeysApi, monkeypatch: pytest.MonkeyPatch, stopped_at: str, again: tuple[str, ...]
+) -> None:
+    api.started = int(time.time() * 1000) - 2 * HOUR_MS  # the reports can still grow
+    draw()
+    renewed, following = reports("level")
+    assert held_of(renewed) == ["1920000,2"]
+    log_further(api)
+    with monkeypatch.context() as stopping:
+        if stopped_at == "the load":
+            stopping.setattr(load, "_put_holders", stop)
+        else:
+            stop_at(api, stopping, following)
+        assert draw().exit_code != 0
+    assert held_of(renewed) == ["1920000,2"]
+
+    done = keys(*again)
+
+    assert done.exit_code == 0, done.output
+    assert held_of(renewed) == ["1980000,3"]
+    if again[0] == "references" or stopped_at == "the load":
+        found = whole_base()
+        keys("load")
+        assert found == whole_base()
+
+
+def test_a_key_stopped_partway_keeps_its_older_rows_until_it_is_whole(
+    api: KeysApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api.started = int(time.time() * 1000) - 2 * HOUR_MS  # the reports can still grow
+    draw()
+    partway = reports("level")[0]
+    log_further(api)
+    with monkeypatch.context() as stopping:
+        stop_at(api, stopping, partway)
+        draw()
+
+    added = keys("add", CHARACTER_URL)
+
+    assert added.exit_code == 0, added.output
+    assert held_of(partway) == ["1920000,2"]
+    assert f"{partway}/{FIRST} was not loaded again" in added.stderr
+    assert f"{partway}/{FIRST} was left out" not in added.stderr
+
+    assert draw().exit_code == 0
+    assert held_of(partway) == ["1980000,3"]
 
 
 def test_a_sample_that_came_up_short_is_said_so(api: KeysApi) -> None:

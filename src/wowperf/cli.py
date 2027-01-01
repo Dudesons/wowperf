@@ -5592,11 +5592,22 @@ def _ranked_keys(
     return zone, build_ranked_runs(client.execute(query, asked), zone.dungeons)
 
 
-def _echo_loaded(summary: KeysLoaded) -> None:
-    """Say how many keys the base read, and name each it left out or read without a stream."""
+def _echo_loaded(
+    summary: KeysLoaded, unfetched: Collection[tuple[KeyId, str]] = ()
+) -> None:
+    """Say how many keys the base read, and name each it left out, kept as it was or read without
+    a stream. One of `unfetched`, which this run failed to fetch, is named with that instead of
+    with the rows it keeps."""
     typer.echo(f"{quantity(len(summary.loaded), 'key', 'keys')} loaded")
     for key, why in summary.left_out:
         typer.secho(f"{key} was left out of the base: {why}", err=True, fg="yellow")
+    named = {key for key, _ in unfetched}
+    for key, why in summary.outdated:
+        if key not in named:
+            typer.secho(
+                f"{key} was not loaded again, and the base keeps what it held of it: {why}",
+                err=True, fg="yellow",
+            )
     for key, streams in summary.lacking:
         typer.secho(
             f"{key} was loaded without {', '.join(streams)}: {COMPLETED_BY}", err=True, fg="yellow"
@@ -5748,7 +5759,7 @@ def keys_add(
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
 
-    _echo_loaded(summary)
+    _echo_loaded(summary, fetched.failed)
     for key, why in fetched.failed:
         # An answer that breaks its reader does so at the load too, and is said once.
         if (key, why) not in summary.left_out:
@@ -5982,7 +5993,7 @@ def keys_references(
             today=today, reserve=reserve, say=say, answered=lambda: answers.append(None),
         )
         loading = keys_to_load(
-            kept.database, kept.files, kept.people, fetched.samples, fetched.renewed, fetched.left
+            kept.database, kept.files, kept.people, fetched.samples, (), fetched.left
         )
         summary = load_keys(
             kept.database, kept.files, kept.people, fetched.samples, loading, say=say
@@ -5991,7 +6002,7 @@ def keys_references(
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
 
-    _echo_loaded(summary)
+    _echo_loaded(summary, fetched.unfetched)
     _echo_failed(fetched, summary)
     _echo_standing(done, fetched, kept.files, loaded)
     undrawn = _echo_rest(done, fetched, max_points, spent(client), bool(answers))

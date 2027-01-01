@@ -28,7 +28,14 @@ from wowperf.adapters.wcl.repository import WclRunRepository
 from wowperf.cli import analyse_run
 from wowperf.keys import load
 from wowperf.keys.fetch import fetch_keys
-from wowperf.keys.load import LoadSummary, actor_of, classes_played, forget_keys, load_keys
+from wowperf.keys.load import (
+    LoadSummary,
+    actor_of,
+    classes_played,
+    forget_keys,
+    keys_to_load,
+    load_keys,
+)
 from wowperf.keys.people import KeyId, Person
 from wowperf.keys.tables import KEY_TABLES, SCHEMA_VERSION, open_base, open_question
 from wowperf.storage.database import records
@@ -149,7 +156,7 @@ def test_every_table_is_filled_from_the_raw_answers(files: RawFiles, base: Path)
                               (WARRIOR, "Stonewake", 1, "Melee", 50)],
         "missing_streams": [],
     }
-    assert set(found) | {"findings"} == set(KEY_TABLES)
+    assert set(found) | {"findings", "loaded_from"} == set(KEY_TABLES)
 
 
 class RestorationApi(KeysApi):
@@ -373,6 +380,55 @@ def test_a_key_that_cannot_be_read_is_named_and_its_old_rows_go(
     assert "Casts" in summary.left_out[0][1]
     assert "at fault" not in summary.left_out[0][1]
     assert ask(base, "SELECT DISTINCT fight_id FROM casts") == [(SECOND,)]
+
+
+@pytest.mark.parametrize("loaded_before", [True, False])
+def test_a_key_named_that_cannot_be_read_keeps_the_rows_it_had(
+    files: RawFiles, base: Path, loaded_before: bool
+) -> None:
+    load_keys(base, files, [OURS], (), [ONE, TWO] if loaded_before else [TWO])
+    before = {table: ask(base, f"SELECT * FROM {table} ORDER BY ALL") for table in KEY_TABLES}
+    (files.directory(CODE, FIRST) / "Casts.json.gz").unlink()
+
+    summary = load_keys(base, files, [OURS], (), [ONE])
+
+    assert summary.loaded == ()
+    ((key, why),) = summary.outdated if loaded_before else summary.left_out
+    assert key == ONE and "Casts" in why
+    assert (summary.left_out if loaded_before else summary.outdated) == ()
+    assert before == {
+        table: ask(base, f"SELECT * FROM {table} ORDER BY ALL") for table in KEY_TABLES
+    }
+    # What it was read from is not what is here: the next load tries again.
+    assert keys_to_load(base, files, [OURS], (), (), ()) == {ONE}
+
+
+def same_size(file: Path) -> None:
+    """Write a file again, its bytes in another order."""
+    file.write_bytes(file.read_bytes()[::-1])
+
+
+@pytest.mark.parametrize("change", [same_size, Path.unlink])
+def test_a_key_whose_answers_are_not_those_it_was_loaded_from_is_to_load(
+    files: RawFiles, base: Path, change: Callable[[Path], None]
+) -> None:
+    load_keys(base, files, [OURS], ())
+    assert keys_to_load(base, files, [OURS], (), (), ()) == frozenset()
+
+    change(files.directory(CODE, FIRST) / "Casts.json.gz")
+
+    assert keys_to_load(base, files, [OURS], (), (), ()) == {ONE}
+    assert keys_to_load(base, files, [OURS], (), (), [ONE]) == frozenset()
+
+
+def test_a_key_given_a_stream_it_lacked_is_to_load(files: RawFiles, base: Path) -> None:
+    stream = files.directory(CODE, FIRST) / "Healing.json.gz"
+    whole = stream.read_bytes()
+    stream.unlink()
+    load_keys(base, files, [OURS], ())
+    stream.write_bytes(whole)
+
+    assert keys_to_load(base, files, [OURS], (), (), ()) == {ONE}
 
 
 def test_a_whole_load_forgets_a_key_no_longer_in_the_raw_store(

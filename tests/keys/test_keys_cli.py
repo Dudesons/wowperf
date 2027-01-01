@@ -180,6 +180,7 @@ def test_a_key_whose_bounds_moved_and_that_fails_keeps_what_the_base_holds_of_it
     assert moved.exit_code == 1, moved.output
     assert f"{CODE}/{FIRST} was not fetched whole: the query failed" in moved.output
     assert (f"{CODE}/{FIRST} was left out of the base" in moved.output) == (not in_base)
+    assert f"{CODE}/{FIRST} was not loaded again" not in moved.output  # said once
     held = keys("query", "SELECT end_ms FROM keys")
     assert held.stdout == ("end_ms\n1920000\n" if in_base else "end_ms\n")
 
@@ -286,6 +287,29 @@ def test_a_key_fetched_and_never_loaded_is_loaded_by_the_next_add(api: KeysApi) 
     assert "2 keys loaded" in again.output
     held = keys("query", "SELECT fight_id FROM keys ORDER BY 1")
     assert held.stdout == f"fight_id\n{FIRST}\n{SECOND}\n"
+
+
+def test_a_key_renewed_beside_those_chosen_is_loaded_again_after_a_stop(
+    api: KeysApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api.started = int(time.time() * 1000) - 3 * HOUR_MS  # the report can still grow
+    keys("add", CHARACTER_URL)
+    ends = "SELECT fight_id, end_ms FROM keys ORDER BY 1"
+    api.fights[0]["endTime"] += 60_000
+
+    def stop(*_: object) -> None:
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as stopping:
+        stopping.setattr(load, "_put_holders", stop)
+        assert keys("add", CHARACTER_URL, "--level", "15").exit_code != 0
+    assert keys("query", ends).stdout.splitlines()[1] == f"{FIRST},1920000"
+
+    again = keys("add", CHARACTER_URL, "--level", "15")
+
+    assert "2 keys loaded" in again.output
+    assert keys("query", ends).stdout.splitlines()[1] == f"{FIRST},1980000"
+    assert "1 key loaded" in keys("add", CHARACTER_URL, "--level", "15").output
 
 
 def test_a_key_of_a_sample_alone_is_loaded_by_an_add_and_by_a_load(api: KeysApi) -> None:

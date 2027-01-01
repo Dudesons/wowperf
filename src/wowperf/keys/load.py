@@ -15,7 +15,7 @@ from wowperf.keys.draw import plain
 from wowperf.keys.judge import load_catalogue
 from wowperf.keys.measure import Reader, are_comparable, measure_rows
 from wowperf.keys.people import KeyId, Person
-from wowperf.keys.raw import COMPLETED_BY, keys_held
+from wowperf.keys.raw import COMPLETED_BY, keys_held, stamp
 from wowperf.keys.rows import key_rows
 from wowperf.keys.samples import Sample, held_by, only_references, zones_of
 from wowperf.keys.streams import UNREADABLE, read_key, why
@@ -35,12 +35,14 @@ from wowperf.storage.opening import StoreError
 class LoadSummary(NamedTuple):
     """What a load did: the keys it read, those it left out and why, and those it read without a
     stream, with the streams' names. `unmeasured` are the keys the base holds and whose answers
-    could not be read again or measured, to compare them, and why."""
+    could not be read again or measured, to compare them, and why. `outdated` are those that could
+    not be loaded again, and why: the base keeps the rows it had of them."""
 
     loaded: tuple[KeyId, ...]
     left_out: tuple[tuple[KeyId, str], ...]
     lacking: tuple[tuple[KeyId, tuple[str, ...]], ...]
     unmeasured: tuple[tuple[KeyId, str], ...] = ()
+    outdated: tuple[tuple[KeyId, str], ...] = ()
 
 
 def actor_of(name: str, realm: str, players: Sequence[Row]) -> int | None:
@@ -277,23 +279,30 @@ def _fill(
     keys: Collection[KeyId] | None,
 ) -> tuple[LoadSummary, _Unmeasured]:
     """Load the keys, and take out every measure that this, or who the samples hold today, makes
-    false. Gives the pairs left to measure too: the base says nothing of them until they are."""
+    false. Gives the pairs left to measure too: the base says nothing of them until they are.
+
+    A key that cannot be read keeps the rows it had, if any, and the stamp of the answers they
+    are from: its fetch may have been stopped partway, and the next load tries again."""
     catalogue = load_catalogue()
     zones = zones_of(people, samples)
     unhealed = only_references(people, samples)
     source = Replay(files)
-    loaded, left_out, lacking = [], [], []
+    loaded, lacking = [], []
+    left_out: list[tuple[KeyId, str]] = []
+    outdated: list[tuple[KeyId, str]] = []
     if keys is None:
         for table in KEY_TABLES:
             con.execute(f"DELETE FROM {table}")
+    in_base = _keys_of(con)
     for key in sorted(keys_held(files) if keys is None else keys):
-        _forget(con, [key])
         try:
             streams = read_key(source, *key)
             tables = key_rows(streams, catalogue, zones.get(key))
         except UNREADABLE as error:
-            left_out.append((key, _in_words(error, files, key)))
+            (outdated if key in in_base else left_out).append((key, _in_words(error, files, key)))
             continue
+        _forget(con, [key])
+        tables["loaded_from"] = [{**key._asdict(), "stamp": stamp(files, key)}]
         for table, rows in tables.items():
             insert(con, table, KEY_TABLES[table], rows)
         loaded.append(key)
@@ -306,7 +315,9 @@ def _fill(
             lacking.append((key, gaps))
     _put_holders(con, people, samples)
     stale = _drop_outdated(con, frozenset(loaded))
-    return LoadSummary(tuple(loaded), tuple(left_out), tuple(lacking)), stale
+    return LoadSummary(
+        tuple(loaded), tuple(left_out), tuple(lacking), outdated=tuple(outdated)
+    ), stale
 
 
 def _changed[T](database: Path, change: str, act: Callable[[Connection], T]) -> T:
@@ -337,6 +348,7 @@ def load_keys(
 
     A key lacking a stream it can be read without is loaded, and named; one lacking any other,
     or holding an answer or a file that cannot be read, is left out and named (`UNREADABLE`).
+    Where keys are named, one of those the base already holds keeps the rows it had.
 
     The measures are made once the keys are in the base for good. Stopped in between, it holds the
     keys and no measure that is false, and the next load makes those missing, whatever keys it is
@@ -373,31 +385,40 @@ def classes_played(database: Path, person: Person) -> dict[str, str]:
     return {str(spec): str(class_name) for spec, class_name in rows}
 
 
-def keys_in_base(database: Path) -> frozenset[KeyId]:
-    """The keys the base holds rows of, none where there is no base."""
+def _stamps(database: Path) -> dict[KeyId, str]:
+    """Each key the base holds rows of, with the stamp of the answers they were read from."""
     if not database.exists():
-        return frozenset()
+        return {}
     con = open_question(database)
     try:
-        return _keys_of(con)
+        rows = con.execute("SELECT report_code, fight_id, stamp FROM loaded_from").fetchall()
     except duckdb.Error as error:
         raise StoreError(f"Reading the keys of {database} failed: {error}") from error
     finally:
         con.close()
+    return {KeyId(code, fight_id): of for code, fight_id, of in rows}
+
+
+def keys_in_base(database: Path) -> frozenset[KeyId]:
+    """The keys the base holds rows of, none where there is no base."""
+    return frozenset(_stamps(database))
 
 
 def keys_to_load(
     database: Path, files: RawFiles, people: Sequence[Person], samples: Sequence[Sample],
     fetched: Collection[KeyId], left: Collection[KeyId],
 ) -> frozenset[KeyId]:
-    """What a load after a fetch reads: the keys fetched, and every key on disk the base does not
-    hold, as one a stopped run paid for or one this fetch failed, which may be readable without
-    what it lacks; but for those left under a ceiling, and for one that neither the base, nor
-    anybody of `people`, nor a sample holds. A failed key the base holds stays there as it is:
-    read again, one whose bounds moved would lose its rows until it is fetched whole."""
-    in_base = keys_in_base(database)
-    found = frozenset(fetched) | (frozenset(keys_held(files)) - in_base)
-    return (found & (held_by(people, samples) | in_base)) - frozenset(left)
+    """What a load after a fetch reads: the keys of `fetched`, whatever the base holds of them, and
+    every key on disk whose answers are not those its rows were read from, or that has no rows.
+    A run stopped before its load leaves such keys, and so does a fetch that failed, whose answers
+    may be readable without what they lack. Those left under a ceiling wait for another run, and
+    one that neither the base, nor anybody of `people`, nor a sample holds is read for nobody."""
+    stamps = _stamps(database)
+    changed = frozenset(
+        key for key in keys_held(files) if stamps.get(key) != stamp(files, key)
+    )
+    needed = held_by(people, samples) | stamps.keys()
+    return (changed.union(fetched) & needed).difference(left)
 
 
 def forget_keys(

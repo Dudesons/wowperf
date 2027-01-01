@@ -59,16 +59,14 @@ def _utc_now() -> datetime:
 
 class Fetched(NamedTuple):
     """What a fetch did, key by key: those whole on disk, but for the healing of those in
-    `unhealed`, those left out under a ceiling, and those that failed, with why. `renewed`
-    are those of the first that got an answer in this run, and `refused` those of the last that
-    Warcraft Logs refused, or that the ingest did (`IngestError`) over an answer of this run or
-    with nothing of the key on disk: any other failure, of the network, of our own code or over
-    what was here before, says nothing of the key."""
+    `unhealed`, those left out under a ceiling, and those that failed, with why. `refused` are
+    those of the last that Warcraft Logs refused, or that the ingest did (`IngestError`) over an
+    answer of this run or with nothing of the key on disk: any other failure, of the network, of
+    our own code or over what was here before, says nothing of the key."""
 
     here: tuple[KeyId, ...]
     left: tuple[KeyId, ...]
     failed: tuple[tuple[KeyId, str], ...]
-    renewed: tuple[KeyId, ...] = ()
     refused: tuple[KeyId, ...] = ()
 
 
@@ -187,11 +185,11 @@ def _fetch_key(
     asking: Callable[[], None],
     answered: Callable[[], None],
     healing: bool,
-) -> int:
-    """Fetch one key, or what it lacks, and say how many answers that took. One on disk over
-    another window than its report now gives it, or whose files say none, is fetched whole, and
-    what it held goes with the first answers that take its place. `asking` is told before the
-    first request. Without `healing`, what healed a player before a death is not asked for."""
+) -> None:
+    """Fetch one key, or what it lacks. One on disk over another window than its report now gives
+    it, or whose files say none, is fetched whole, and what it held goes with the first answers
+    that take its place. `asking` is told before the first request. Without `healing`, what healed
+    a player before a death is not asked for."""
     fight_id = int(fight["id"])
 
     def named(line: str) -> None:
@@ -228,7 +226,7 @@ def _fetch_key(
         source(RESURRECTS_QUERY, event_variables(report_code, dict(fight)))
         read_key(source, report_code, fight_id)
 
-    return record_fight(client, source, fight_id, read, sleep, named)
+    record_fight(client, source, fight_id, read, sleep, named)
 
 
 def _moved(
@@ -325,7 +323,6 @@ def fetch_keys(
     here: list[KeyId] = []
     left: list[KeyId] = []
     failed: list[tuple[KeyId, str]] = []
-    renewed: list[KeyId] = []
     refused: list[KeyId] = []
     asked: set[KeyId] = set()
     lists = _ReportLists(client, files, say, now)
@@ -350,11 +347,10 @@ def fetch_keys(
                 affixes_asked = refresh_affixes(
                     client, files, fight.get("keystoneAffixes") or (), now
                 )
-            if _fetch_key(
+            _fetch_key(
                 client, files, key.report_code, fight, reserve, sleep, say, now,
                 partial(asked.add, key), answered, healing=key not in unhealed,
-            ):
-                renewed.append(key)
+            )
         except CeilingReached:
             left.append(key)
             continue
@@ -377,5 +373,5 @@ def fetch_keys(
             continue
         here.append(key)
     return Fetched(
-        tuple(here), tuple(left), tuple(failed), tuple(renewed), tuple(refused)
+        tuple(here), tuple(left), tuple(failed), tuple(refused)
     )

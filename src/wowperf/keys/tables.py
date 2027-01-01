@@ -10,7 +10,7 @@ from wowperf.storage.findings import FINDINGS
 from wowperf.storage.opening import Blueprint
 from wowperf.storage.question import Relation
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 """Raised when a table's columns or what fills them change: a base of another version is refused,
 with how to rebuild it."""
 
@@ -171,6 +171,9 @@ KEY_TABLES: dict[str, tuple[Column, ...]] = {
     # Each stream a key was loaded without, by its query's name: its table is empty for that key
     # because nothing is known, not because nothing happened.
     "missing_streams": (*FIGHT_KEY, ("stream", "VARCHAR")),
+    # One row for each key: `stamp` tells the stored answers its rows were read from (`raw.stamp`).
+    # Where those on disk have another, a load after a fetch reads the key again.
+    "loaded_from": (*FIGHT_KEY, ("stamp", "VARCHAR")),
 }
 """The tables a key's own answers fill, deleted and filled again together."""
 
@@ -325,6 +328,8 @@ NOTES = {
     "`sides` names each key read, with its player's `actor_id`, the character's first; one that "
     "has rows in `measures` and none here was measured without a key that could not be read, and "
     "the next load tries it again",
+    "loaded_from": "one row for each key: `stamp` tells the stored answers its rows were read "
+    "from, so that the next load knows a key whose answers changed since",
     "runs": "one row for each key of each character followed: the key, who they were in it, "
     "and the deaths, their own and the party's; a key that is not loaded has no row here, and is "
     "in `people_keys` alone; `actor_id` and `own_deaths` are NULL where the party holds no one of "
