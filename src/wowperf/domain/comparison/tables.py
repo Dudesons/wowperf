@@ -2,6 +2,7 @@
 # ABOUTME: Reads the same measurements the findings do, so the two cannot disagree.
 
 from collections.abc import Sequence
+from typing import NamedTuple
 
 from wowperf.domain.aura_groups import AuraGroups
 from wowperf.domain.auras import PlayerAuras, uptime_seconds_in
@@ -9,18 +10,27 @@ from wowperf.domain.comparison.boss_debuffs import Span, Withheld, length_ms, me
 from wowperf.domain.comparison.debuff_uptime import debuff_table
 from wowperf.domain.comparison.key_debuffs import KeyDebuffs
 from wowperf.domain.comparison.loadout import loadouts_of, stat_measures
-from wowperf.domain.comparison.measures import AbilityRate, AuraRow, PlayerMeasures
+from wowperf.domain.comparison.measures import (
+    AbilityRate,
+    AuraRow,
+    PlayerMeasures,
+    Stretch,
+    Verdict,
+)
 from wowperf.domain.comparison.sample import ParseSample
 from wowperf.domain.comparison.service import ComparisonSubject
 from wowperf.domain.comparison.spells import (
     MIN_CASTS_TO_COMPARE,
+    MIN_MEMBERS_WITH_ABILITY,
     boss_casts,
     boss_seconds,
     casts_in,
     in_pulls,
+    member_rates,
     rate_measures,
     their_actor_id,
 )
+from wowperf.domain.comparison.statistics import median
 from wowperf.domain.comparison.trash_spells import (
     AlignedTrash,
     aligned_trash,
@@ -95,10 +105,71 @@ def _for_one(
     )
 
 
+class _CastSides(NamedTuple):
+    """Both sides' casts on one stretch of the key, where the sample may be argued from there.
+
+    `per_member` holds each member's seconds and the abilities they cast often enough to count,
+    and `names` what the sample calls each ability. `pack_count` is 0 on bosses."""
+
+    ours: dict[int, tuple[str, int]]
+    our_seconds: float
+    per_member: list[tuple[float, dict[int, int]]]
+    names: dict[int, str]
+    pack_count: int = 0
+
+
+def unpressed_measures(
+    ours: LoadedRun, our_player: Player, parse: ParseSample
+) -> tuple[AbilityRate, ...]:
+    """Each ability enough of the sample cast over a stretch and our player did not cast there.
+
+    What `comparison_measures` leaves out of `boss` and `trash`, whose rows are the abilities our
+    player cast there: the two never hold one ability on one stretch. Same members, same floors.
+
+    Ours is zero. It is below the sample where our player cast the ability elsewhere in this key,
+    so they had it. Where they cast it nowhere it is not judged: that is a talent not taken, a
+    button not pressed or an item not owned, and the log cannot tell which.
+    """
+    anywhere = casts_in(ours.casts, our_player.actor_id, lambda _: True)
+    measures: list[AbilityRate] = []
+    for stretch, sides in (
+        (Stretch.BOSS, _boss_sides(ours, our_player, parse)),
+        (Stretch.TRASH, _trash_sides(ours, our_player, parse)),
+    ):
+        if sides is None:
+            continue
+        for ability_id, name in sides.names.items():
+            rates = member_rates(ability_id, sides.per_member)
+            if ability_id in sides.ours or len(rates) < MIN_MEMBERS_WITH_ABILITY:
+                continue
+            measures.append(
+                AbilityRate(
+                    ability_id=ability_id,
+                    name=name,
+                    ours=0.0,
+                    their_median=median(rates),
+                    their_rates=tuple(rates),
+                    stretch=stretch,
+                    verdict=Verdict.BELOW if ability_id in anywhere else Verdict.UNJUDGED,
+                )
+            )
+    return tuple(measures)
+
+
 def _boss(
     ours: LoadedRun, our_player: Player, parse: ParseSample
 ) -> tuple[tuple[AbilityRate, ...], float]:
-    """Boss-pull cast rates against the sample, and the seconds ours were measured over.
+    """Boss-pull cast rates against the sample, and the seconds ours were measured over."""
+    sides = _boss_sides(ours, our_player, parse)
+    if sides is None:
+        return (), 0.0
+    return rate_measures(sides.ours, sides.our_seconds, sides.per_member), sides.our_seconds
+
+
+def _boss_sides(
+    ours: LoadedRun, our_player: Player, parse: ParseSample
+) -> _CastSides | None:
+    """Both sides' casts on boss pulls, None where no comparison is drawn over them.
 
     One (boss seconds, qualifying casts) pair per member, built the way
     `compare_spells_sample` builds it. A member whose own actor cannot be found
@@ -121,8 +192,9 @@ def _boss(
         # comparison was ever drawn over. Raise the first above the second and
         # it decides the rates as well, which is what keeps a median off the
         # page beside a finding that withheld one.
-        return (), 0.0
+        return None
 
+    names: dict[int, str] = {}
     per_member: list[tuple[float, dict[int, int]]] = []
     for member in parse.members:
         actor_id = their_actor_id(member, member.character_name)
@@ -134,6 +206,8 @@ def _boss(
             per_member.append((0.0, {}))
             continue
         casts_by_ability = boss_casts(member.pulls, member.casts, actor_id)
+        for ability_id, (name, _count) in casts_by_ability.items():
+            names.setdefault(ability_id, name)
         qualifying = {
             ability_id: count
             for ability_id, (_name, count) in casts_by_ability.items()
@@ -143,34 +217,49 @@ def _boss(
 
     our_boss_seconds = boss_seconds(ours.run.pulls)
     if our_boss_seconds <= 0:
-        return (), 0.0
+        return None
     ours_on_bosses = boss_casts(ours.run.pulls, ours.casts, our_player.actor_id)
-    return rate_measures(ours_on_bosses, our_boss_seconds, per_member), our_boss_seconds
+    return _CastSides(ours_on_bosses, our_boss_seconds, per_member, names)
 
 
 def _trash(
     ours: LoadedRun, our_player: Player, parse: ParseSample
 ) -> tuple[tuple[AbilityRate, ...], float, int]:
-    """Cast rates on the packs our route shared with the sample's, and both denominators.
+    """Cast rates on the packs our route shared with the sample's, and both denominators."""
+    sides = _trash_sides(ours, our_player, parse)
+    if sides is None:
+        return (), 0.0, 0
+    return (
+        trash_rate_measures(sides.ours, sides.our_seconds, sides.per_member),
+        sides.our_seconds,
+        sides.pack_count,
+    )
 
-    The member loop is `compare_trash_spells_sample`'s, for the reason `_boss`
+
+def _trash_sides(
+    ours: LoadedRun, our_player: Player, parse: ParseSample
+) -> _CastSides | None:
+    """Both sides' casts on the packs our route shared with the sample's, None with none shared.
+
+    The member loop is `compare_trash_spells_sample`'s, for the reason `_boss_sides`
     above gives. A member whose actor cannot be found, or who shared too little
     trash with our route for either side's rate to be argued from, contributes
     an empty qualifying set and no packs of ours.
 
-    When no reference shares enough of our route, the seconds come back zero
+    When no reference shares enough of our route, `_trash`'s seconds come back zero
     rather than as the trash time we happened to spend: this denominator is
     aligned trash, and with nothing aligned there is none. `_boss` is not
     symmetric with it — boss seconds are ours whenever a comparison was drawn
     over them, whether or not it found anything worth a row.
 
-    There is no aggregate gate here to match `_boss`'s, because
+    There is no aggregate gate here to match `_boss_sides`'s, because
     `compare_trash_spells_sample` has none: a trash rate is already floored on
     seconds of aligned trash per side, and a sample too small to aggregate
     reaches `trash_rate_measures`, which needs `MIN_MEMBERS_WITH_ABILITY` rates
     for a median of its own.
     """
     ours_aligned: list[AlignedTrash] = []
+    names: dict[int, str] = {}
     per_member: list[tuple[float, dict[int, int]]] = []
     for member in parse.members:
         actor_id = their_actor_id(member, member.character_name)
@@ -180,6 +269,8 @@ def _trash(
             continue
         ours_aligned.append(aligned)
         their_casts = casts_in(member.casts, actor_id, in_pulls(aligned.their_pulls))
+        for ability_id, (name, _count) in their_casts.items():
+            names.setdefault(ability_id, name)
         per_member.append(
             (
                 aligned.their_seconds,
@@ -192,7 +283,7 @@ def _trash(
         )
 
     if not ours_aligned:
-        return (), 0.0, 0
+        return None
 
     # Our own denominator is the union of every pack that aligned with anybody:
     # a pack one reference skipped is still a pack we fought and were compared on.
@@ -201,13 +292,9 @@ def _trash(
         pull.duration_seconds for pull in ours.run.pulls if pull.index in our_pulls
     )
     if our_seconds <= 0:
-        return (), 0.0, 0
+        return None
     ours_on_trash = casts_in(ours.casts, our_player.actor_id, in_pulls(our_pulls))
-    return (
-        trash_rate_measures(ours_on_trash, our_seconds, per_member),
-        our_seconds,
-        len(our_pulls),
-    )
+    return _CastSides(ours_on_trash, our_seconds, per_member, names, len(our_pulls))
 
 
 def _auras(

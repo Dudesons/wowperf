@@ -6,6 +6,7 @@ from tests.domain.comparison.test_service import (
     ARCANE_BLAST,
     OUR_SLUG,
     OURS,
+    SECOND,
     THEIRS,
     a_loaded,
     a_run_sharing_a_pack,
@@ -18,7 +19,7 @@ from wowperf.domain.comparison.measures import Stretch, StretchCell, Verdict
 from wowperf.domain.comparison.sample import ParseMember, ParseSample
 from wowperf.domain.comparison.service import ComparisonSubject, compare
 from wowperf.domain.comparison.spells import MIN_CASTS_TO_COMPARE, boss_casts, boss_seconds
-from wowperf.domain.comparison.tables import comparison_measures
+from wowperf.domain.comparison.tables import comparison_measures, unpressed_measures
 from wowperf.domain.comparison.trash_spells import (
     MIN_ALIGNED_TRASH_SECONDS,
     aligned_trash,
@@ -508,7 +509,7 @@ def a_boss_and_trash_member(
 def a_member_whose_boss_pull_has_no_duration(code: str) -> ParseMember:
     """A reference whose boss pull was recorded with no duration, and holds casts in it.
 
-    The shape that makes `_boss`'s `their_boss_seconds <= 0` guard decide
+    The shape that makes `_boss_sides`'s `their_boss_seconds <= 0` guard decide
     something. A reference that simply fought no boss does not: `boss_casts`
     scopes to the boss pull indices, so with none it counts nothing and the
     guarded and unguarded paths reach the same empty result by different
@@ -828,3 +829,132 @@ def test_two_boss_pulls_that_overlap_count_their_overlap_once_in_the_bosses_cell
 
     [row] = measures.auras
     assert row.bosses == StretchCell(ours=1.0, their_median=1.0)
+
+
+def a_late_member(
+    code: str, *, pack_seconds: float = 90.0, blasts: int = 0, meteors: int = 0
+) -> ParseMember:
+    """A reference whose key is well under way when it fights the pack and the boss we share:
+    Arcane Blasts on the pack, Meteors on the boss, which takes a minute and a half."""
+    theirs = a_loaded(
+        (THEIRS,),
+        (a_pull_of(4, (1,), pack_seconds), a_pull_of(5, (9,), 90.0, boss=True)),
+        casts=(
+            casts_on(THEIRS.actor_id, ARCANE_BLAST, "Arcane Blast", 4, blasts)
+            + casts_on(THEIRS.actor_id, METEOR, "Meteor", 5, meteors)
+        ),
+    )
+    return a_parse_member(code, theirs)
+
+
+OUR_SHARED_PACK, OUR_OWN_PACK, OUR_BOSS = 2, 3, 6
+"""Our pulls in `our_late_key`: a pack every reference fights, one none does, and the boss."""
+
+
+def our_late_key(*casts: tuple[CastEvent, ...], boss: bool = True) -> LoadedRun:
+    pulls = (a_pull_of(OUR_SHARED_PACK, (1,), 90.0), a_pull_of(OUR_OWN_PACK, (5,), 80.0))
+    return a_loaded(
+        (OURS, SECOND),
+        (*pulls, a_pull_of(OUR_BOSS, (9,), 120.0, boss=True)) if boss else pulls,
+        casts=tuple(one for some in casts for one in some),
+    )
+
+
+def test_a_cast_the_sample_makes_on_bosses_and_we_make_elsewhere_alone_is_below_at_zero() -> None:
+    """Meteors over 90s: 3, 6 and 12 of them are 2.0, 4.0 and 8.0 a minute. Ours went to a pack."""
+    sample = ParseSample(
+        members=(
+            a_late_member("REF1", meteors=3),
+            a_late_member("REF2", meteors=6),
+            a_late_member("REF3", meteors=12),
+            # Under MIN_CASTS_TO_COMPARE: counted, its 1.3 a minute would drag the median to 3.0.
+            a_late_member("REF4", meteors=2),
+        )
+    )
+    ours = our_late_key(casts_on(OURS.actor_id, METEOR, "Meteor", OUR_OWN_PACK, 1))
+
+    [meteor] = unpressed_measures(ours, OURS, sample)
+
+    assert (meteor.ability_id, meteor.name, meteor.stretch) == (METEOR, "Meteor", Stretch.BOSS)
+    assert (meteor.ours, meteor.their_median, meteor.their_rates) == (0.0, 4.0, (2.0, 4.0, 8.0))
+    assert meteor.verdict is Verdict.BELOW
+
+
+def test_a_cast_we_make_nowhere_in_the_key_is_not_judged() -> None:
+    """The log cannot tell a button not pressed from a talent not taken. A teammate who pressed it
+    says nothing of ours."""
+    sample = ParseSample(
+        members=tuple(a_late_member(code, meteors=6) for code in ("REF1", "REF2", "REF3"))
+    )
+    ours = our_late_key(casts_on(SECOND.actor_id, METEOR, "Meteor", OUR_BOSS, 5))
+
+    [meteor] = unpressed_measures(ours, OURS, sample)
+
+    assert (meteor.ours, meteor.verdict) == (0.0, Verdict.UNJUDGED)
+
+
+def test_a_cast_the_sample_makes_on_shared_packs_and_we_do_not_is_measured_there() -> None:
+    """Arcane Blasts over the shared pack alone: 6 in 120s, 9 in 90s and 12 in 60s. Ours went to
+    the boss and to a pack no reference fights, neither of which is the shared trash."""
+    sample = ParseSample(
+        members=(
+            a_late_member("REF1", pack_seconds=120.0, blasts=6),
+            a_late_member("REF2", pack_seconds=90.0, blasts=9),
+            a_late_member("REF3", pack_seconds=60.0, blasts=12),
+            # Under MIN_ALIGNED_TRASH_SECONDS: counted, its 60.0 a minute would lift the median.
+            a_late_member("REF4", pack_seconds=30.0, blasts=30),
+        )
+    )
+    ours = our_late_key(
+        casts_on(OURS.actor_id, ARCANE_BLAST, "Arcane Blast", OUR_OWN_PACK, 4),
+        casts_on(OURS.actor_id, ARCANE_BLAST, "Arcane Blast", OUR_BOSS, 4),
+    )
+
+    [blast] = unpressed_measures(ours, OURS, sample)
+
+    assert (blast.ability_id, blast.stretch) == (ARCANE_BLAST, Stretch.TRASH)
+    assert (blast.ours, blast.their_median, blast.their_rates) == (0.0, 6.0, (3.0, 6.0, 12.0))
+    assert blast.verdict is Verdict.BELOW
+
+
+def test_a_cast_we_make_once_on_a_stretch_is_a_rate_and_not_unpressed_there() -> None:
+    """Each ability is in one of the two, never in both, whichever stretch it is read on."""
+    sample = ParseSample(
+        members=tuple(
+            a_late_member(code, blasts=6, meteors=6) for code in ("REF1", "REF2", "REF3")
+        )
+    )
+    ours = our_late_key(
+        casts_on(OURS.actor_id, METEOR, "Meteor", OUR_BOSS, 1),
+        casts_on(OURS.actor_id, ARCANE_BLAST, "Arcane Blast", OUR_SHARED_PACK, 1),
+    )
+
+    measures = comparison_measures(ours, only_ours(sample))[OUR_SLUG]
+
+    assert {one.ability_id for one in measures.boss} == {METEOR}
+    assert {one.ability_id for one in measures.trash} == {ARCANE_BLAST}
+    assert unpressed_measures(ours, OURS, sample) == ()
+
+
+def test_a_cast_too_few_of_the_sample_make_is_not_unpressed() -> None:
+    members = (
+        a_late_member("REF1", blasts=6, meteors=6),
+        a_late_member("REF2", blasts=6, meteors=6),
+        a_late_member("REF3", blasts=2, meteors=2),
+    )
+
+    assert unpressed_measures(our_late_key(), OURS, ParseSample(members=members)) == ()
+    assert unpressed_measures(our_late_key(), OURS, ParseSample(members=members[:2])) == ()
+    assert unpressed_measures(our_late_key(), OURS, ParseSample()) == ()
+
+
+def test_a_stretch_our_key_has_no_time_on_holds_nothing_unpressed() -> None:
+    """No boss of ours, and no pack shared: zero presses over no time is no rate of ours."""
+    sample = ParseSample(
+        members=tuple(
+            a_late_member(code, pack_seconds=30.0, blasts=6, meteors=6)
+            for code in ("REF1", "REF2", "REF3")
+        )
+    )
+
+    assert unpressed_measures(our_late_key(boss=False), OURS, sample) == ()

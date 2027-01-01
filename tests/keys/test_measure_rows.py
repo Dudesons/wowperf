@@ -19,6 +19,7 @@ from tests.domain.comparison.test_enemy_lives import (
 from wowperf.domain.aura_groups import AuraGroups
 from wowperf.domain.auras import Aura, AuraBand, PlayerAuras
 from wowperf.domain.debuffs import DebuffLog
+from wowperf.domain.events import CastEvent
 from wowperf.domain.loadout import Loadout, StatBlock
 from wowperf.domain.model import LoadedRun, Player, Run
 from wowperf.keys.measure import Reader, measure_rows
@@ -27,6 +28,7 @@ from wowperf.keys.streams import KeyStreams
 NO_GROUPS = AuraGroups()
 FIGHT_MS = (0, 100_000)
 FLASK, FLASK_TWIN, STANCE = 900, 901, 902
+METEOR = 903
 
 
 def carrying(actor_id: int, **up: int) -> PlayerAuras:
@@ -54,6 +56,7 @@ def rotting(seconds: int, source: int = PLAYER) -> DebuffLog:
 def a_key(
     auras: tuple[PlayerAuras, ...] = (), debuffs: DebuffLog | None = None, haste: int = 0,
     item_level: int = 320, icons: tuple[tuple[int, str], ...] = (),
+    casts: tuple[CastEvent, ...] = (),
 ) -> KeyStreams:
     """A key of two players, whose second has another item level and all their ratings in
     mastery."""
@@ -76,9 +79,20 @@ def a_key(
                     ),
                 ),
             ),
-            casts=(), auras=auras, ability_icons=icons,
+            casts=casts, auras=auras, ability_icons=icons,
         ),
         servers={}, report_start_ms=0, debuffs=debuffs, damage=None, lacking=(),
+    )
+
+
+def meteors(count: int, pull_index: int, actor_id: int = PLAYER) -> tuple[CastEvent, ...]:
+    """So many casts of one spell, a second apart, in one of the fixture's pulls."""
+    return tuple(
+        CastEvent(
+            actor_id=actor_id, ability_id=METEOR, ability_name="Meteor",
+            timestamp_ms=PULLS[pull_index].start_ms + 1_000 * place, pull_index=pull_index,
+        )
+        for place in range(count)
     )
 
 
@@ -195,3 +209,36 @@ def test_what_a_player_is_read_by_holds_nobody_else() -> None:
 
     assert [one.name for one in reader.member.players] == ["Emberkin"]
     assert reader.member.auras is not None and reader.member.auras.actor_id == PLAYER
+
+
+def test_a_spell_only_the_sample_cast_on_bosses_is_a_row_at_zero() -> None:
+    # The fixture's boss takes a minute, so a count is a rate.
+    theirs = [a_key(casts=meteors(one, 1), icons=((METEOR, "meteor.jpg"),)) for one in (3, 5, 9)]
+
+    elsewhere = beside(a_key(casts=meteors(1, 0)), *theirs)["Meteor"]
+    nowhere = beside(a_key(casts=meteors(4, 1, actor_id=OTHER)), *theirs)["Meteor"]
+
+    assert elsewhere == {
+        "family": "boss", "ability_id": METEOR, "measure": "Meteor", "icon": "meteor.jpg",
+        "ours": 0.0, "their_median": 5.0, "their_low": 3.0, "their_high": 9.0, "players": 3,
+        "verdict": "below",
+    }
+    assert nowhere == {**elsewhere, "verdict": "unjudged"}
+
+
+def test_a_spell_only_the_sample_cast_on_shared_packs_is_a_row_of_the_trash() -> None:
+    theirs = [a_key(casts=meteors(one, 0)) for one in (3, 5, 9)]
+
+    found = beside(a_key(casts=meteors(2, 1)), *theirs)["Meteor"]
+
+    assert (found["family"], found["ours"], found["their_median"]) == ("trash", 0.0, 5.0)
+    assert found["verdict"] == "below"
+
+
+def test_a_player_the_key_s_party_does_not_hold_is_an_error_a_load_can_name() -> None:
+    sample = [Reader(a_key(), PLAYER)] * 3
+
+    with pytest.raises(LookupError, match="no player 12345 in the party"):
+        Reader(a_key(), 12345)
+    with pytest.raises(LookupError, match="no player 12345 in the party"):
+        measure_rows(a_key(), 12345, sample, NO_GROUPS)

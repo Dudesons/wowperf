@@ -322,7 +322,10 @@ def test_a_player_whose_answers_are_damaged_since_is_named_by_the_add_that_compa
 
     assert added.exit_code == 0, added.output
     said = plain(added.stderr)
-    assert f"{CODE}/50 is in the base and could not be read again to be compared: " in said
+    assert (
+        f"{CODE}/50 is in the base but could not be compared. Until it can be, its measures, or "
+        "its part in those of the keys it is compared with, are missing: "
+    ) in said
 
 
 def test_a_closing_quota_read_that_fails_keeps_what_was_fetched(

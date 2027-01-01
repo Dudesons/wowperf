@@ -247,6 +247,8 @@ MEASURE_TABLES: dict[str, tuple[Column, ...]] = {
     # share of the time, from 0 to 1; `stat`, a share of the player's own ratings; `key`, a figure
     # of the whole key. `players` counts those the median and the range are over, which for a cast
     # or a buff are those of the sample who have it. `verdict` is the core's, NULL for a `key`.
+    # A cast the sample makes and the character does not is at 0: `below` where they cast it
+    # elsewhere in that key, `unjudged` where nowhere in it.
     "measures": (
         *FIGHT_KEY,
         *_SAMPLE,
@@ -261,8 +263,12 @@ MEASURE_TABLES: dict[str, tuple[Column, ...]] = {
         ("players", "INTEGER"),
         ("verdict", "VARCHAR"),
     ),
+    # One row for each key beside each sample whose every key was read: `sides` says which
+    # player of which key the measures are of, the character's first. Where it does not say who
+    # is there today, or there is none, a load measures again.
+    "measured": (*FIGHT_KEY, *_SAMPLE, ("sides", "VARCHAR")),
 }
-"""The table a character's keys and their samples fill together."""
+"""The tables a character's keys and their samples fill together."""
 
 TABLES: Mapping[str, tuple[Column, ...]] = {
     **KEY_TABLES, **PEOPLE_TABLES, **SAMPLE_TABLES, **MEASURE_TABLES,
@@ -309,8 +315,15 @@ NOTES = {
     "no more, where it is known, and always for one that holds nobody",
     "measures": "one row for each measure of each key of a character, beside each sample: `ours`, "
     "and the median and the range of the sample's players; a key more than one level from its "
-    "sample, in another specialisation, or whose sample has under three keys loaded has none; "
+    "sample, in another specialisation, or whose sample has under three keys loaded has none, "
+    "nor has one whose answers could not be read again; for a cast, `ours` at 0 is one the sample "
+    "makes and the character did not make there: `below` where they made it elsewhere in that "
+    "key, `unjudged` where nowhere in it, since the log does not say whether they had it; "
     "`report_code` and `fight_id` name the character's key",
+    "measured": "one row for each key of a character beside each sample that was measured whole: "
+    "`sides` names each key read, with its player's `actor_id`, the character's first; one that "
+    "has rows in `measures` and none here was measured without a key that could not be read, and "
+    "the next load tries it again",
     "runs": "one row for each key of each character followed: the key, who they were in it, "
     "and the deaths, their own and the party's; a key that is not loaded has no row here, and is "
     "in `people_keys` alone; `actor_id` and `own_deaths` are NULL where the party holds no one of "

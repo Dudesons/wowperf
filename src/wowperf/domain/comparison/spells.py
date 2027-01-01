@@ -582,6 +582,19 @@ def verdict_for(ours: float, their_median: float) -> Verdict:
     return Verdict.LEVEL
 
 
+def member_rates(
+    ability_id: int, per_member: Sequence[tuple[float, dict[int, int]]]
+) -> list[float]:
+    """The casts a minute of each member who cast this ability often enough to count.
+
+    Divides by a member's seconds with no guard, for the reason `rate_measures` gives."""
+    return [
+        qualifying[ability_id] / their_seconds * 60
+        for their_seconds, qualifying in per_member
+        if ability_id in qualifying
+    ]
+
+
 def rate_measures(
     ours_on_bosses: dict[int, tuple[str, int]],
     our_boss_seconds: float,
@@ -601,16 +614,12 @@ def rate_measures(
     seconds of zero. Guarding it here as well would leave those membership lines
     with no observable consequence at all -- and a line indistinguishable from
     its own absence is one the next reader deletes, taking the real protection
-    with it. `compare_spells_sample` and `tables._boss` are the two callers that
-    hold up this end.
+    with it. `compare_spells_sample` and `tables._boss_sides` are the two that hold
+    up this end.
     """
     measures: list[AbilityRate] = []
     for ability_id, (name, our_count) in ours_on_bosses.items():
-        rates = [
-            qualifying[ability_id] / their_boss_seconds * 60
-            for their_boss_seconds, qualifying in per_member
-            if ability_id in qualifying
-        ]
+        rates = member_rates(ability_id, per_member)
         if len(rates) < MIN_MEMBERS_WITH_ABILITY:
             continue
         our_rate = our_count / our_boss_seconds * 60

@@ -5598,7 +5598,8 @@ def _echo_loaded(summary: KeysLoaded) -> None:
         )
     for key, why in summary.unmeasured:
         typer.secho(
-            f"{key} is in the base and could not be read again to be compared: {why}",
+            f"{key} is in the base but could not be compared. Until it can be, its measures, or "
+            f"its part in those of the keys it is compared with, are missing: {why}",
             err=True, fg="yellow",
         )
 
