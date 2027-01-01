@@ -65,14 +65,20 @@ def a_base(base: Path, keys: list[tuple[str, int, str | None]]) -> None:
             {**of_samples[3], "report_code": f"their{number}", "fight_id": 1, "actor_id": 9,
              "score": score, "drawn": "2026-12-31"}
             for number, score in ((8, 300.0), (9, 500.0))
+        ] + [
+            # And one the party of their key does not hold.
+            {**of_samples[3], "report_code": "their0", "fight_id": 1, "score": 200.0,
+             "drawn": "2026-12-31"}
         ],
     })
 
 
-def read(base: Path, zone: int | None = None, spec: str | None = None) -> PageRows:
+def read(
+    base: Path, zone: int | None = None, spec: str | None = None, ref: CharacterRef = EMBERKIN
+) -> PageRows:
     con = open_question(base)
     try:
-        return read_page_rows(con, EMBERKIN, zone, spec)
+        return read_page_rows(con, ref, zone, spec)
     finally:
         con.close()
 
@@ -116,3 +122,99 @@ def test_only_the_rows_of_the_character_the_season_and_the_specialisation_are_re
             ("argent-dawn", 48, "Fire")
         ]
     assert [one["talents"] for one in found.builds] == ["T9", "T3", "T8"]
+
+
+def test_a_sample_says_how_many_of_its_players_are_found_in_their_keys(tmp_path: Path) -> None:
+    base = tmp_path / "keys.duckdb"
+    a_base(base, [("a", 47, "Arcane"), ("b", 48, "Fire")])
+
+    assert [one["identified"] for one in read(base, 48, "Fire").samples] == [3]
+    assert [one["identified"] for one in read(base, 47, "Arcane").samples] == [1]
+
+
+def test_a_name_s_case_is_read_by_the_base_s_rule_everywhere(tmp_path: Path) -> None:
+    """A dotted capital I: DuckDB's `lower` gives an i, and Python's own rules an i and a dot."""
+    base = tmp_path / "keys.duckdb"
+    a_base(base, [("a", 47, "Arcane")])
+
+    found = read(base, ref=EMBERKIN._replace(name="EMBERK\u0130N"))
+
+    assert [len(one) for one in (found.keys, found.samples, found.measures, found.builds)] == [
+        1, 1, 1, 1
+    ]
+
+
+def test_the_streams_a_key_was_read_without_are_those_of_the_character_s_keys(
+    tmp_path: Path,
+) -> None:
+    base = tmp_path / "keys.duckdb"
+    a_base(base, [("a", 47, "Arcane"), ("b", 48, "Fire")])
+    write(base, {"missing_streams": [
+        {"report_code": code, "fight_id": fight_id, "stream": stream}
+        for code, fight_id, stream in (
+            ("b", 7, "Second"), ("b", 7, "First"), ("a", 7, "First"), ("their3", 1, "First")
+        )
+    ]})
+
+    assert read(base, 48, "Fire").missing_streams == [
+        {"report_code": "b", "fight_id": 7, "stream": stream} for stream in ("First", "Second")
+    ]
+
+
+def test_the_samples_and_the_measures_come_in_one_order(tmp_path: Path) -> None:
+    base = tmp_path / "keys.duckdb"
+    a_base(base, [("a", 48, "Fire")])
+    whose = {"region": "eu", "realm": "argent-dawn", "name": "Emberkin", "zone_id": 48,
+             "spec": "Fire"}
+    sides = [(3, "level"), (2, "level"), (2, "best")]
+    measures = [
+        ("b", "level", "buff", 2, "Shield"), ("b", "level", "buff", 1, "Shield"),
+        ("b", "level", "boss", 5, "Strike"), ("b", "level", "boss", 4, "Blast"),
+        ("b", "best", "boss", 5, "Strike"), ("a", "level", "boss", 5, "Strike"),
+    ]
+    write(base, {
+        "samples": [{**whose, "encounter_id": one, "kind": kind} for one, kind in sides],
+        "measures": [
+            {**whose, "encounter_id": 1, "report_code": code, "fight_id": 8, "kind": kind,
+             "family": family, "ability_id": ability_id, "measure": name}
+            for code, kind, family, ability_id, name in measures
+        ],
+    })
+
+    found = read(base)
+
+    assert [(one["encounter_id"], one["kind"]) for one in found.samples] == [
+        (1, "level"), (2, "best"), (2, "level"), (3, "level")
+    ]
+    assert [
+        (one["report_code"], one["kind"], one["family"], one["ability_id"], one["measure"])
+        for one in found.measures if one["fight_id"] == 8
+    ] == sorted(measures)
+
+
+@pytest.mark.parametrize("spec", [None, "Fire"])
+def test_a_season_whose_keys_name_no_specialisation_says_so(
+    tmp_path: Path, spec: str | None
+) -> None:
+    base = tmp_path / "keys.duckdb"
+    a_base(base, [("a", 47, "Arcane"), ("b", 48, None)])
+
+    with pytest.raises(ValueError, match="of none of the keys .* in zone 48") as refused:
+        read(base, 48, spec)
+
+    assert "holds no key" not in str(refused.value)
+
+
+@pytest.mark.parametrize(
+    ("zone", "spec", "said"),
+    [(49, None, "holds no key of emberkin in zone 49: those it holds are of 47, 48"),
+     (48, "Arcane", "holds no key of emberkin in zone 48 as Arcane: it holds Fire")],
+)
+def test_a_season_or_a_specialisation_without_a_key_says_what_there_is(
+    tmp_path: Path, zone: int, spec: str | None, said: str
+) -> None:
+    base = tmp_path / "keys.duckdb"
+    a_base(base, [("a", 47, "Arcane"), ("b", 48, "Fire")])
+
+    with pytest.raises(ValueError, match=said):
+        read(base, zone, spec)

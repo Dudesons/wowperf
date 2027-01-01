@@ -9,8 +9,10 @@ from wowperf.urls import CharacterRef
 
 class PageRows(NamedTuple):
     """`character` is their name as their latest key writes it, since the address may not have
-    its capitals. `keys` go in the order they were played, whatever the specialisation. `builds`
-    are the players of the samples with their talents' code, the best score first."""
+    its capitals. `keys` go in the order they were played, whatever the specialisation. A row of
+    `samples` also has `identified`: how many of its players are found in the party of their key,
+    the only ones that can be measured. `builds` are the players of the samples with their
+    talents' code, the best score first. `missing_streams` are those of `keys`."""
 
     character: str
     region: str
@@ -21,10 +23,14 @@ class PageRows(NamedTuple):
     samples: list[Row]
     measures: list[Row]
     builds: list[Row]
+    missing_streams: list[Row]
 
 
-def _of(ref: CharacterRef) -> tuple[str, str, str]:
-    return ref.region, ref.realm, ref.name.casefold()
+_OWN = "(r.region, r.realm, lower(r.character)) = (?, ?, lower(?))"
+"""Whose keys. The base alone reads a name's case, on both sides: Python's rule is another."""
+
+_OF_SAMPLE = "(region, realm, lower(name), zone_id, spec) = (?, ?, lower(?), ?, ?)"
+"""Whose samples, in which season and for which specialisation."""
 
 
 def read_page_rows(
@@ -32,13 +38,13 @@ def read_page_rows(
 ) -> PageRows:
     """The rows of one character's page. The season is the one asked for, or that of their latest
     key, and the specialisation the one asked for, or the one most of its keys are in."""
+    whose = (ref.region, ref.realm, ref.name)
     everything = records(
         con,
         "SELECT r.*, p.talents, p.name AS player_name FROM runs r "
         "LEFT JOIN players p USING (report_code, fight_id, actor_id) "
-        "WHERE (r.region, r.realm, lower(r.character)) = (?, ?, ?) "
-        "ORDER BY started_at, report_code, fight_id",
-        _of(ref),
+        f"WHERE {_OWN} ORDER BY started_at, report_code, fight_id",
+        whose,
     )
     if not everything:
         raise ValueError(
@@ -48,6 +54,11 @@ def read_page_rows(
     zone = zone_id if zone_id is not None else everything[-1]["zone_id"]
     keys = [one for one in everything if one["zone_id"] == zone]
     played = [one["spec"] for one in keys if one["spec"] is not None]
+    if keys and not played:
+        raise ValueError(
+            f"The base knows the specialisation of none of the keys of {ref.name} in zone {zone}: "
+            "their logs do not give it, or their parties hold no one of that name"
+        )
     if not played or (spec is not None and spec not in played):
         zones = ", ".join(str(one) for one in sorted({one["zone_id"] for one in everything}))
         raise ValueError(
@@ -59,22 +70,37 @@ def read_page_rows(
     chosen = spec or max(played, key=lambda one: (
         played.count(one), len(played) - played[::-1].index(one)
     ))
-    whose = (*_of(ref), zone, chosen)
-    where = "(region, realm, lower({name}), {zone}, {spec}) = (?, ?, ?, ?, ?)"
-    held = where.format(name="name", zone="zone_id", spec="spec")
+    compared = (*whose, zone, chosen)
     return PageRows(
         character=keys[-1]["player_name"] or keys[-1]["character"],
         region=ref.region, realm=ref.realm, zone_id=zone,
         spec=chosen, keys=keys,
-        samples=records(con, f"SELECT * FROM samples WHERE {held}", whose),
-        measures=records(con, f"SELECT * FROM measures WHERE {held}", whose),
+        samples=records(
+            con,
+            "SELECT s.*, count(r.actor_id) AS identified FROM samples s "
+            "LEFT JOIN reference_keys r "
+            "USING (region, realm, name, zone_id, encounter_id, spec, kind) "
+            f"WHERE {_OF_SAMPLE} GROUP BY ALL ORDER BY encounter_id, kind",
+            compared,
+        ),
+        measures=records(
+            con,
+            f"SELECT * FROM measures WHERE {_OF_SAMPLE} "
+            "ORDER BY report_code, fight_id, kind, family, ability_id, measure",
+            compared,
+        ),
         builds=records(
             con,
             "SELECT r.encounter_id, r.sample, r.drawn, p.talents FROM reference_runs r "
-            "JOIN players p USING (report_code, fight_id, actor_id) WHERE "
-            + where.format(name="r.character", zone="r.sample_zone_id", spec="r.sample_spec")
-            .replace("(region, realm", "(r.region, r.realm")
-            + " ORDER BY r.score DESC, r.report_code, r.fight_id",
-            whose,
+            "JOIN players p USING (report_code, fight_id, actor_id) "
+            f"WHERE {_OWN} AND (r.sample_zone_id, r.sample_spec) = (?, ?) "
+            "ORDER BY r.score DESC, r.report_code, r.fight_id",
+            compared,
+        ),
+        missing_streams=records(
+            con,
+            "SELECT m.* FROM missing_streams m JOIN runs r USING (report_code, fight_id) "
+            f"WHERE {_OWN} AND r.zone_id = ? ORDER BY report_code, fight_id, stream",
+            (*whose, zone),
         ),
     )

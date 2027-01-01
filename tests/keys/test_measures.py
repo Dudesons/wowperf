@@ -21,11 +21,14 @@ from tests.keys.compared import (
 from tests.keys.fixture import MAGE, WARRIOR
 from wowperf.keys import load
 from wowperf.keys.load import LoadSummary, forget_keys, load_keys
+from wowperf.keys.page_model import UNSORTED, build_page
+from wowperf.keys.page_rows import read_page_rows
 from wowperf.keys.people import KeyId, Person
 from wowperf.keys.samples import Sample
 from wowperf.keys.streams import read_key
 from wowperf.keys.tables import open_question
 from wowperf.storage.database import records
+from wowperf.urls import CharacterRef
 
 
 def loaded(
@@ -262,6 +265,27 @@ def test_a_player_whose_answers_are_damaged_since_is_left_out_and_named(tmp_path
     ((key, why),) = summary.unmeasured
     assert key == PLAYED[0] and "Casts" in why
     assert {one["players"] for one in measures(tmp_path, f"fight_id = {OWN.fight_id}")} == {3}
+
+
+def test_the_page_counts_the_players_each_key_was_measured_beside(tmp_path: Path) -> None:
+    fetched(tmp_path, ComparedApi())
+    people, samples = [the_character(OWN, EARLIER)], [the_sample()]
+    loaded(tmp_path, people, samples)
+    damage(tmp_path, PLAYED[0])
+    loaded(tmp_path, people, samples, [OWN])
+
+    con = open_question(tmp_path / "keys.duckdb")
+    try:
+        found = read_page_rows(con, CharacterRef("eu", "argent-dawn", "emberkin", None), None, None)
+    finally:
+        con.close()
+    page = build_page(found)
+
+    # The sample still has its four players loaded: the damaged answers broke one reading alone.
+    assert [one["loaded"] for one in found.samples] == [4]
+    assert [one.beside["level"].players for one in page.keys] == [4, 3]
+    (whole,) = [one for one in page.families if one.name == "key"]
+    assert tuple(one.name for one in whole.leaning) == UNSORTED["key"]
 
 
 def test_an_own_key_whose_answers_are_damaged_since_is_named_and_the_others_measured(

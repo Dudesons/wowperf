@@ -34,18 +34,49 @@ def an_item_level(number: int, **fields: Any) -> dict[str, Any]:
     })
 
 
+def a_death_count(number: int, **fields: Any) -> dict[str, Any]:
+    """The row every key read beside a sample has, whose `players` are all those read there."""
+    return an_item_level(number, **{
+        "measure": "deaths", "ours": 1.0, "their_median": 1.0, "their_low": 0.0,
+        "their_high": 2.0, **fields,
+    })
+
+
 def the_sample(**fields: Any) -> dict[str, Any]:
+    """Every player whose key is loaded is found in it, unless told otherwise."""
     return {
         "encounter_id": 12660, "kind": "level", "dungeon": "Den of Nalorakk",
-        "keystone_level": 19, "wanted": 10, "loaded": 10, **fields,
+        "keystone_level": 19, "wanted": 10, "loaded": 10, "identified": fields.get("loaded", 10),
+        **fields,
     }
+
+
+def _with_deaths(
+    measures: list[dict[str, Any]], samples: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The measures, with the count of deaths of each key beside each sample it has none for:
+    every player of the sample is read there."""
+    def beside(row: dict[str, Any]) -> tuple[Any, ...]:
+        return row["fight_id"], row["kind"], row["encounter_id"]
+
+    counted = {beside(one) for one in measures if one["measure"] == "deaths"}
+    found = {(one["encounter_id"], one["kind"]): one["identified"] for one in samples}
+    return measures + [
+        a_death_count(
+            number, kind=kind, encounter_id=encounter_id, players=found[encounter_id, kind]
+        )
+        for number, kind, encounter_id in dict.fromkeys(map(beside, measures))
+        if (number, kind, encounter_id) not in counted
+    ]
 
 
 def rows(
     keys: list[dict[str, Any]], measures: list[dict[str, Any]],
     samples: list[dict[str, Any]] | None = None, builds: list[dict[str, Any]] | None = None,
+    missing_streams: list[dict[str, Any]] | None = None,
 ) -> PageRows:
+    held = [the_sample()] if samples is None else samples
     return PageRows(
-        "Emberkin", "eu", "argent-dawn", 47, "Blood", keys,
-        [the_sample()] if samples is None else samples, measures, builds or [],
+        "Emberkin", "eu", "argent-dawn", 47, "Blood", keys, held, _with_deaths(measures, held),
+        builds or [], missing_streams or [],
     )
