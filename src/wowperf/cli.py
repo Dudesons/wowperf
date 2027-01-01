@@ -171,7 +171,7 @@ from wowperf.keys.load import LoadSummary as KeysLoaded
 from wowperf.keys.load import classes_played, keys_in_base, keys_to_load, load_keys
 from wowperf.keys.page_model import KINDS, Standing
 from wowperf.keys.page_model import build_page as build_keys_page
-from wowperf.keys.page_rows import read_page_rows
+from wowperf.keys.page_rows import page_rows_of
 from wowperf.keys.pages.render import render_keys_page
 from wowperf.keys.people import KeyId, Kind, Person, keep, read_people, with_key, write_people
 from wowperf.keys.purge import (
@@ -6072,7 +6072,10 @@ def keys_page(
         None, help="The specialisation compared; defaults to the one most of their keys are in"
     ),
     data_dir: Path = typer.Option(DEFAULT_KEYS_DIR, help="Where the keys and the base live"),
-    out: Path = typer.Option(DEFAULT_KEYS_OUT, help="Where to write the page"),
+    out: Path = typer.Option(
+        DEFAULT_KEYS_OUT, help="Where to write the page: one file a character, replaced whatever "
+        "the season or the specialisation"
+    ),
 ) -> None:
     """Write one character's page, in French: each of their keys beside their two samples, for
     every measure of the comparison, in the order they were played. Names no other player. Offline.
@@ -6083,13 +6086,9 @@ def keys_page(
 
     try:
         ref = parse_character_url(url)
-        con = open_keys(data_dir / KEYS_DATABASE)
-        try:
-            page = build_keys_page(
-                read_page_rows(con, ref, zone if zone is not None else ref.zone_id, spec)
-            )
-        finally:
-            con.close()
+        page = build_keys_page(page_rows_of(
+            data_dir / KEYS_DATABASE, ref, zone if zone is not None else ref.zone_id, spec
+        ))
         path = out / f"{ref.region}-{ref.realm}-{ref.name.casefold()}.html"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(render_keys_page(page), encoding="utf-8", newline="\n")

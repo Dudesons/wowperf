@@ -36,6 +36,7 @@ from wowperf.lab.timeline_view import TimelineView
 
 PAGES_DIR = Path(__file__).parent
 
+
 def environment() -> Environment:
     """The environment for the mechanics plugged in now, made once for each list of them."""
     return _environment(mechanics.MECHANICS)

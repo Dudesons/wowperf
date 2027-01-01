@@ -130,7 +130,7 @@ def test_a_length_is_left_out_beside_keys_of_another_level(tmp_path: Path) -> No
         ({}, {"zone_id": 48}),
         ({}, {"realm": "hyjal"}),
     ],
-    ids=["two levels under", "two levels over", "another specialisation", "another dungeon", 
+    ids=["two levels under", "two levels over", "another specialisation", "another dungeon",
          "another season", "somebody else's"],
 )
 def test_a_key_that_is_not_the_sample_s_like_has_no_measure(

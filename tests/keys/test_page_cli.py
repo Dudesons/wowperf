@@ -88,5 +88,25 @@ def test_what_cannot_be_read_is_refused_and_no_page_is_written(
     assert not (folder / "out").exists()
 
 
+def test_a_base_that_cannot_be_read_is_named_and_no_page_is_written(folder: Path) -> None:
+    base = Path("keys-data") / "keys.duckdb"
+    con = open_base(base)
+    con.execute("ALTER TABLE measures DROP COLUMN kind")
+    con.close()
+
+    done = page(CHARACTER)
+
+    assert done.exit_code == 1
+    assert isinstance(done.exception, SystemExit)
+    assert f"Reading the keys of emberkin from {base} failed: " in done.stderr
+    assert not (folder / "out").exists()
+
+
+def test_the_help_says_that_a_character_has_one_file() -> None:
+    said = " ".join(plain(page("--help").stdout).replace("│", " ").split())
+
+    assert "one file a character, replaced whatever the season or the specialisation" in said
+
+
 def test_the_zone_of_the_option_wins_over_that_of_the_address(folder: Path) -> None:
     assert page(f"{CHARACTER}?zone=48", "--zone", "47").exit_code == 0

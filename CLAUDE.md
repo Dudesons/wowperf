@@ -106,7 +106,7 @@ knows no component, and the core never imports it. DuckDB is imported there, in 
 alone, `obstore` in the lab alone. `tests/test_boundaries.py` enforces all of it.
 
 Every page starts from the **common base**, `src/wowperf/adapters/render/base/`, the one folder of the
-core a template of the lab can name (`.claude/rules/code.md`).
+core a lab or keys template can name (`.claude/rules/code.md`).
 
 The lab reads any boss with no file and no code of its own. What only one boss has is a mechanic, in
 a folder of its own under `src/wowperf/lab/mechanics/`, and a mechanic never imports another.
@@ -165,8 +165,8 @@ references', on this machine alone and with a purge, by the owner's decision of 
 | `uv run wowperf lab purge [--boss ID] [--only here\|bucket] [--yes] [--data-dir DIR]` | Remove what the lab holds of other guilds, at one boss or at every one, then in the shared bucket too, for everybody; without `--yes` it only counts; for good |
 
 `<url>` is a report's address or bare code, `<character-url>` a character page's, with `?zone=` or
-`--zone` naming the season. What spends quota prints the hourly points it spent, by operation: the
-first six commands, and each whose row says so. A
+`--zone` naming the season. What spends quota prints the hourly points it spent, by operation:
+`fetch` to `character`, and each whose row says so. A
 page of the lab may fetch a night no base holds, unless given `--source`. The others are offline, but
 for the raid's bucket.
 

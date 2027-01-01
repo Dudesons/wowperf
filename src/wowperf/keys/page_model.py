@@ -186,7 +186,8 @@ class Family(Frozen):
 
 
 class Build(Frozen):
-    """The talents most of the best players share in one dungeon, and how many of them play it.
+    """The talents' code most shared among the best players in one dungeon, and how many of them
+    have it. Where several are as shared, or none is, it is the one of the best score.
     `is_ours` compares them with the character's latest key there that has a code, in the page's
     specialisation."""
 

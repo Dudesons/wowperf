@@ -1,9 +1,14 @@
 # ABOUTME: What the page of one character reads of the base: their keys, samples and measures.
 # ABOUTME: One season and one specialisation at a time, each row as its table holds it.
 
+from pathlib import Path
 from typing import NamedTuple
 
+import duckdb
+
+from wowperf.keys.tables import open_question
 from wowperf.storage.database import Connection, Row, records
+from wowperf.storage.opening import StoreError
 from wowperf.urls import CharacterRef
 
 
@@ -104,3 +109,18 @@ def read_page_rows(
             (*whose, zone),
         ),
     )
+
+
+def page_rows_of(
+    database: Path, ref: CharacterRef, zone_id: int | None, spec: str | None
+) -> PageRows:
+    """`read_page_rows` over the base at this path, which is open for no longer than that."""
+    con = open_question(database)
+    try:
+        return read_page_rows(con, ref, zone_id, spec)
+    except duckdb.Error as error:
+        raise StoreError(
+            f"Reading the keys of {ref.name} from {database} failed: {error}"
+        ) from error
+    finally:
+        con.close()

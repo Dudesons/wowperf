@@ -194,7 +194,7 @@ uv run wowperf keys page https://www.warcraftlogs.com/character/eu/<realm>/<name
 
 `keys page` writes one page, in French, under `out/keys/`: each key of the character in the order they were played,
 beside the range and the median of both samples, for casts, buffs, debuffs, statistics, deaths and interrupts, with
-the talents most of the best players share. It names no other player, and spends nothing.
+the talents' code most shared among the best players. It names no other player, and spends nothing.
 
 `keys purge --references` counts the samples and says whose they are, and `--yes` removes them: every one, or with
 `--character <url>` that character's, of the season the address or `--zone` names, if one does. `keys query --schema`

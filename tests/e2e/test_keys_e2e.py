@@ -130,12 +130,24 @@ def test_two_real_samples_are_drawn_from_one_key_and_removed(tmp_path: Path) -> 
     html = page.read_text(encoding="utf-8")
     assert_self_contained(html)
     assert_every_tooltip_is_named(html)
-    # A count and not the names, so that no failure prints one. Whole words: a name may be short.
-    named = [one.name for sample in samples for one in sample.references]
-    assert sum(bool(re.search(rf"\b{re.escape(name)}\b", html)) for name in named) == 0
+    # Counts and not the names, so that no failure prints one. Whole words: a name may be short, and
+    # a code of talents, which is letters drawn at random, may hold one.
+    text = re.sub(
+        r'<style>.*?</style>|<script>.*?</script>|<td class="code">.*?</td>|<[^>]+>', " ", html,
+        flags=re.DOTALL,
+    )
+    own = guest.name.casefold()
+    drawn_names = {one.name for sample in samples for one in sample.references}
+    party_names = {name for [name] in rows("SELECT DISTINCT name FROM players")}
+    for names in (drawn_names, party_names):
+        others = [name for name in names if name.casefold() != own]
+        assert len(others) > 0
+        assert sum(bool(re.search(rf"\b{re.escape(name)}\b", text)) for name in others) == 0
+    # Every key has its deaths, and three players of one specialisation all press some button three
+    # times on the bosses of a whole key. The rest may be missing: packs no two routes share, a
+    # stream of auras or of debuffs, a log without readable statistics.
     families = {family for [family] in rows("SELECT DISTINCT family FROM measures")}
-    # Some specialisations keep no debuff on an enemy.
-    assert families - {"debuff"} == {"boss", "trash", "buff", "stat", "key"}
+    assert {"boss", "key"} <= families
 
     keys("purge", "--references", "--yes")
     assert rows("SELECT count(*) FROM measures") == [["0"]]

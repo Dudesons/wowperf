@@ -166,7 +166,8 @@ none.
 ## The page
 
 `keys page` writes one character's keys of one season beside their two samples, in French, from the base alone. It names
-no teammate and no player of a sample, and gives no verdict on progress: the design, section 8, says why.
+no teammate and no player of a sample, and gives no verdict on progress: the design, section 8, says why. A character
+has one file, replaced whatever the season or the specialisation.
 
 **The figures are in the table `measures`**, one row for each measure of each key beside each sample, and a load fills
 it (`measure.py`, `load.py`). They are the core's own, by `comparison_measures`, but for five of the whole key that no
@@ -208,7 +209,8 @@ at least, as a debuff whose slot another player's takes, or one the sample keeps
 
 **What is set in front** is a measure out of the range on one same side in half of the counted keys at least, over five
 or more, beside either sample. Beside ten players, an eleventh drawn like them falls under the range one time in
-eleven, and the page says so. The others are folded, none is left out.
+eleven, and the page says so. The others are folded, none is left out. The statistics and the figures
+of the whole key are all shown, whatever the range.
 
 **The drawing** has one column a key, in the order played, the same in every row. Both strips of a row share a scale,
 which starts at zero only where the figures do, and spans a quarter of its highest value at least (`LEAST_SPAN`). A

@@ -63,7 +63,8 @@ class CdnIcons:
 
 
 DRAWN_ICON = re.compile(r'<i class="ic i-([a-z0-9_-]+)"></i>')
-"""An icon as the kit's `icon` draws it. No text of a page can look like one: it is escaped."""
+"""An icon as a page's templates draw it. No text of the page can look like one, as long as the
+page's environment escapes it."""
 
 
 def icon_name(address: str) -> str:

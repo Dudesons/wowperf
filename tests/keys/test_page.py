@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from tests.adapters.render.test_html_invariants import ICON_HOST
-from tests.keys.drawn import a_key, a_measure, an_item_level, rows, the_sample
+from tests.keys.drawn import a_death_count, a_key, a_measure, an_item_level, rows, the_sample
 from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
 from wowperf.keys.page_model import (
     KINDS,
@@ -94,17 +94,19 @@ def test_the_page_says_each_key_s_state_in_words(page: str) -> None:
         "+19 , 10 joueurs, niveau d'objet 333,5",
         "+19 , 7 joueurs sur 10 voulus",
         "autre spécialisation",
-        "spécialisation non donnée par le journal",
+        "spécialisation inconnue : le journal ne la donne pas, ou on ne t'y retrouve pas sous "
+        "ce nom",
         "aucun échantillon tiré",
-        "1 joueur : il en faut 3",
-        "aucun joueur : il en faut 3",
+        "1 joueur lu : il en faut 3",
+        "aucun joueur lu : il en faut 3",
         "échantillon à +19 : plus d'un niveau d'écart",
-        "la clé ou ses joueurs n'ont pas pu être lus",
+        "ta clé, ou trop de joueurs de l'échantillon, n'ont pas été relus",
         "2 autres mesures",
         "1 que trop peu d'entre eux ont",
         "1 que rien ne permet de juger",
-        "1 vue chez eux et jamais sur toi, dans les clés dessinées",
-        "aucune de tes clés lue à côté d'eux pour cette mesure",
+        "1 vue chez eux et jamais chez toi, dans les clés dessinées",
+        "rien à comparer : trop peu d'entre eux l'ont, ou trop peu longtemps, ou aucune de tes "
+        "clés n'est lue à côté d'eux",
         "6 sous sur 6",
         "pas compté",
     ):
@@ -131,7 +133,47 @@ def test_a_page_with_one_key_and_no_sample_is_written() -> None:
     html = render_keys_page(build_page(rows([a_key(1)], [], [])))
 
     assert "aucun échantillon tiré" in html
-    assert "clé gardée" in html and "clés gardées" not in html
+    assert "<span>clé de la saison dans la base " in html
+
+
+def test_under_five_counted_keys_the_page_says_how_many_it_takes_to_set_one_in_front() -> None:
+    numbers = range(1, 5)
+    html = render_keys_page(build_page(rows(
+        [a_key(number) for number in numbers], [a_measure(number, ours=1.0) for number in numbers]
+    )))
+
+    said = text_of(html)
+    assert "4 sous sur 4" in said
+    assert (
+        "Aucune mesure n'est mise devant : il faut 5 clés comptées au moins à côté d'un même "
+        "échantillon, dont la moitié hors de leur fourchette, du même côté."
+    ) in said
+    assert "ne sort" not in said
+
+
+def test_a_length_read_beside_one_sample_says_what_the_other_lacks() -> None:
+    length = a_measure(1, family="key", ability_id=None, measure="minutes", icon=None)
+    said = text_of(render_keys_page(build_page(
+        rows([a_key(1)], [length, a_death_count(1, kind="best")],
+             [the_sample(), the_sample(kind="best")])
+    )))
+
+    assert "aucune de tes clés n'est lue à côté de clés toutes du même niveau qu'elle" in said
+    assert "rien à comparer" not in said
+
+
+def test_the_table_of_keys_stands_under_its_badges(page: str) -> None:
+    table = page[page.index('id="cles"'):]
+    own, *samples = table[table.index("<thead>"):table.index("</thead>")].split('class="first"')
+
+    assert own.count("mesuré</span>") == 1 and "dérivé" not in own
+    assert [one.count("dérivé</span>") for one in samples] == [1, 1]
+    assert not any("mesuré" in one for one in samples)
+
+
+def test_a_pack_is_never_called_a_group(page: str) -> None:
+    """The group is the five of a key: one word a thing."""
+    assert "groupes d'ennemis" not in page
 
 
 def test_every_standing_has_words_of_its_own() -> None:
