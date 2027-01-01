@@ -436,8 +436,9 @@ nothing took 0.1 s. Of 40 comparisons 38 were read, and 2 were `too_few`, their 
 set in front by the rule, out of 145 casts, buffs and debuffs; 20 more were `too_few` and 25 `theirs_alone`. A cast at 0
 occurred 55 times, 14 of them counted. Six states never occurred, and only tests show them: `other_spec`,
 `unknown_spec`, `no_sample`, `too_far`, `unread` and `Family.unjudged`. They are kept because each says why a figure is
-not there, where saying nothing would read as nothing to see. Nor was any key loaded without its auras or its debuffs. The
-live test of the page has not run yet.
+not there, where saying nothing would read as nothing to see. Nor was any key loaded without its auras or its debuffs. The live
+tests passed on 2027-01-01: one real key, two samples of three drawn around it, its page, which names none of their
+players nor of its party, then the purge.
 
 **Known and left.** Where the report of a sample's key has grown, a `keys references` stopped before its load leaves that
 key's older rows in the base, until `keys load`.
