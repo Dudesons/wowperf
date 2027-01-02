@@ -98,7 +98,7 @@ class KeyLine(Frozen):
 class Mark(Frozen):
     """One key in a drawing: the range of the sample's players, their median, and the key's own
     figure, in pixels from the drawing's top left. `is_had` says whether that figure is above
-    zero, which its text may be too short to show."""
+    zero, which its text may be too short to show, and `gap` is that figure less the median."""
 
     number: int
     x: float
@@ -108,11 +108,16 @@ class Mark(Frozen):
     y: float
     side: Side
     is_had: bool
+    gap: float
     ours: str
     median: str
     low: str
     high: str
     players: int
+
+    @property
+    def is_counted(self) -> bool:
+        return self.side not in (Side.TOO_FEW, Side.UNJUDGED)
 
 
 class Strip(Frozen):
@@ -138,8 +143,9 @@ class Strip(Frozen):
 
 
 class MeasureRow(Frozen):
-    """One measure beside both samples, by the name its latest key gives it. `ability_id` is there
-    only where another row of the family has the same name."""
+    """One measure beside both samples, by the name its latest key gives it. `key` is what a note
+    names it by, as "buff.195181" or "key.party_deaths". `ability_id` is there only where another
+    row of the family has the same name."""
 
     key: str
     name: str
@@ -300,6 +306,12 @@ def _side(row: Row, read: int) -> Side:
     return Side.ABOVE if row["ours"] > row["their_high"] else Side.WITHIN
 
 
+def _note_key(row: Row) -> str:
+    """What a note names a measure by: letters, digits, underscores and points alone."""
+    named = row["ability_id"] or re.sub("[^a-z0-9]+", "_", row["measure"].lower())
+    return f"{row['family']}.{named}"
+
+
 def _scale(rows: Iterable[Row]) -> Callable[[float], float]:
     """Where a value falls in a drawing, over what every key of the measure and both samples
     span: the two drawings of a row are read against each other. A measure at zero
@@ -324,13 +336,14 @@ def _strip(
             number=number, x=COLUMN * (number - 0.5), top=at(row["their_high"]),
             bottom=at(row["their_low"]), middle=at(row["their_median"]), y=at(row["ours"]),
             side=_side(row, measured[_key(row), row["kind"]].players), is_had=row["ours"] > 0,
+            gap=row["ours"] - row["their_median"],
             ours=show(row["ours"]), median=show(row["their_median"]),
             low=show(row["their_low"]), high=show(row["their_high"]), players=row["players"],
         ))
     sides = Counter(one.side for one in marks)
     counted = [
         row for row, mark in zip(rows, marks, strict=True)
-        if mark.side not in (Side.TOO_FEW, Side.UNJUDGED)
+        if mark.is_counted
     ]
     middle = counted or rows
     return Strip(
@@ -360,11 +373,11 @@ def _family(
     })
     show = SHOWN.get(name, number_text)
     rows = []
-    for place, found in enumerate(of.values()):
+    for found in of.values():
         measure, ability_id = found[-1]["measure"], found[-1]["ability_id"]
         at = _scale(found)
         rows.append(MeasureRow(
-            key=f"{name}-{place}", name=measure,
+            key=_note_key(found[-1]), name=measure,
             icon=None if ability_id is None else icons.url(ability_id),
             ability_id=ability_id if named[measure] > 1 else None,
             strips={

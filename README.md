@@ -196,6 +196,23 @@ uv run wowperf keys page https://www.warcraftlogs.com/character/eu/<realm>/<name
 beside the range and the median of both samples, for casts, buffs, debuffs, statistics, deaths and interrupts, with
 the talents' code most shared among the best players. It names no other player, and spends nothing.
 
+The page opens on a note, if you write one: what to work on, in order, each point followed by a measure of the page. It
+is a file, `keys-data/notes/<region>-<realm>-<name>/<zone>-<specialisation>-<year>-<month>-<day>.toml`:
+
+```toml
+status = "validated"            # or "draft", shown and not judged
+headline = "Keep the shield up"
+summary = "It is on you {buff.195181} of a key, and {buff.195181:best} for the best."
+
+[[work]]
+title = "Renew it before it ends"
+why = "It falls while you press other spells."
+measure = "buff.195181"         # a family (boss, trash, buff, debuff, stat, key) and an ability's id
+```
+
+A note states no figure: it names one in braces, and the page writes it. Each point is judged once, on the first eight
+keys played after the day in the file's name, by whether the gap to the best closed more than luck would close it.
+
 `keys purge --references` counts the samples and says whose they are, and `--yes` removes them: every one, or with
 `--character <url>` that character's, of the season the address or `--zone` names, if one does. `keys query --schema`
 lists what can be asked, and `keys load` rebuilds the database from the answers already fetched. Nothing leaves your

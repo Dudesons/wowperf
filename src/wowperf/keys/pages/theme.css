@@ -6,6 +6,13 @@
 .scroll{overflow-x:auto}
 .ic{display:inline-block;width:18px;height:18px;margin-right:6px;border-radius:3px;background-size:cover;vertical-align:-4px}
 .meth li{margin-bottom:8px}
+.work{list-style-position:inside;padding:0;margin:16px 0 0;display:grid;gap:12px}
+.work .card{margin:0}
+.work h3{display:inline}
+.work p{margin:8px 0 0}
+.vd{font-weight:700}
+.vd.better{color:var(--good-text)}
+.vd.worse{color:var(--bad-text)}
 details>summary{cursor:pointer;margin:12px 0 8px;font-weight:600}
 .st{display:block;overflow:visible}
 .st rect{fill:var(--kr2)}

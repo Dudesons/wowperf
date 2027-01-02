@@ -174,8 +174,8 @@ none.
 ## The page
 
 `keys page` writes one character's keys of one season beside their two samples, in French, from the base alone. It names
-no teammate and no player of a sample, and gives no verdict on progress: the design, section 8, says why. A character
-has one file, replaced whatever the season or the specialisation.
+no teammate and no player of a sample, and gives no verdict on progress but on the points of its note, below: the
+design, section 8, says why. A character has one file, replaced whatever the season or the specialisation.
 
 **The figures are in the table `measures`**, one row for each measure of each key beside each sample, and a load fills
 it (`measure.py`, `load.py`). They are the core's own, by `comparison_measures`, but for five of the whole key that no
@@ -233,13 +233,40 @@ of the whole key are all shown, whatever the range.
 which starts at zero only where the figures do, and spans a quarter of its highest value at least (`LEAST_SPAN`). A
 key's own state is in the tooltip as figures, and the count beside the drawing in words.
 
-What the note says of the character, and the points judged from it, is not built.
+## The note
+
+A page opens on a note where there is one: `notes/<region>-<realm>-<name>/<zone>-<specialisation>-<day>.toml` under the
+data folder, the latest of its season and specialisation (`notes.py`). Its rules are the core's
+(`domain/report/note.py`). **No command writes one**: a session drafts it, and the character alone validates it. Every
+`.toml` file there is a note, and one named otherwise is refused, as is one that names a figure the page does not have:
+no page is written then. `keys page` says which note it opened on, or where one would be.
+
+**What a note may name** is a measure of the page by its key, `MeasureRow.key`: its family, then its ability's id or its
+name as the base writes it, with underscores (`buff.195181`, `key.party_deaths`). `{key}` is the page's "Toi" beside the
+best, or beside the nearest where the measure is not read beside the best, and `{key:best}` and `{key:level}` the "Eux"
+of each sample. They are today's figures, and change with the keys: a note's words must hold whatever they become.
+
+**A point is judged once** (`followed.py`), on the first eight keys (`JUDGED_KEYS`) counted beside the `best` sample and
+played after the note's day, in UTC. Those played on that day are before it. The keys of both sides are dealt at random
+(`domain/chance.py`, which the lab uses too), and the change of the mean gap to the median of the best stands where at
+most 5 deals in 100 make one as large. Better is towards the best, from either side: no measure says which way is good,
+so a point must not follow one where the best are no model, such as a taunt. A draft is not judged.
+
+- **The day is trusted.** Nothing tells that a file was changed since. A point added later is another note, or it would be
+  judged on keys it was drawn from.
+- **Only the keys kept are counted**, and `keys add` keeps the highest level of each dungeon and the one below: a key
+  under those does not bring the eighth nearer.
+- **A verdict is made again at each page**, and not kept. It moves only where its keys' measures do: samples drawn again
+  after a change of level, or larger, or a key played since the note but kept later.
+- **Two levels up, there is none**: the samples are drawn again there, the old keys are too far to be read beside them,
+  and fewer than eight are left before the note. The page says so.
 
 ## What a removal takes
 
 `keys purge` (`purge.py`) takes the base first, written afresh so that nothing of whoever leaves stays in its file
-(`storage/rewriting.py`), then the raw answers, then the samples, then a guest's name, so that the same command
-finishes a removal that was stopped. A guest leaves whole, with their samples of every season. `--references` takes
+(`storage/rewriting.py`), then the raw answers, then the samples, then a guest's notes and their name, so that the same
+command finishes a removal that was stopped. A guest leaves whole, with their samples of every season and their notes; what
+their folder of notes holds beside them stays, and is said. `--references` takes
 the samples alone: everybody's, or those of the character at `--character`, followed or not; and those of one season,
 which `--zone` names, or else the address's `?zone=`. It says whose samples go, and how many, and refuses a choice that
 matches none, naming the zones that hold some. A key somebody followed or another sample holds stays, and the rows

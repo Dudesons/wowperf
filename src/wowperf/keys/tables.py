@@ -4,6 +4,7 @@
 from collections.abc import Mapping
 from pathlib import Path
 
+from wowperf.keys.raw import RAW, key_files, keys_held
 from wowperf.storage import opening, question
 from wowperf.storage.database import EVENT_KEY, FIGHT_KEY, Column, Connection, create_views
 from wowperf.storage.findings import FINDINGS
@@ -356,6 +357,15 @@ def _rebuild(path: Path, found: int) -> str:
     )
 
 
+def _missing(path: Path) -> str:
+    """What makes the base: a load alone, offline, where raw answers are there to fill it."""
+    if keys_held(key_files(path.parent / RAW)):
+        makes = "`wowperf keys load` fills one from the raw answers beside it, offline"
+    else:
+        makes = "`wowperf keys add <character-url>` makes one"
+    return f"There is no base of keys at {path}: {makes}"
+
+
 KEYS = Blueprint(
     called="base of keys",
     maker="`wowperf keys`",
@@ -365,9 +375,7 @@ KEYS = Blueprint(
     declared=lambda: (TABLES, VIEWS),
     make_views=make_views,
     outdated=_rebuild,
-    missing=lambda path: (
-        f"There is no base of keys at {path}: `wowperf keys add <character-url>` makes one"
-    ),
+    missing=_missing,
     writing="wowperf keys load",
 )
 
