@@ -1,6 +1,8 @@
 # ABOUTME: Where the raw answers of the keys are, and which keys they are of.
 # ABOUTME: A key is kept once, whoever it is kept for: nothing here says who.
 
+import hashlib
+import os
 from pathlib import Path
 
 from wowperf.keys.people import KeyId
@@ -27,6 +29,16 @@ def is_fetched(files: RawFiles, key: KeyId) -> bool:
         return files.window(*key) is not None
     except DamagedRawFile:
         return True
+
+
+def stamp(files: RawFiles, key: KeyId) -> str:
+    """What tells the answers stored for a key from those stored before or after: the name, the
+    size and the time of each of its files, none of which is opened, so that every key can be
+    looked at on each run. A copy of the folder that gives its files another time reads as other
+    answers. The report's own lists have no part in it: they change with its other keys."""
+    with os.scandir(files.directory(*key)) as found:
+        seen = sorted((one.name, one.stat().st_size, one.stat().st_mtime_ns) for one in found)
+    return hashlib.sha256(repr(seen).encode("utf-8")).hexdigest()
 
 
 def keys_held(files: RawFiles) -> tuple[KeyId, ...]:

@@ -4,6 +4,7 @@
 import copy
 import gzip
 import json
+import os
 from collections.abc import Callable
 from datetime import date, datetime
 from pathlib import Path
@@ -28,8 +29,16 @@ from wowperf.adapters.wcl.repository import WclRunRepository
 from wowperf.cli import analyse_run
 from wowperf.keys import load
 from wowperf.keys.fetch import fetch_keys
-from wowperf.keys.load import LoadSummary, actor_of, classes_played, forget_keys, load_keys
+from wowperf.keys.load import (
+    LoadSummary,
+    actor_of,
+    classes_played,
+    forget_keys,
+    keys_to_load,
+    load_keys,
+)
 from wowperf.keys.people import KeyId, Person
+from wowperf.keys.raw import COMPLETED_BY
 from wowperf.keys.tables import KEY_TABLES, SCHEMA_VERSION, open_base, open_question
 from wowperf.storage.database import records
 from wowperf.storage.files import RawFiles
@@ -149,7 +158,7 @@ def test_every_table_is_filled_from_the_raw_answers(files: RawFiles, base: Path)
                               (WARRIOR, "Stonewake", 1, "Melee", 50)],
         "missing_streams": [],
     }
-    assert set(found) | {"findings"} == set(KEY_TABLES)
+    assert set(found) | {"findings", "loaded_from"} == set(KEY_TABLES)
 
 
 class RestorationApi(KeysApi):
@@ -373,6 +382,91 @@ def test_a_key_that_cannot_be_read_is_named_and_its_old_rows_go(
     assert "Casts" in summary.left_out[0][1]
     assert "at fault" not in summary.left_out[0][1]
     assert ask(base, "SELECT DISTINCT fight_id FROM casts") == [(SECOND,)]
+
+
+@pytest.mark.parametrize(
+    ("loaded_before", "stream"), [(True, "Casts"), (False, "Casts"), (True, "DamageByAbility")]
+)
+def test_a_key_named_that_cannot_be_read_as_it_was_keeps_the_rows_it_had(
+    files: RawFiles, base: Path, loaded_before: bool, stream: str
+) -> None:
+    load_keys(base, files, [OURS], (), [ONE, TWO] if loaded_before else [TWO])
+    before = {table: ask(base, f"SELECT * FROM {table} ORDER BY ALL") for table in KEY_TABLES}
+    (files.directory(CODE, FIRST) / f"{stream}.json.gz").unlink()
+
+    summary = load_keys(base, files, [OURS], (), [ONE])
+
+    assert summary.loaded == ()
+    ((key, why),) = summary.outdated if loaded_before else summary.left_out
+    assert key == ONE and stream in why and COMPLETED_BY in why
+    assert (summary.left_out if loaded_before else summary.outdated) == ()
+    assert before == {
+        table: ask(base, f"SELECT * FROM {table} ORDER BY ALL") for table in KEY_TABLES
+    }
+    # What it was read from is not what is here: the next load tries again.
+    assert keys_to_load(base, files, [OURS], (), (), ()) == {ONE}
+
+
+def same_size(file: Path) -> None:
+    """Write a file again, its bytes in another order."""
+    file.write_bytes(file.read_bytes()[::-1])
+
+
+def same_time(file: Path) -> None:
+    """Write a file again a byte longer, and give it the time it had."""
+    was = file.stat()
+    file.write_bytes(file.read_bytes() + b"0")
+    os.utime(file, ns=(was.st_atime_ns, was.st_mtime_ns))
+
+
+@pytest.mark.parametrize("change", [same_size, same_time, Path.unlink])
+def test_a_key_whose_answers_are_not_those_it_was_loaded_from_is_to_load(
+    files: RawFiles, base: Path, change: Callable[[Path], None]
+) -> None:
+    load_keys(base, files, [OURS], ())
+    assert keys_to_load(base, files, [OURS], (), (), ()) == frozenset()
+
+    change(files.directory(CODE, FIRST) / "Casts.json.gz")
+
+    assert keys_to_load(base, files, [OURS], (), (), ()) == {ONE}
+    assert keys_to_load(base, files, [OURS], (), (), [ONE]) == frozenset()
+    # The base holds it, though nobody does any longer.
+    assert keys_to_load(base, files, [], (), (), ()) == {ONE}
+
+
+def test_a_key_given_a_stream_it_lacked_is_to_load(files: RawFiles, base: Path) -> None:
+    stream = files.directory(CODE, FIRST) / "Healing.json.gz"
+    whole = stream.read_bytes()
+    stream.unlink()
+    load_keys(base, files, [OURS], ())
+    stream.write_bytes(whole)
+
+    assert keys_to_load(base, files, [OURS], (), (), ()) == {ONE}
+
+
+def test_a_key_whose_rows_lacked_a_stream_already_is_loaded_again_without_it(
+    files: RawFiles, base: Path
+) -> None:
+    folder = files.directory(CODE, FIRST)
+    (folder / "DamageByAbility.json.gz").unlink()
+    load_keys(base, files, [OURS], ())
+    rewrite(files, FIRST, "Casts", acting_again)
+
+    summary = load_keys(base, files, [OURS], (), [ONE])
+
+    assert summary == LoadSummary((ONE,), (), ((ONE, ("DamageByAbility",)),))
+    assert ask(base, f"SELECT count(*) FROM casts WHERE fight_id = {FIRST}") == [(3,)]
+
+
+def test_a_key_here_for_a_comparison_alone_is_loaded_again_without_the_healing_it_had(
+    files: RawFiles, base: Path
+) -> None:
+    load_keys(base, files, [OURS], ())
+    (files.directory(CODE, FIRST) / "Healing.json.gz").unlink()
+
+    summary = load_keys(base, files, [], (a_sample(ONE),), [ONE])
+
+    assert summary == LoadSummary((ONE,), (), ())
 
 
 def test_a_whole_load_forgets_a_key_no_longer_in_the_raw_store(

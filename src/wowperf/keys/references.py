@@ -302,13 +302,12 @@ def draw(asked: Sequence[Drawing], today: date) -> Draw:
 
 
 class Fetching(NamedTuple):
-    """What became of the samples' keys: every sample as it now stands, the keys that got an
-    answer, those left for another run, those not fetched whole whose players stay, with why, and
-    those refused before the base held them, whose players were left. `stopped` is what stopped a
-    board from being read again, and the run with it."""
+    """What became of the samples' keys: every sample as it now stands, the keys left for another
+    run, those not fetched whole whose players stay, with why, and those refused before the base
+    held them, whose players were left. `stopped` is what stopped a board from being read again,
+    and the run with it."""
 
     samples: tuple[Sample, ...]
-    renewed: frozenset[KeyId]
     left: frozenset[KeyId]
     unfetched: tuple[tuple[KeyId, str], ...]
     refused: tuple[tuple[KeyId, str], ...]
@@ -347,7 +346,6 @@ def fetch_samples(
     standing = placed(samples, drawn)
     write(standing)
     here: set[KeyId] = set()
-    renewed: set[KeyId] = set()
     left: set[KeyId] = set()
     faulty: set[KeyId] = set()
     unfetched: dict[KeyId, str] = {}
@@ -368,7 +366,6 @@ def fetch_samples(
                 answered=answered, unhealed=only_references(people, standing),
             )
             here |= set(fetched.here)
-            renewed |= set(fetched.renewed)
             left |= set(fetched.left)
             lost = (frozenset(asked) & frozenset(fetched.refused)) - frozenset(loaded)
             for key, why in fetched.failed:
@@ -388,7 +385,7 @@ def fetch_samples(
                 files.remove_fight(*key)
             write(standing)
     return Fetching(
-        standing, frozenset(renewed), frozenset(left),
+        standing, frozenset(left),
         tuple(one for one in unfetched.items() if one[0] not in refused),
         tuple(refused.items()), stopped,
     )

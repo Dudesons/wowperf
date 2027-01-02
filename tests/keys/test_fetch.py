@@ -80,7 +80,7 @@ def test_a_fetched_key_is_read_back_whole_without_the_network(tmp_path: Path) ->
 
     fetched = fetch(api.client(), files, ONE)
 
-    assert fetched == Fetched((ONE,), (), (), renewed=(ONE,))
+    assert fetched == Fetched((ONE,), (), ())
     assert read_key(Replay(files), CODE, FIRST).lacking == ()
     assert files.fight_ids(CODE) == (FIRST,)
 
@@ -411,7 +411,7 @@ def test_an_affix_table_that_is_no_use_is_asked_for_once_and_not_stored(
 
     fetched = fetch(api.client(), files, ONE, TWO)
 
-    assert fetched == Fetched((ONE, TWO), (), (), renewed=(ONE, TWO))
+    assert fetched == Fetched((ONE, TWO), (), ())
     assert api.count("Affixes") == 1
     assert not (files.root / "Affixes.json.gz").exists()
     assert read_key(Replay(files), CODE, FIRST).loaded.run.affix_names == ("9", "10")
@@ -433,9 +433,10 @@ def test_the_affixes_query_being_down_fails_no_key(tmp_path: Path, seen: bool) -
 
     fetched = fetch(api.client(), files, ONE, TWO)
 
-    # Whole on disk already, the two keys themselves ask for nothing.
-    assert fetched == Fetched((ONE, TWO), (), (), renewed=() if seen else (ONE, TWO))
+    assert fetched == Fetched((ONE, TWO), (), ())
     assert api.count("Affixes") == 1
+    # Whole on disk already, the two keys themselves ask for nothing.
+    assert {fight_id for _, fight_id in api.asked} == ({0} if seen else {0, FIRST, SECOND})
 
 
 def test_a_table_that_lacks_an_id_is_asked_for_once_a_run(tmp_path: Path) -> None:
@@ -726,5 +727,5 @@ def test_its_healing_is_asked_for_once_the_key_is_kept_for_itself(tmp_path: Path
     fetched = fetch(api.client(), files, ONE)
 
     assert api.asked == [("Healing", FIRST)]
-    assert fetched.renewed == (ONE,)
+    assert fetched.here == (ONE,)
     assert read_key(Replay(files), CODE, FIRST).lacking == ()

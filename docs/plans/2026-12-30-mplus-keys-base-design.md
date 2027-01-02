@@ -440,5 +440,7 @@ not there, where saying nothing would read as nothing to see. Nor was any key lo
 tests passed on 2027-01-01: one real key, two samples of three drawn around it, its page, which names none of their
 players nor of its party, then the purge.
 
-**Known and left.** Where the report of a sample's key has grown, a `keys references` stopped before its load leaves that
-key's older rows in the base, until `keys load`.
+**Known then, and put right since.** Where the report of a key had grown, a `keys references` stopped before its load
+left that key's older rows in the base until `keys load`, and so did a `keys add` for a key it had not chosen. The base
+now records which answers each key was loaded from (`loaded_from`, schema 4), and the next of either command loads again
+every key whose answers on disk are others. A key stopped partway keeps its older rows until it is whole.

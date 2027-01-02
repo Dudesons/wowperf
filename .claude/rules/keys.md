@@ -62,10 +62,18 @@ fault may be in our own code (`why`). Nothing is deleted by the program, but by 
 samples", below): the key of a sample's player refused before the base ever held it, and the keys of samples that a
 change of key level replaces.
 
-`keys add` loads the keys it has fetched, and every key on disk the base does not hold, as one a stopped run paid for or
-one that failed, which is loaded if it can be read and named if not. It leaves out those left under a ceiling, and one
-neither `people.toml` nor `samples.json` holds (`keys_to_load`, `load.py`). A key that failed and is in the base already
-stays there as it was.
+**What a fetch leads to loading is told from the disk** (`keys_to_load`, `load.py`), by `keys add` and `keys references`
+alike: every key whose answers are not those its rows were read from, or that has no rows. So a run stopped at any point
+before its load commits, or a fetch that failed, leaves nothing to remember: the next of either command that gets to its
+load loads what it left, whoever the key is for. The base keeps a stamp of each key's answers in `loaded_from`, the
+name, size and time of each file (`stamp`, `raw.py`): none is opened, so a run with nothing to load stays fast. A copy
+of `keys-data/` that gives its files another time has every key loaded again, once. `keys add` also loads again the keys
+it chose. Left out are those left under a ceiling, and one that neither the base, nor `people.toml`, nor `samples.json`
+holds.
+
+There, a key that cannot be read, as one stopped partway, or that lacks a stream its rows were read with, keeps the
+rows and the stamp the base had of it, and is named at each run until it is whole (`LoadSummary.outdated`); one the base
+does not hold is left out, and named. `keys load` fills the base from nothing, so what it cannot read is out of it.
 
 **A query whose text changes** is asked again, and what was stored under the older text goes only once the whole key is
 in hand (`Recording.commit`): a guest's report may be archived by then. A reader that still accepts an older text names
