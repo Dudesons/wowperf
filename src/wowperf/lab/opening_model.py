@@ -5,6 +5,7 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 
 from wowperf.domain.base import Frozen
+from wowperf.domain.chance import DEALS
 from wowperf.lab.base_measures import ABILITY_DEATHS, ABILITY_ROWS
 from wowperf.lab.cooldown_moments import COVERED
 from wowperf.lab.figures import Spread
@@ -12,7 +13,6 @@ from wowperf.lab.glossary import NO_GLOSSARY, Glossary
 from wowperf.lab.measures import (
     BEST,
     CHANCE_PERCENT,
-    DEALS,
     NightMeasures,
     Reading,
     Unread,

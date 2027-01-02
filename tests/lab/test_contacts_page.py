@@ -18,6 +18,7 @@ from tests.lab.openings import FIRST, LIVE, measures, night_html, reading
 from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
 from tests.lab.test_night_model import night_rows
 from tests.lab.test_night_page import BADGES, ENGLISH, rich_rows, tip_text, visible_text
+from wowperf.domain.chance import DEALS
 from wowperf.lab.contacts import (
     APART_PERCENT,
     BAR_LEAST_MS,
@@ -37,7 +38,7 @@ from wowperf.lab.contacts import (
     Rates,
 )
 from wowperf.lab.contacts_model import build_contacts
-from wowperf.lab.measures import CHANCE_PERCENT, DEALS
+from wowperf.lab.measures import CHANCE_PERCENT
 from wowperf.lab.night_model import KeyFigures
 from wowperf.lab.opening_model import Opening, build_opening
 from wowperf.lab.spell_facts import SpellFacts
