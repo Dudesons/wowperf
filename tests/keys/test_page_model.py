@@ -493,3 +493,24 @@ def test_a_share_is_a_percentage() -> None:
     assert [share_text(one) for one in (0.934, 1.0, 0.0, 0.0042, 0.0097, 0.0004)] == [
         "93,4 %", "100 %", "0 %", "0,4 %", "1 %", "< 0,1 %"
     ]
+
+
+@pytest.mark.parametrize(
+    ("fields", "key"),
+    [
+        ({"family": "buff", "ability_id": 195181}, "buff.195181"),
+        ({"family": "key", "ability_id": None, "measure": "party deaths"}, "key.party_deaths"),
+        ({"family": "trash", "ability_id": None, "measure": "Auto Attack"}, "trash.auto_attack"),
+    ],
+)
+def test_a_measure_has_a_name_a_note_can_write(fields: dict[str, Any], key: str) -> None:
+    page = build_page(rows([a_key(1)], [a_measure(1, **fields)]))
+
+    family = next(one for one in page.families if one.name == fields["family"])
+    assert key in [one.key for one in (*family.leaning, *family.others)]
+
+
+def test_a_mark_keeps_its_gap_to_the_median_of_the_sample() -> None:
+    strip = six(3, 7, 6, 6, 6, 6).families[0].others[0].strips["level"]
+
+    assert [one.gap for one in strip.marks] == [-3, 1, 0, 0, 0, 0]

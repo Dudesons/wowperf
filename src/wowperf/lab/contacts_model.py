@@ -5,6 +5,7 @@ import math
 from collections.abc import Mapping, Sequence
 
 from wowperf.domain.base import Frozen
+from wowperf.domain.chance import DEALS
 from wowperf.lab.contacts import (
     APART_PERCENT,
     BAR_LEAST_MS,
@@ -41,7 +42,7 @@ from wowperf.lab.figures import (
     tenths_text,
     thousands_text,
 )
-from wowperf.lab.measures import CHANCE_PERCENT, DEALS
+from wowperf.lab.measures import CHANCE_PERCENT
 
 LABELLED_BARS = (3, 6)
 """One bar in three has its clock written under it, or one in six on a long phase."""

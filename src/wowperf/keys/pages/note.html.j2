@@ -1,0 +1,32 @@
+{# The note a page opens on: its points in order, the measure that follows each, and what it became. #}
+{% import "kit.html.j2" as kit with context %}
+{% macro prose(pieces, opening) %}{% for piece in pieces %}{% if piece.key %}<span class="q" tabindex="0" data-tip="{{ kit.tip_id(piece.key, piece.side or opening.tips[piece.key]) }}">{{ piece.text }}</span>{% else %}{{ piece.text }}{% endif %}{% endfor %}{% endmacro %}
+{% macro unit(family) %}{% if family in ("buff", "debuff", "stat") %}, en points,{% elif family in ("boss", "trash") %}, par minute,{% endif %}{% endmacro %}
+{% macro where(family) %}{{ {"boss": "sur les boss, par minute", "trash": "sur les packs, par minute", "buff": "part de la clé", "debuff": "part du temps des ennemis", "stat": "part de tes statistiques", "key": "sur la clé entière"}[family] }}{% endmacro %}
+{% macro change(one) %}L'écart moyen avec eux{{ unit(one.family) }} est passé de {{ one.gap_before }} à {{ one.gap_after }}. Le hasard seul le fait changer autant {{ one.chance }} fois sur 100{% endmacro %}
+{% macro outcome(one, opening) %}{% if one.outcome == "draft" %}La note est un brouillon : ce point n'est pas encore jugé.{% elif one.outcome == "too_few_before" %}Pas de verdict possible : {{ one.before or "aucune" }} clé{{ kit.s(one.before) }} comptée{{ kit.s(one.before) }} à côté des meilleurs jusqu'au {{ kit.day(opening.day) }}, il en faut {{ judged_keys }}. Une clé jouée à plus d'un niveau de leur échantillon n'est pas comptée.{% elif one.outcome == "waiting" %}<b>{{ one.after }} clé{{ kit.s(one.after) }} sur {{ judged_keys }}</b> depuis la note. Le verdict tombera une seule fois, à la {{ judged_keys }}<sup>e</sup>.{% elif one.outcome == "better" %}<b class="vd better">Mieux.</b> {{ change(one) }} au plus.{% elif one.outcome == "worse" %}<b class="vd worse">Moins bien.</b> {{ change(one) }} au plus.{% elif one.outcome == "passed" %}<b class="vd">Pas net.</b> {{ change(one) }} au plus, mais te voilà de l'autre côté d'eux, ni nettement plus près ni nettement plus loin.{% else %}<b class="vd">Pas net.</b> {{ change(one) }} : ça ne dit pas que rien n'a changé.{% endif %}{% endmacro %}
+{% macro section(opening) %}
+<section class="band" id="note">
+<div class="wrap">
+<h2>{{ opening.headline }}</h2>
+<p class="note">La note du {{ kit.day(opening.day) }}{% if opening.is_draft %}, <b>brouillon</b> : pas encore validée{% endif %}.</p>
+<p class="lede">{{ prose(opening.summary, opening) }}</p>
+{% if opening.points %}
+<ol class="work">
+{% for point in opening.points %}
+<li class="card"><h3>{{ point.title }}</h3>
+<p>{{ prose(point.why, opening) }}</p>
+{% if point.followed %}
+{% set one = point.followed %}
+<p class="note">Mesure suivie : <b>{{ kit.measure(one.name) }}</b>, {{ where(one.family) }} {{ kit.badge(one.confidence) }} · toi <span class="q" tabindex="0" data-tip="{{ kit.tip_id(one.key, one.tip) }}">{{ one.ours }}</span>{% if one.theirs %}, les meilleurs {{ one.theirs }}{% endif %}</p>
+<p>{{ outcome(one, opening) }}{% if one.chance %} {{ kit.badge("derived") }}{% endif %}</p>
+{% else %}
+<p class="note">Aucune mesure ne suit ce point : rien ne dira s'il a bougé.</p>
+{% endif %}
+</li>
+{% endfor %}
+</ol>
+{% endif %}
+</div>
+</section>
+{% endmacro %}

@@ -103,7 +103,7 @@ What a plan settled against its design is in the design, under "What its plans s
 | Design | What it decides | Status | By |
 | --- | --- | --- | --- |
 | [`character-command`](2026-10-14-character-command-design.md) | `wowperf character`: one recent high key per dungeon for one spec, and a page of what repeats across them. | `amended` | [`mplus-opening`](2026-12-24-mplus-opening-design.md) §4.3 |
-| [`mplus-keys-base`](2026-12-30-mplus-keys-base-design.md) | `wowperf keys`: a base of its own for a player's Mythic+ keys and a guest's, set beside players of their level and the best at the same key. | `in force` | slices 1 and 2 are built, and slice 3 but for its note |
+| [`mplus-keys-base`](2026-12-30-mplus-keys-base-design.md) | `wowperf keys`: a base of its own for a player's Mythic+ keys and a guest's, set beside players of their level and the best at the same key. | `in force` | slices 1 to 3 are built, the note of the page (§8.1) included |
 
 ## Zones and bosses
 

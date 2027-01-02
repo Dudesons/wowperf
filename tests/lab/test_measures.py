@@ -5,10 +5,10 @@ import random
 
 import pytest
 
+from wowperf.domain.chance import DEALS
 from wowperf.lab.figures import Badge
 from wowperf.lab.measures import (
     CHANCE_PERCENT,
-    DEALS,
     MEDIANS,
     Better,
     Judgement,
@@ -17,7 +17,6 @@ from wowperf.lab.measures import (
     PullKey,
     Unit,
     Verdict,
-    deals,
     is_luck,
     judge,
     pooled,
@@ -218,18 +217,6 @@ def test_with_nothing_changed_a_phase_few_pulls_reached_is_rarely_given_a_verdic
         verdicts += found is not None and found.verdict is not Verdict.UNCLEAR
 
     assert verdicts <= 20
-
-
-def test_the_pulls_are_dealt_the_same_way_on_every_run_of_the_lab() -> None:
-    """One database gives one page. Within a run the deals are kept, so they are dropped here
-    between the two."""
-    dealt = deals(3, 5)
-    deals.cache_clear()
-
-    assert deals(3, 5) == dealt
-    assert len(dealt) == DEALS
-    assert {(len(before), len(now)) for before, now in dealt} == {(3, 5)}
-    assert {tuple(sorted(before + now)) for before, now in dealt} == {tuple(range(8))}
 
 
 @pytest.mark.parametrize(

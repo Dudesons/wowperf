@@ -43,10 +43,12 @@ class Note(Frozen):
 
 
 class Piece(Frozen):
-    """A stretch of a note's prose: words, or the figure of the measure `key` names."""
+    """A stretch of a note's prose: words, or the figure of the measure `key` names, which is our
+    own where `side` is None."""
 
     text: str
     key: str | None = None
+    side: str | None = None
 
 
 class NoteGrammar(Frozen):
@@ -257,7 +259,7 @@ def pieces(text: str, figures: Figures, grammar: NoteGrammar) -> tuple[Piece, ..
         if figure is None:
             raise NoteError(f"{named[0]} has no figure {_side(grammar, named[2])}")
         found.append(Piece(text=text[end : named.start()]))
-        found.append(Piece(text=figure, key=named[1]))
+        found.append(Piece(text=figure, key=named[1], side=named[2]))
         end = named.end()
     found.append(Piece(text=text[end:]))
     return tuple(piece for piece in found if piece.text)

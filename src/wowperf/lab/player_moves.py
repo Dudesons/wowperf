@@ -5,11 +5,11 @@ from collections.abc import Collection, Mapping
 from typing import NamedTuple
 
 from wowperf.domain.base import Frozen
+from wowperf.domain.chance import DEALS
 from wowperf.lab import player_notes
 from wowperf.lab.cycle_model import KEPT_UP
 from wowperf.lab.measures import (
     CHANCE_PERCENT,
-    DEALS,
     Better,
     Judgement,
     Reading,

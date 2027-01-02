@@ -11,11 +11,10 @@ from itertools import accumulate
 from typing import NamedTuple
 
 from wowperf.domain.base import Frozen
+from wowperf.domain.chance import DEALS, SEED, deals
 from wowperf.lab.figures import Badge
 from wowperf.lab.kill_cut import Cut, cut_at
 from wowperf.lab.measures import (
-    DEALS,
-    SEED,
     Better,
     Judgement,
     Measure,
@@ -24,7 +23,6 @@ from wowperf.lab.measures import (
     PullKey,
     Unit,
     Verdict,
-    deals,
     is_luck,
     judge,
     pooled,

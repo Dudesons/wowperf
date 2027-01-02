@@ -163,6 +163,48 @@ def test_a_stop_after_the_base_is_finished_by_the_same_removal(
     assert_gone(files, path, base)
 
 
+def test_a_guest_s_notes_go_before_their_name_and_nobody_else_s(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    people = (OURS, GUEST)
+    files, path, base = kept(tmp_path, people)
+    theirs, ours = tmp_path / "notes" / "theirs", tmp_path / "notes" / "ours"
+    for folder in (theirs, ours):
+        folder.mkdir(parents=True)
+        (folder / "47-blood-2027-01-02.toml").write_text("", encoding="utf-8")
+        (folder / "badly named.toml").write_text("", encoding="utf-8")
+
+    def go() -> None:
+        remove(
+            path, path.with_name("samples.json"), base, files,
+            leaving(read_people(path), (), THEM), theirs,
+        )
+
+    with monkeypatch.context() as broken:
+        broken.setattr(purge, "write_people", stop)
+        with pytest.raises(OSError, match="full"):
+            go()
+    assert not theirs.exists()
+    go()
+
+    assert read_people(path) == (OURS,)
+    assert len(list(ours.iterdir())) == 2
+
+
+def test_what_is_no_note_in_a_guest_s_folder_stays(tmp_path: Path) -> None:
+    files, path, base = kept(tmp_path, (OURS, GUEST))
+    folder = tmp_path / "notes"
+    folder.mkdir()
+    for name in ("47-blood-2027-01-02.toml", "kept.txt"):
+        (folder / name).write_text("", encoding="utf-8")
+
+    remove(
+        path, path.with_name("samples.json"), base, files, leaving((OURS, GUEST), (), THEM), folder
+    )
+
+    assert [one.name for one in folder.iterdir()] == ["kept.txt"]
+
+
 @pytest.mark.parametrize("refusal", ["another version", "held elsewhere"])
 def test_a_base_that_is_refused_is_said_by_its_path_and_nothing_is_removed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, refusal: str

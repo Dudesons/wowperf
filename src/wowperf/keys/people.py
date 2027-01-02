@@ -30,6 +30,12 @@ def same_character(region: str, realm: str, name: str, ref: CharacterRef) -> boo
     return (region, realm, name.casefold()) == (ref.region, ref.realm, ref.name.casefold())
 
 
+def file_stem(ref: CharacterRef) -> str:
+    """What names the files and folders about one character, however the address writes the
+    capitals of their name."""
+    return f"{ref.region}-{ref.realm}-{ref.name.casefold()}"
+
+
 class Person(NamedTuple):
     """One character followed, and their keys by the zone they were ranked in."""
 

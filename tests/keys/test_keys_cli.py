@@ -615,6 +615,25 @@ def test_a_guest_is_counted_then_removed(api: KeysApi) -> None:
     assert [one.name for one in read_people(Path("keys-data/people.toml"))] == ["Emberkin"]
 
 
+def test_a_guest_s_notes_are_counted_then_removed_with_them(api: KeysApi) -> None:
+    keys("add", GUEST_URL, "--guest", "--level", "15")
+    folder = Path("keys-data/notes/eu-argent-dawn-stonewake")
+    folder.mkdir(parents=True)
+    for name in ("47-blood-2027-01-02.toml", "47-blood-2027-02-02.toml", "mine.txt"):
+        (folder / name).write_text("", encoding="utf-8")
+
+    samples = keys("purge", "--character", GUEST_URL, "--references")
+    counted = keys("purge", "--character", GUEST_URL)
+    assert "note" not in samples.output
+    assert "; 2 notes to remove\n" in counted.stdout
+    assert len(list(folder.iterdir())) == 3
+
+    removed = keys("purge", "--character", GUEST_URL, "--yes")
+
+    assert "; 2 notes removed\n" in removed.stdout
+    assert f"{folder} is not empty and stays" in removed.stdout
+
+
 @pytest.mark.parametrize(
     ("arguments", "said"),
     [

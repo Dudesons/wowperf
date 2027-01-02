@@ -8,6 +8,9 @@ from pathlib import Path
 from wowperf.keys.people import KeyId
 from wowperf.storage.files import DamagedRawFile, RawFiles
 
+RAW = "raw"
+"""The directory of the raw answers, beside the base."""
+
 COMPLETED_BY = (
     "`wowperf keys add` for its character, with `--level N` where the key is no longer among their "
     "highest, asks Warcraft Logs for what is missing; so does `wowperf keys references` for a key "

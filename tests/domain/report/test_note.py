@@ -144,7 +144,7 @@ def test_prose_is_cut_at_its_figures_each_from_its_own_side() -> None:
         Piece(text="The key took "),
         Piece(text="31:04", key="key.time"),
         Piece(text=", against "),
-        Piece(text="27:40", key="key.time"),
+        Piece(text="27:40", key="key.time", side="median"),
         Piece(text="."),
     )
 

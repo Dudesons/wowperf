@@ -8,6 +8,7 @@ import math
 import os
 import sys
 import time
+from collections import Counter
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
@@ -167,13 +168,24 @@ from wowperf.keys.alone import alone
 from wowperf.keys.chosen import choose_keys
 from wowperf.keys.draw import starts
 from wowperf.keys.fetch import FIRST_KEY_CEILING, LIST_POINTS, after_the_reserve, fetch_keys
+from wowperf.keys.followed import NoteOpening, opening_of
 from wowperf.keys.load import LoadSummary as KeysLoaded
 from wowperf.keys.load import classes_played, keys_in_base, keys_to_load, load_keys
+from wowperf.keys.notes import latest_note, notes_folder, parse_keys_note
 from wowperf.keys.page_model import KINDS, Standing
 from wowperf.keys.page_model import build_page as build_keys_page
 from wowperf.keys.page_rows import page_rows_of
 from wowperf.keys.pages.render import render_keys_page
-from wowperf.keys.people import KeyId, Kind, Person, keep, read_people, with_key, write_people
+from wowperf.keys.people import (
+    KeyId,
+    Kind,
+    Person,
+    file_stem,
+    keep,
+    read_people,
+    with_key,
+    write_people,
+)
 from wowperf.keys.purge import (
     Leaving,
     dropping,
@@ -183,6 +195,7 @@ from wowperf.keys.purge import (
     remove,
 )
 from wowperf.keys.raw import COMPLETED_BY, is_fetched, key_files
+from wowperf.keys.raw import RAW as KEYS_RAW
 from wowperf.keys.raw import keys_held as keys_in
 from wowperf.keys.references import (
     BOARD_POINTS,
@@ -331,7 +344,6 @@ DEFAULT_LAB_DIR = Path("lab-data")
 LAB_DATABASE = "lab.duckdb"
 DEFAULT_KEYS_DIR = Path("keys-data")
 KEYS_DATABASE = "keys.duckdb"
-KEYS_RAW_SUBDIR = "raw"
 KEYS_PEOPLE = "people.toml"
 KEYS_SAMPLES = "samples.json"
 DEFAULT_KEYS_OUT = Path("out") / "keys"
@@ -1849,6 +1861,14 @@ class RunAnalysis(NamedTuple):
     roles: Roles
 
 
+def _text_of_note(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as error:
+        # UnicodeDecodeError's own message never names the file it came from.
+        raise ValueError(f"{path}: {error}") from error
+
+
 def _read_note(
     path: Path | None, parse: Callable[[str, str], Note] = parse_run_note
 ) -> Note | None:
@@ -1858,14 +1878,7 @@ def _read_note(
     another. Read before anything is fetched: a typo in the path must cost
     nothing, and must never quietly produce a report that opens on no note.
     """
-    if path is None:
-        return None
-    try:
-        text = path.read_text(encoding="utf-8-sig")
-    except UnicodeDecodeError as error:
-        # UnicodeDecodeError's own message never names the file it came from.
-        raise ValueError(f"{path}: {error}") from error
-    return parse(str(path), text)
+    return None if path is None else parse(str(path), _text_of_note(path))
 
 
 def analyse_run(
@@ -5576,7 +5589,7 @@ def _keys_held(data_dir: Path) -> _KeysHeld:
     people_file, samples_file = data_dir / KEYS_PEOPLE, data_dir / KEYS_SAMPLES
     return _KeysHeld(
         people_file, samples_file, data_dir / KEYS_DATABASE,
-        key_files(data_dir / KEYS_RAW_SUBDIR), read_people(people_file),
+        key_files(data_dir / KEYS_RAW), read_people(people_file),
         read_samples(samples_file),
     )
 
@@ -6081,7 +6094,20 @@ def keys_query(
 def _keys_page_path(out: Path, ref: CharacterRef) -> Path:
     """Where the page of a character's keys goes under `out`, however the address writes the
     capitals of their name."""
-    return out / f"{ref.region}-{ref.realm}-{ref.name.casefold()}.html"
+    return out / f"{file_stem(ref)}.html"
+
+
+def _note_in_words(opening: NoteOpening) -> str:
+    """A note's status, and how many of its points stand at each outcome."""
+    if opening.is_draft:
+        return "a draft: its points are not judged"
+    found = Counter(
+        "without a measure" if one.followed is None
+        else one.followed.outcome.value.replace("_", " ")
+        for one in opening.points
+    )
+    counted = ", ".join(f"{count} {why}" for why, count in found.items())
+    return f"validated: {counted or 'no point'}"
 
 
 @keys_app.command("page")
@@ -6102,20 +6128,27 @@ def keys_page(
     ),
 ) -> None:
     """Write one character's page, in French: each of their keys beside their two samples, for
-    every measure of the comparison, in the order they were played. Names no other player. Offline.
-    """
+    every measure of the comparison, in the order they were played. It opens on their latest note,
+    under `notes/`, and judges each of its points once. Names no other player. Offline."""
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
 
     try:
         ref = parse_character_url(url)
-        page = build_keys_page(page_rows_of(
+        rows = page_rows_of(
             data_dir / KEYS_DATABASE, ref, zone if zone is not None else ref.zone_id, spec
-        ))
+        )
+        page = build_keys_page(rows)
+        folder = notes_folder(data_dir, ref)
+        named = latest_note(folder, rows.zone_id, rows.spec)
+        opening = None
+        if named is not None:
+            note = parse_keys_note(str(named.path), _text_of_note(named.path))
+            opening = opening_of(str(named.path), page, note, named.day)
         path = _keys_page_path(out, ref)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(render_keys_page(page), encoding="utf-8", newline="\n")
+        path.write_text(render_keys_page(page, opening), encoding="utf-8", newline="\n")
     except (ValueError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
@@ -6129,6 +6162,11 @@ def keys_page(
             f"{read[Standing.COMPARED]} of {quantity(len(page.keys), 'key', 'keys')} read beside "
             f"the sample `{kind}`{others}"
         )
+    if named is None or opening is None:
+        would_be = folder / f"{rows.zone_id}-{rows.spec.casefold()}-<day>.toml"
+        typer.echo(f"Opens on no note: one would be {would_be}")
+    else:
+        typer.echo(f"Opens on {named.path}, {_note_in_words(opening)}")
     typer.echo(f"Wrote {path}")
 
 
@@ -6151,8 +6189,8 @@ def keys_purge(
     ),
     data_dir: Path = typer.Option(DEFAULT_KEYS_DIR, help="Where the keys and the base live"),
 ) -> None:
-    """Remove a guest, their name, their keys and their samples, or the samples alone. A key
-    somebody else needs stays, and so does a page already written. Offline."""
+    """Remove a guest, their name, their keys, their samples and the notes on them, or the samples
+    alone. A key somebody else needs stays, and so does a page already written. Offline."""
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
@@ -6173,8 +6211,10 @@ def keys_purge(
         elif ref is not None:
             gone = leaving(kept.people, kept.samples, ref)
         held = on_disk(kept.files, gone.keys)
+        notes = None if ref is None or references else notes_folder(data_dir, ref)
+        noted = 0 if notes is None else len(list(notes.glob("*.toml")))
         if yes:
-            remove(kept.people_file, kept.samples_file, kept.database, kept.files, gone)
+            remove(kept.people_file, kept.samples_file, kept.database, kept.files, gone, notes)
     except (ValueError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
@@ -6182,6 +6222,7 @@ def keys_purge(
     shared = f"{len(gone.shared)} kept for another reason too"
     partly = held != len(gone.keys)
     samples = quantity(gone.samples_gone, "sample", "samples")
+    about = quantity(noted, "note", "notes")
     # A page names no player of a sample: only a guest's removal leaves one that is about them.
     page = None if ref is None or references else (
         f"No page is removed: one that `wowperf keys page` wrote of {gone.who} stays until you "
@@ -6190,11 +6231,15 @@ def keys_purge(
     if yes:
         on_it = f", {held} of them on disk" if partly else ""
         too = f"; {samples} removed" if gone.samples_gone else ""
+        too += f"; {about} removed" if noted else ""
         typer.echo(f"{gone.who}: {keys} removed{on_it}, {shared}{too}")
+        if notes is not None and notes.exists():
+            typer.echo(f"{notes} is not empty and stays: what it holds beside the notes is yours")
         if page is not None:
             typer.echo(page)
         return
     too = f"; {samples} to remove" if gone.samples_gone else ""
+    too += f"; {about} to remove" if noted else ""
     typer.echo(f"{gone.who}: {keys} to remove, {shared}{too}")
     if partly:
         typer.echo(

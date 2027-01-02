@@ -231,7 +231,7 @@ def test_a_first_night_has_no_night_before_to_quote(tmp_path: Path) -> None:
 def test_prose_is_cut_at_its_figures_and_each_keeps_its_measure() -> None:
     assert pieces("{eggs.lost.2} perdus, contre {death.1.900:kills}.", READINGS) == (
         Piece(text="16,8 %", key="eggs.lost.2"), Piece(text=" perdus, contre "),
-        Piece(text="0,8", key="death.1.900"), Piece(text="."),
+        Piece(text="0,8", key="death.1.900", side="kills"), Piece(text="."),
     )
     assert pieces("Le raid se resserre.", READINGS) == (Piece(text="Le raid se resserre."),)
 

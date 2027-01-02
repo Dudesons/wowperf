@@ -2,29 +2,21 @@
 # ABOUTME: Pure: every measure of the lab, a mechanic's included, is judged by this one rule.
 
 import math
-import random
 from collections.abc import Mapping, Sequence
 from enum import StrEnum
-from functools import lru_cache
 from statistics import median
 from typing import NamedTuple
 
 from wowperf.domain.base import Frozen
+from wowperf.domain.chance import DEALS, as_large
 from wowperf.lab.figures import Badge, clock, per_second_text, percent_text
 from wowperf.lab.nights import Night
 
 PullKey = tuple[str, int]
 """A pull, by its report's code and its fight id."""
 
-DEALS = 2_000
-"""How many times the two nights' pulls are dealt to them at random (design
-`2026-12-22-lab-any-boss-design.md` section 7)."""
-
 CHANCE_PERCENT = 10
 """A gap is luck when more than this share of the deals make one as large."""
-
-SEED = 20_261_222
-"""The deals' seed, fixed so that the same database gives the same page."""
 
 
 class Unit(StrEnum):
@@ -145,23 +137,9 @@ class Judgement(NamedTuple):
     chance: int
 
 
-@lru_cache(maxsize=64)
-def deals(before: int, now: int) -> tuple[tuple[tuple[int, ...], tuple[int, ...]], ...]:
-    """`DEALS` ways to deal `before + now` pulls, by index, to a night of `before` pulls and
-    one of `now`. Measures that have as many values on each night are judged on the same
-    deals."""
-    source = random.Random(SEED)
-    pulls = range(before + now)
-    dealt = []
-    for _ in range(DEALS):
-        order = source.sample(pulls, len(pulls))
-        dealt.append((tuple(order[:before]), tuple(order[before:])))
-    return tuple(dealt)
-
-
-def is_luck(as_large: int) -> bool:
-    """Whether luck explains a gap, `as_large` of the deals making one as large."""
-    return 100 * as_large > CHANCE_PERCENT * DEALS
+def is_luck(large: int) -> bool:
+    """Whether luck explains a gap, `large` of the deals making one as large."""
+    return 100 * large > CHANCE_PERCENT * DEALS
 
 
 def _parts_of(measure: Measure, pulls: Sequence[PullKey]) -> list[Part]:
@@ -185,17 +163,18 @@ def judge(
     if not earlier or not later:
         return None
 
-    def gap(first: Sequence[Part], second: Sequence[Part]) -> float:
-        return _figure(measure.unit, second) - _figure(measure.unit, first)
-
-    real = gap(earlier, later)
     parts = [*earlier, *later]
-    as_large = 0
-    for first, second in deals(len(earlier), len(later)):
-        found = abs(gap([parts[i] for i in first], [parts[i] for i in second]))
-        as_large += found > abs(real) or math.isclose(found, abs(real), abs_tol=1e-9)
-    chance = math.ceil(100 * as_large / DEALS)
-    if is_luck(as_large):
+
+    def gap(first: Sequence[int], second: Sequence[int]) -> float:
+        return (
+            _figure(measure.unit, [parts[i] for i in second])
+            - _figure(measure.unit, [parts[i] for i in first])
+        )
+
+    real = gap(range(len(earlier)), range(len(earlier), len(parts)))
+    large = as_large(gap, len(earlier), len(later))
+    chance = math.ceil(100 * large / DEALS)
+    if is_luck(large):
         return Judgement(Verdict.UNCLEAR, chance)
     if measure.better is Better.NEITHER:
         return Judgement(Verdict.MORE if real > 0 else Verdict.LESS, chance)

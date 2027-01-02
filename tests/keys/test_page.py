@@ -19,6 +19,9 @@ from tests.keys.drawn import (
     words_of,
 )
 from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
+from wowperf.domain.findings import Confidence
+from wowperf.domain.report.note import Note, NoteStatus, WorkPoint
+from wowperf.keys.followed import Followed, NoteOpening, Outcome, Point, opening_of
 from wowperf.keys.page_model import (
     KINDS,
     STREAMS,
@@ -249,3 +252,114 @@ def test_the_rows_of_every_bucket_are_drawn_with_their_tooltips(
     assert names, "a bucket with no measure would pass vacuously"
     for name in names:
         assert page.count(f'data-tip="{name}"') == page.count(f'id="{name}"') == 1, name
+
+
+FAMILY_MEASURES = ("boss.100", "buff.102", "debuff.105", "stat.haste", "key.item_level")
+
+
+def outcome(**fields: Any) -> Followed:
+    return Followed(**{
+        "name": "Blood Boil", "key": "boss.100", "family": "boss",
+        "confidence": Confidence.DERIVED, "ours": "1", "theirs": "6", "tip": "best",
+        "outcome": Outcome.WAITING, "before": 8, "after": 1, **fields,
+    })
+
+
+def noted(model: KeysPage, *work: WorkPoint, status: NoteStatus = NoteStatus.VALIDATED) -> str:
+    note = Note(
+        status=status, headline="Tenir <le> rythme",
+        summary="Tu lances {boss.100} fois, eux {boss.100:best}.", work=work,
+    )
+    return render_keys_page(model, opening_of("n", model, note, date(2026, 12, 31)))
+
+
+def test_the_page_opens_on_its_note_and_keeps_the_rules_of_every_page(model: KeysPage) -> None:
+    html = noted(model, *(
+        WorkPoint(title=f"Point {key}", why="Le reste.", measure=key) for key in FAMILY_MEASURES
+    ), WorkPoint(title="Sans mesure", why="Rien."))
+
+    assert_self_contained(html)
+    assert_every_tooltip_is_named(html)
+    assert html.index('id="note"') < html.index('id="cles"')
+    assert "<le>" not in html
+    said = unescape(text_of(html))
+    assert "Tenir <le> rythme La note du 31/12. Tu lances 1 fois, eux 6 ." in said
+    assert "Point key.item_level Le reste. Mesure suivie : Niveau d'objet , sur la clé" in said
+    assert said.count("Mesure suivie : ") == len(FAMILY_MEASURES)
+    assert "Aucune mesure ne suit ce point : rien ne dira s'il a bougé." in said
+    assert "que sur les points d'une note validée qu'une mesure suit, et une seule fois" in said
+    assert "Un point de la note." in said and "2 000 fois" in said
+
+
+def test_a_page_without_a_note_says_nothing_of_one(page: str) -> None:
+    said = text_of(page)
+
+    assert 'id="note"' not in page
+    assert "et elle ne dit pas si tu progresses." in said
+    assert "la note" not in said
+
+
+def test_a_draft_says_so(model: KeysPage) -> None:
+    said = text_of(noted(
+        model, WorkPoint(title="T", why="W", measure="boss.100"), status=NoteStatus.DRAFT
+    ))
+
+    assert "La note du 31/12, brouillon : pas encore validée." in said
+    assert "La note est un brouillon : ce point n'est pas encore jugé." in said
+
+
+@pytest.mark.parametrize(
+    ("fields", "sentence"),
+    [
+        ({}, "1 clé sur 8 depuis la note. Le verdict tombera une seule fois, à la 8 e ."),
+        ({"after": 0}, "0 clé sur 8 depuis la note."),
+        ({"outcome": Outcome.TOO_FEW_BEFORE, "before": 0},
+         "Pas de verdict possible : aucune clé comptée à côté des meilleurs jusqu'au 31/12, il en "
+         "faut 8."),
+        ({"outcome": Outcome.TOO_FEW_BEFORE, "before": 7},
+         "Pas de verdict possible : 7 clés comptées à côté"),
+        ({"outcome": Outcome.BETTER, "gap_before": "−3", "gap_after": "−1", "chance": 1},
+         "Mieux. L'écart moyen avec eux, par minute, est passé de −3 à −1. Le hasard seul le fait "
+         "changer autant 1 fois sur 100 au plus. dérivé"),
+        ({"outcome": Outcome.WORSE, "family": "buff", "gap_before": "−1", "gap_after": "−3",
+          "chance": 5},
+         "Moins bien. L'écart moyen avec eux, en points, est passé de −1 à −3. Le hasard seul le "
+         "fait changer autant 5 fois sur 100 au plus. dérivé"),
+        ({"outcome": Outcome.UNCLEAR, "family": "key", "gap_before": "−1", "gap_after": "−2",
+          "chance": 40},
+         "Pas net. L'écart moyen avec eux est passé de −1 à −2. Le hasard seul le fait changer "
+         "autant 40 fois sur 100 : ça ne dit pas que rien n'a changé. dérivé"),
+        ({"outcome": Outcome.PASSED, "gap_before": "−3", "gap_after": "3", "chance": 1},
+         "Pas net. L'écart moyen avec eux, par minute, est passé de −3 à 3. Le hasard seul le fait "
+         "changer autant 1 fois sur 100 au plus, mais te voilà de l'autre côté d'eux, ni nettement "
+         "plus près ni nettement plus loin. dérivé"),
+    ],
+)
+def test_each_outcome_has_words_of_its_own(
+    model: KeysPage, fields: dict[str, Any], sentence: str
+) -> None:
+    opening = NoteOpening(
+        day=date(2026, 12, 31), is_draft=False, headline="H", summary=(), tips={},
+        points=(Point(title="T", why=(), followed=outcome(**fields)),),
+    )
+
+    assert sentence in text_of(render_keys_page(model, opening))
+
+
+def test_a_figure_a_note_names_opens_the_keys_of_its_own_sample() -> None:
+    numbers = range(1, 7)
+    both = build_page(rows(
+        [a_key(number) for number in numbers],
+        [a_measure(number, kind=kind, their_median=median)
+         for number in numbers for kind, median in (("level", 5.5), ("best", 6.0))],
+        [the_sample(), the_sample(kind="best")],
+    ))
+
+    html = noted(both, WorkPoint(
+        title="T", why="{boss.100}, {boss.100:level}, {boss.100:best}", measure="boss.100"
+    ))
+
+    section = html[html.index('<ol class="work">'):html.index('id="cles"')]
+    assert re.findall(r'data-tip="tip-boss\.100-(\w+)">([^<]+)<', section) == [
+        ("best", "5"), ("level", "5,5"), ("best", "6"), ("best", "5"),
+    ]

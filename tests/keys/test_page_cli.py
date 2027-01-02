@@ -88,6 +88,72 @@ def test_what_cannot_be_read_is_refused_and_no_page_is_written(
     assert not (folder / "out").exists()
 
 
+NOTE = """
+status = "{status}"
+headline = "Tenir le rythme"
+summary = "Tu lances {{boss.100}} fois par minute."
+[[work]]
+title = "Garder Arcane Blast"
+why = "Eux : {{boss.100:level}}."
+measure = "boss.100"
+"""
+
+
+def a_note(name: str = "47-arcane-2027-01-02.toml", text: str = NOTE) -> Path:
+    path = Path("keys-data") / "notes" / "eu-argent-dawn-emberkin" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text.format(status="validated"), encoding="utf-8")
+    return path
+
+
+def test_the_page_opens_on_the_latest_note_and_says_which(folder: Path) -> None:
+    a_note("47-arcane-2026-12-01.toml", "not read at all")
+    path = a_note()
+
+    done = page(CHARACTER)
+
+    assert done.exit_code == 0, done.output
+    assert f"Opens on {path}, validated: 1 too few before\n" in done.stdout
+    html = (folder / "out" / "keys" / "eu-argent-dawn-emberkin.html").read_text(encoding="utf-8")
+    assert "Tenir le rythme" in html
+
+
+def test_a_page_without_a_note_says_where_one_would_be(folder: Path) -> None:
+    done = page(CHARACTER)
+
+    where = Path("keys-data") / "notes" / "eu-argent-dawn-emberkin"
+    assert f"Opens on no note: one would be {where / '47-arcane-<day>.toml'}\n" in done.stdout
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "said"),
+    [
+        ("47-arcane.toml", NOTE, "a note is named <zone>-<specialisation>-"),
+        ("47-arcane-2027-01-02.toml", "status =", "is not valid TOML"),
+        ("47-arcane-2027-01-02.toml", NOTE.replace("boss.100:", "boss.1:"), "names no measure"),
+    ],
+)
+def test_a_note_that_cannot_be_read_is_refused_by_its_path_and_no_page_is_written(
+    folder: Path, name: str, text: str, said: str
+) -> None:
+    path = a_note(name, text)
+
+    done = page(CHARACTER)
+
+    assert done.exit_code == 1
+    assert said in done.stderr and str(path) in done.stderr
+    assert not (folder / "out").exists()
+
+
+def test_a_missing_base_that_raw_answers_can_fill_is_said_to_need_a_load(folder: Path) -> None:
+    (folder / "keys-data" / "keys.duckdb").unlink()
+
+    beside_answers, nowhere = page(CHARACTER), page(CHARACTER, "--data-dir", "elsewhere")
+
+    assert "`wowperf keys load` fills one from the raw answers beside it" in beside_answers.stderr
+    assert "`wowperf keys add <character-url>` makes one" in nowhere.stderr
+
+
 def test_a_base_that_cannot_be_read_is_named_and_no_page_is_written(folder: Path) -> None:
     base = Path("keys-data") / "keys.duckdb"
     con = open_base(base)

@@ -118,10 +118,12 @@ def on_disk(files: RawFiles, keys: Sequence[KeyId]) -> int:
 
 
 def remove(
-    people_file: Path, samples_file: Path, database: Path, files: RawFiles, gone: Leaving
+    people_file: Path, samples_file: Path, database: Path, files: RawFiles, gone: Leaving,
+    notes: Path | None = None,
 ) -> None:
-    """Remove what leaves: the base first, then the raw answers, then the samples, and last the
-    name of a guest.
+    """Remove what leaves: the base first, then the raw answers, then the samples, then the notes
+    on a guest, and last their name. `notes` is the folder of theirs: what it holds that is no
+    note stays, and the folder with it.
 
     The base goes whole or not at all, written afresh so that no byte of theirs stays in it, and
     one that cannot be opened is refused before anything is removed. The files that say what is
@@ -150,5 +152,10 @@ def remove(
         files.remove_fight(*key)
     if read_samples(samples_file) != gone.samples:
         write_samples(samples_file, gone.samples)
+    if notes is not None and notes.is_dir():
+        for note in notes.glob("*.toml"):
+            note.unlink()
+        if not any(notes.iterdir()):
+            notes.rmdir()
     if read_people(people_file) != gone.people:
         write_people(people_file, gone.people)

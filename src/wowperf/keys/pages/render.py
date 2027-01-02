@@ -8,7 +8,9 @@ from jinja2 import ChoiceLoader, Environment, FileSystemLoader, PrefixLoader, St
 
 from wowperf.adapters.render.html import BASE_DIR
 from wowperf.adapters.render.icons import icon_name, with_icon_rules
+from wowperf.domain.chance import DEALS
 from wowperf.domain.comparison.sample import MIN_SAMPLE_FOR_AGGREGATE
+from wowperf.keys.followed import CHANCE_PERCENT, JUDGED_KEYS, NoteOpening
 from wowperf.keys.page_model import LEAST_KEYS, KeysPage
 
 PAGES_DIR = Path(__file__).parent
@@ -29,10 +31,16 @@ def environment() -> Environment:
     )
     made.filters["icon_name"] = icon_name
     made.globals["least_keys"] = LEAST_KEYS
+    made.globals["deals"] = f"{DEALS:,}".replace(",", "\u202f")
+    made.globals["judged_keys"] = JUDGED_KEYS
+    made.globals["chance_percent"] = CHANCE_PERCENT
     made.globals["least_players"] = MIN_SAMPLE_FOR_AGGREGATE
     return made
 
 
-def render_keys_page(page: KeysPage) -> str:
-    """One self-contained page: one inline script, which only shows and places its tooltips."""
-    return with_icon_rules(environment().get_template("keys.html.j2").render(page=page))
+def render_keys_page(page: KeysPage, opening: NoteOpening | None = None) -> str:
+    """One self-contained page: one inline script, which only shows and places its tooltips. It
+    opens on its note where there is one."""
+    return with_icon_rules(
+        environment().get_template("keys.html.j2").render(page=page, opening=opening)
+    )

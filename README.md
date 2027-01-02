@@ -175,7 +175,7 @@ below, or at each `--level` given. A key costs about 30 points of the hourly 360
 whole is not fetched again: `--ask` says which would be fetched and keeps none, and `--max-points` caps a
 run, which the same command then goes on from, given about 52 points for a first key.
 `--guest` keeps somebody else's keys, who asked you to read them, and `keys purge --character <url> --yes`
-removes them again, but for a key kept for somebody else too, and for a page already written, which it names.
+removes them again, with the notes you wrote on them, but for a key kept for somebody else too, and for a page already written, which it names.
 
 ```bash
 uv run wowperf keys references https://www.warcraftlogs.com/character/eu/<realm>/<name>?zone=<id> --ask
@@ -195,6 +195,24 @@ uv run wowperf keys page https://www.warcraftlogs.com/character/eu/<realm>/<name
 `keys page` writes one page, in French, under `out/keys/`: each key of the character in the order they were played,
 beside the range and the median of both samples, for casts, buffs, debuffs, statistics, deaths and interrupts, with
 the talents' code most shared among the best players. It names no other player, and spends nothing.
+
+The page opens on a note, if you write one: what to work on, in order, each point followed by a measure of the page. It
+is a file, `keys-data/notes/<region>-<realm>-<name>/<zone>-<specialisation>-<year>-<month>-<day>.toml`:
+
+```toml
+status = "validated"            # or "draft", shown and not judged
+headline = "Keep the shield up"
+summary = "It is on you {buff.195181} of a key, and {buff.195181:best} for the best."
+
+[[work]]
+title = "Renew it before it ends"
+why = "It falls while you press other spells."
+measure = "buff.195181"         # boss, trash, buff or debuff, and an ability's id; or stat.haste, key.interrupts
+```
+
+A note states no figure: it names one in braces, and the page writes it. Each point is judged once, on the first eight
+keys counted beside the best and played after the day in the file's name, by whether the gap to them closed more than
+luck would close it. It takes eight such keys from before that day too.
 
 `keys purge --references` counts the samples and says whose they are, and `--yes` removes them: every one, or with
 `--character <url>` that character's, of the season the address or `--zone` names, if one does. `keys query --schema`
