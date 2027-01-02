@@ -7,8 +7,9 @@ from typing import Any
 import pytest
 
 from tests.keys.drawn import a_key, a_measure, rows, the_sample
+from wowperf.domain.chance import DEALS
 from wowperf.domain.report.note import Note, NoteError, NoteStatus, WorkPoint
-from wowperf.keys.followed import Followed, Outcome, opening_of
+from wowperf.keys.followed import CHANCE_PERCENT, Followed, Outcome, opening_of
 from wowperf.keys.page_model import KeysPage, build_page
 
 DAY = date(2026, 12, 10)
@@ -54,8 +55,17 @@ HIGH = [5.0, 5.2, 5.1, 4.9, 5.0, 5.1, 4.8, 5.2]
         ([15 - one for one in HIGH], [15 - one for one in LOW], Outcome.WORSE),
         ([15 - one for one in LOW], [15 - one for one in HIGH], Outcome.BETTER),
         (LOW, LOW[::-1], Outcome.UNCLEAR),
+        # Past the best, it is the distance that tells: six is their median.
+        ([3.0] * 8, [6.5] * 8, Outcome.BETTER),
+        ([5.0] * 8, [9.0] * 8, Outcome.WORSE),
+        ([5.9] * 8, [8.0] * 8, Outcome.WORSE),
+        (LOW, [12.1 - one for one in LOW], Outcome.PASSED),
     ],
-    ids=["closer", "further", "further above", "closer from above", "no change"],
+    ids=[
+        "closer", "further", "further above", "closer from above", "no change",
+        "past them and closer", "past them and further", "from near them to further",
+        "as far on the other side",
+    ],
 )
 def test_a_point_is_better_where_the_gap_to_the_best_closes(
     before: list[float], after: list[float], outcome: Outcome
@@ -123,6 +133,70 @@ def test_a_gap_of_shares_is_in_points() -> None:
 
     assert (found.ours, found.theirs) == ("95,5 %", "98 %")
     assert (found.gap_before, found.gap_after) == ("−4", "−1")
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "texts"),
+    [
+        (4.76, 4.84, ("−1,24", "−1,16")),
+        (4.761, 4.764, ("−1,239", "−1,236")),
+        (5.5, 6.25, ("−0,5", "0,25")),
+        (3.0, 6.0, ("−3", "0")),
+    ],
+)
+def test_two_gaps_a_clear_verdict_sets_apart_never_read_the_same(
+    before: float, after: float, texts: tuple[str, str]
+) -> None:
+    found = followed(a_page([before] * 8, [after] * 8))
+
+    assert found.outcome is Outcome.BETTER
+    assert (found.gap_before, found.gap_after) == texts
+
+
+def test_a_gap_of_shares_has_one_decimal_even_under_a_point() -> None:
+    shares = {"family": "buff", "their_median": 0.98, "their_low": 0.95, "their_high": 1.0}
+
+    found = followed(a_page([0.9306] * 8, [0.9706] * 8, **shares), measure="buff.100")
+
+    assert (found.gap_before, found.gap_after) == ("−4,9", "−0,9")
+
+
+def test_every_key_before_the_note_counts_and_not_eight_of_them() -> None:
+    page = a_page([0.0, *LOW, 2.0], HIGH)
+
+    found = followed(page)
+
+    assert (found.before, found.gap_before) == (10, "−3,37")
+
+
+def test_a_percentage_just_over_the_line_is_not_rounded_onto_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def judged(large: int) -> Followed:
+        monkeypatch.setattr("wowperf.keys.followed.as_large", lambda *_: large)
+        return followed(a_page(LOW, HIGH))
+
+    at, over = judged(DEALS * CHANCE_PERCENT // 100), judged(DEALS * CHANCE_PERCENT // 100 + 1)
+
+    assert (at.outcome, at.chance) == (Outcome.BETTER, 5)
+    assert (over.outcome, over.chance) == (Outcome.UNCLEAR, 6)
+
+
+def test_beside_both_samples_the_character_s_figure_is_the_one_beside_the_best() -> None:
+    numbers = range(3, 11)
+    page = build_page(rows(
+        [a_key(number) for number in numbers],
+        [a_measure(number, kind=kind, their_median=median, ours=ours)
+         for number in numbers for kind, median, ours in (("level", 5.5, 4.5), ("best", 6.0, 5.0))],
+        [the_sample(), the_sample(kind="best")],
+    ))
+
+    opening = opening_of("n", page, a_note(why="{boss.100}"), DAY)
+
+    [point] = opening.points
+    assert point.followed is not None
+    assert (point.followed.ours, point.followed.theirs, point.followed.tip) == ("5", "6", "best")
+    assert point.why[0].text == "5" and opening.tips["boss.100"] == "best"
 
 
 def test_the_chance_is_never_said_to_be_none() -> None:

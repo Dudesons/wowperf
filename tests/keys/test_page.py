@@ -287,7 +287,7 @@ def test_the_page_opens_on_its_note_and_keeps_the_rules_of_every_page(model: Key
     assert "Point key.item_level Le reste. Mesure suivie : Niveau d'objet , sur la clé" in said
     assert said.count("Mesure suivie : ") == len(FAMILY_MEASURES)
     assert "Aucune mesure ne suit ce point : rien ne dira s'il a bougé." in said
-    assert "Elle ne dit si tu progresses que sur les points de la note" in said
+    assert "que sur les points d'une note validée qu'une mesure suit, et une seule fois" in said
     assert "Un point de la note." in said and "2 000 fois" in said
 
 
@@ -319,16 +319,20 @@ def test_a_draft_says_so(model: KeysPage) -> None:
         ({"outcome": Outcome.TOO_FEW_BEFORE, "before": 7},
          "Pas de verdict possible : 7 clés comptées à côté"),
         ({"outcome": Outcome.BETTER, "gap_before": "−3", "gap_after": "−1", "chance": 1},
-         "Mieux. L'écart moyen avec eux est passé de −3 à −1 par minute. Le hasard seul le fait "
+         "Mieux. L'écart moyen avec eux, par minute, est passé de −3 à −1. Le hasard seul le fait "
          "changer autant 1 fois sur 100 au plus. dérivé"),
         ({"outcome": Outcome.WORSE, "family": "buff", "gap_before": "−1", "gap_after": "−3",
           "chance": 5},
-         "Moins bien. L'écart moyen avec eux est passé de −1 à −3 points. Le hasard seul le fait "
-         "changer autant 5 fois sur 100 au plus. dérivé"),
+         "Moins bien. L'écart moyen avec eux, en points, est passé de −1 à −3. Le hasard seul le "
+         "fait changer autant 5 fois sur 100 au plus. dérivé"),
         ({"outcome": Outcome.UNCLEAR, "family": "key", "gap_before": "−1", "gap_after": "−2",
           "chance": 40},
          "Pas net. L'écart moyen avec eux est passé de −1 à −2. Le hasard seul le fait changer "
          "autant 40 fois sur 100 : ça ne dit pas que rien n'a changé. dérivé"),
+        ({"outcome": Outcome.PASSED, "gap_before": "−3", "gap_after": "3", "chance": 1},
+         "Pas net. L'écart moyen avec eux, par minute, est passé de −3 à 3. Le hasard seul le fait "
+         "changer autant 1 fois sur 100 au plus, mais te voilà de l'autre côté d'eux, ni nettement "
+         "plus près ni nettement plus loin. dérivé"),
     ],
 )
 def test_each_outcome_has_words_of_its_own(
@@ -340,3 +344,22 @@ def test_each_outcome_has_words_of_its_own(
     )
 
     assert sentence in text_of(render_keys_page(model, opening))
+
+
+def test_a_figure_a_note_names_opens_the_keys_of_its_own_sample() -> None:
+    numbers = range(1, 7)
+    both = build_page(rows(
+        [a_key(number) for number in numbers],
+        [a_measure(number, kind=kind, their_median=median)
+         for number in numbers for kind, median in (("level", 5.5), ("best", 6.0))],
+        [the_sample(), the_sample(kind="best")],
+    ))
+
+    html = noted(both, WorkPoint(
+        title="T", why="{boss.100}, {boss.100:level}, {boss.100:best}", measure="boss.100"
+    ))
+
+    section = html[html.index('<ol class="work">'):html.index('id="cles"')]
+    assert re.findall(r'data-tip="tip-boss\.100-(\w+)">([^<]+)<', section) == [
+        ("best", "5"), ("level", "5,5"), ("best", "6"), ("best", "5"),
+    ]

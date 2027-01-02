@@ -528,8 +528,8 @@ The base of Mythic+ keys has its commands under `wowperf keys`:
 | `keys references` | a character's ranked keys, the score boards at the level of the best one kept, then each player's key, from the API | the raw answers, `samples.json`, then the base |
 | `keys load` | the raw answers, `people.toml` and `samples.json` | the base, whole |
 | `keys query` | the base | the answer to one `SELECT`, printed or written to a file |
-| `keys page` | the base | one character's page, in French: their note if there is one, and each of their keys beside their two samples |
-| `keys purge` | who is followed, and the samples | the base, `people.toml` and `samples.json` without a guest, or without the samples of one character, of one season or all; the keys nothing else needs are removed |
+| `keys page` | the base, and the character's note where there is one | one character's page, in French: their note if there is one, and each of their keys beside their two samples |
+| `keys purge` | who is followed, and the samples | the base, `people.toml` and `samples.json` without a guest, whose notes go too, or without the samples of one character, of one season or all; the keys nothing else needs are removed |
 
 The raid lab's commands sit under `wowperf lab`, and write their pages in French:
 

@@ -111,7 +111,8 @@ def test_a_note_s_points_keep_their_order_and_carry_their_measure() -> None:
     assert (opening.status, opening.headline) == (NoteStatus.DRAFT, "La deuxième série tient")
     assert opening.summary == (
         Piece(text="Le boss est à "), Piece(text="30,0 %", key="pull.best"),
-        Piece(text=", contre "), Piece(text="40,0 %", key="pull.best"), Piece(text="."),
+        Piece(text=", contre "), Piece(text="40,0 %", key="pull.best", side="before"),
+        Piece(text="."),
     )
     contact, placement = opening.work
     assert (contact.title, contact.reading) == ("Le contact", CONTACT)

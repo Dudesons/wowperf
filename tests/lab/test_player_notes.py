@@ -52,7 +52,9 @@ def test_each_side_a_figure_has_can_be_named() -> None:
     assert "".join(piece.text for piece in pieces(text, FIGURES)) == (
         "50,0 k contre 40,0 k, 60,0 k chez les pairs, 25,0 et 10,0."
     )
-    assert pieces("{player.deaths:raid}", FIGURES) == (Piece(text="25,0", key="player.deaths"),)
+    assert pieces("{player.deaths:raid}", FIGURES) == (
+        Piece(text="25,0", key="player.deaths", side="raid"),
+    )
 
 
 @pytest.mark.parametrize(

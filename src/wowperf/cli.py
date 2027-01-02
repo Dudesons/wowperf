@@ -6189,8 +6189,8 @@ def keys_purge(
     ),
     data_dir: Path = typer.Option(DEFAULT_KEYS_DIR, help="Where the keys and the base live"),
 ) -> None:
-    """Remove a guest, their name, their keys and their samples, or the samples alone. A key
-    somebody else needs stays, and so does a page already written. Offline."""
+    """Remove a guest, their name, their keys, their samples and the notes on them, or the samples
+    alone. A key somebody else needs stays, and so does a page already written. Offline."""
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")

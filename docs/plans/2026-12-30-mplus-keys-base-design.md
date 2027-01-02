@@ -247,9 +247,11 @@ Judged again after each key, a point would end by coming out clear by luck.
   them is the wider one: on the owner's keys, Death's Caress closed up to the nearest would be seen one time in two.
 - **The keys of both sides are dealt at random**, as the lab deals its pulls, and the change of the mean gap stands where
   at most 5 deals in 100 make one as large. The lab says 10; three points judged together would be wrong more often.
-- **Better is towards the best**, whichever side the character was on.
-- **Eight keys counted before the note too**, or there is no verdict. That happens when the character climbs two levels:
-  their samples are drawn again there, and their old keys are no longer read beside them.
+- **Better is nearer to the best**, whichever side the character was on. Where the gap went to their other side, the
+  distance decides, by the same deals, and "not clear" is said where that is neither nearer nor further.
+- **Eight keys counted before the note too**, or there is no verdict. That happens when the character climbs: a dungeon's
+  samples are drawn again at the new level, and a key more than one level under is no longer read beside them. One level
+  up takes the keys of the level below the old best, two levels up every old one.
 - **A draft is shown and not judged**: its points are not agreed yet.
 
 Why eight: a rough trial on the owner's twenty keys, drawn from with replacement. Over eight keys, a gap closed whole was
@@ -416,8 +418,8 @@ another without paying for a filled sample's board twice. The ten-player samples
 drawn on 2026-12-31, on the owner's word: 150 keys for 4,283 points, 15 samples of 16 whole, and one missing since the
 board of its region stops above the character's score.
 
-**Slice 3**, the page, planned and built from 2026-12-31 to 2027-01-01, in one pull request, #210. Its note is still to
-be built.
+**Slice 3**, the page, planned and built from 2026-12-31 to 2027-01-01, in one pull request, #210. Its note
+came after, below.
 
 **The figures**
 
@@ -458,8 +460,8 @@ be built.
   knows only the keys kept, and `keys add` counts the others.
 - **A dungeon goes by the board's name.** A log may name it after its bosses.
 - **A character has one file**, whatever the season or the specialisation: the page is written again offline at will.
-- **The note, and the points judged from it, are a pull request of their own.** Its points name measures of this page,
-  which the owner has not read yet, and are judged on keys not played yet.
+- **The note, and the points judged from it, are a pull request of their own**, since its points name measures the owner
+  had to read first.
 
 **What the real keys showed.** On a private copy of real keys, 20 of one character's beside 150 of their
 samples, a whole load took five to eight minutes on a busy machine, left no key out and made 4,186 measures; a load of
@@ -475,3 +477,24 @@ players nor of its party, then the purge.
 left that key's older rows in the base until `keys load`, and so did a `keys add` for a key it had not chosen. The base
 now records which answers each key was loaded from (`loaded_from`, schema 4), and the next of either command loads again
 every key whose answers on disk are others. A key stopped partway keeps its older rows until it is whole.
+
+**The note** (section 8.1), planned and built on 2027-01-02, in one pull request.
+
+- **What a note names a measure by is its family, then its ability's id or its name** (`MeasureRow.key`). The page's
+  tooltips go by the same key.
+- **Each figure of a note opens the keys it is the median of**: the core's `Piece` carries the side it was named from.
+- **The deals are the lab's**, moved to `domain/chance.py` with their number and their seed: the lab's verdicts are the
+  same, on random measures of every unit.
+- **A gap that went past the best is judged by its distance.** The first rule looked at the direction alone, and said
+  "better" of a character who went from just under the best to far above them. The gaps since the note are mirrored onto
+  the side they came from and dealt again. Where no distance stands out, the page says "not clear" and that the gap
+  changed side.
+- **A verdict is not kept**, so it can move when a climb or an older key changes what is counted: `.claude/rules/keys.md`
+  lists when. Keeping it would take a file the program writes beside one the character does.
+- **A missing base beside raw answers names `keys load`**, which costs nothing. It named `keys add`, which spends quota.
+
+**What the real keys showed.** On the same private copy, a note of three points dated at each day a key was played: too
+few keys before it 15 times, waiting 15, not clear 7, worse 4, better 1. Over all 157 measures of the page, at the four
+days that leave eight keys on either side: too few before 306 times, not clear 258, better 22, worse 16, waiting 14, and
+not clear for having changed side 12. Every outcome occurs, a draft included. These dates are in the past, so none of
+those verdicts is one: the points were chosen from the same keys.

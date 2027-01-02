@@ -19,7 +19,7 @@ from wowperf.domain.report.note import (
     pieces,
 )
 from wowperf.keys.notes import GRAMMAR
-from wowperf.keys.page_model import SHOWN, KeysPage, MeasureRow, number_text
+from wowperf.keys.page_model import SHOWN, KeysPage, MeasureRow
 from wowperf.keys.samples import Kind
 
 JUDGED_KEYS = 8
@@ -38,7 +38,8 @@ AGAINST: Kind = "best"
 class Outcome(StrEnum):
     """What became of a point. DRAFT: its note is not agreed yet. TOO_FEW_BEFORE: too few keys
     counted up to the note's day. WAITING: too few since. UNCLEAR is a change luck could make,
-    which does not say that nothing changed."""
+    which does not say that nothing changed. PASSED is one it could not, from one side of the best
+    to the other, that ends neither clearly nearer to them nor clearly further."""
 
     DRAFT = "draft"
     TOO_FEW_BEFORE = "too_few_before"
@@ -46,6 +47,7 @@ class Outcome(StrEnum):
     BETTER = "better"
     WORSE = "worse"
     UNCLEAR = "unclear"
+    PASSED = "passed"
 
 
 class Followed(Frozen):
@@ -78,8 +80,8 @@ class Point(Frozen):
 
 
 class NoteOpening(Frozen):
-    """What a page opens on. `tips` is, for each measure the note names, the sample whose tooltip
-    its figures show."""
+    """What a page opens on. `tips` is, for each measure of the page, the sample whose tooltip the
+    character's own figure shows. That of a sample shows the sample's."""
 
     day: date
     is_draft: bool
@@ -107,27 +109,44 @@ def _rows(page: KeysPage) -> dict[str, tuple[MeasureRow, str, Confidence]]:
     }
 
 
-def _gap_text(family: str, gap: float) -> str:
-    """A gap with its sign, in points where the measure is a share."""
-    shown = number_text(round(abs(100 * gap), 1) if family in SHOWN else round(abs(gap), 2))
-    return shown if shown == "0" or gap > 0 else f"−{shown}"
+def _gap_texts(family: str, before: float, after: float, outcome: Outcome) -> tuple[str, str]:
+    """Both gaps with their sign: in points to one decimal where the measure is a share, and to two
+    otherwise. Two that a clear verdict sets apart are written to as many as tell them apart."""
+    scale, decimals = (100, 1) if family in SHOWN else (1, 2)
+
+    def text(gap: float) -> str:
+        shown = f"{abs(scale * gap):.{decimals}f}".rstrip("0").rstrip(".").replace(".", ",")
+        return shown if shown == "0" or gap > 0 else f"−{shown}"
+
+    while outcome is not Outcome.UNCLEAR and text(before) == text(after):
+        decimals += 1
+    return text(before), text(after)
 
 
-def _verdict(before: Sequence[float], after: Sequence[float]) -> tuple[Outcome, int]:
-    """Whether the mean gap moved towards the best, and the percentage of the deals that move it
-    as far: rounded up, so that it is on the same side of `CHANCE_PERCENT` as the verdict, and
-    never none, which a finite number of deals cannot say."""
+def _chance(before: Sequence[float], after: Sequence[float]) -> int:
+    """The percentage of the deals that set the two means as far apart: rounded up, so that it is
+    on the same side of `CHANCE_PERCENT` as the verdict, and never none, which a finite number of
+    deals cannot say."""
     values = [*before, *after]
 
     def moved(first: Sequence[int], second: Sequence[int]) -> float:
         return mean(values[i] for i in second) - mean(values[i] for i in first)
 
-    large = as_large(moved, len(before), len(after))
-    chance = max(1, math.ceil(100 * large / DEALS))
+    return max(1, math.ceil(100 * as_large(moved, len(before), len(after)) / DEALS))
+
+
+def _verdict(before: Sequence[float], after: Sequence[float]) -> tuple[Outcome, int]:
+    """Whether the mean gap moved, and nearer to the best or further, with the chance that it moves
+    as far. Where it went to their other side, nearer is asked of the distance: the gaps since are
+    mirrored onto the side they came from, and dealt with the others again."""
+    chance = _chance(before, after)
     if chance > CHANCE_PERCENT:
         return Outcome.UNCLEAR, chance
-    closes = (mean(after) - mean(before)) * mean(before) < 0
-    return Outcome.BETTER if closes else Outcome.WORSE, chance
+    has_crossed = mean(before) * mean(after) < 0
+    if has_crossed and _chance(before, [-gap for gap in after]) > CHANCE_PERCENT:
+        return Outcome.PASSED, chance
+    is_nearer = abs(mean(after)) < abs(mean(before))
+    return Outcome.BETTER if is_nearer else Outcome.WORSE, chance
 
 
 def _followed(
@@ -153,10 +172,9 @@ def _followed(
     if len(after) < JUDGED_KEYS:
         return found.model_copy(update={"outcome": Outcome.WAITING})
     outcome, chance = _verdict(before, after)
+    gap_before, gap_after = _gap_texts(family, mean(before), mean(after), outcome)
     return found.model_copy(update={
-        "outcome": outcome, "chance": chance,
-        "gap_before": _gap_text(family, mean(before)),
-        "gap_after": _gap_text(family, mean(after)),
+        "outcome": outcome, "chance": chance, "gap_before": gap_before, "gap_after": gap_after,
     })
 
 
