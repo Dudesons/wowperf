@@ -1,8 +1,8 @@
 # A base of Mythic+ keys: a player's own, and two samples to set them beside
 
 **Status:** agreed with the owner on 2026-12-30. Section 2 holds what they decided, and section 13 the choices made
-while writing, which they accepted the same day. Slices 1 and 2 are built, and slice 3 but for its note; slice 4 is
-not.
+while writing, which they accepted the same day. Section 8.1, the note, was agreed on 2027-01-02. Slices 1 to 3
+are built; slice 4 is not.
 
 **Answers** issue #88, "follow our own keys over time", and the part of issue #89 that asks who a key is compared with.
 
@@ -217,8 +217,7 @@ One page for one character, for them to read. It names no teammate and no refere
 2. **What changed.** The same measures in the order the keys were played.
 3. **What was not read**: samples missing or under three keys, dungeons without a public log.
 
-> **Settled by slice 3** (section 15): one drawing serves parts 1 and 2, talents are a code and not a measure, and the
-> note's points are still to be built.
+> **Settled by slice 3** (section 15): one drawing serves parts 1 and 2, and talents are a code and not a measure.
 
 **The page gives no verdict on progress of its own accord.** The unit is the key, and a player has few. The owner's
 sixteen keys were cut at the day they received advice, six before and ten after: 5 abilities of 24 moved at one chance
@@ -226,6 +225,38 @@ in ten, where luck alone gives 2.4. The lab measured the same on its nights (iss
 the points **written in the note before the keys were played**. Everything else is drawn and not judged.
 
 A comparison between two key levels follows the core's rule: one level apart at most, and said.
+
+### 8.1 The note
+
+Agreed with the owner on 2027-01-02, once they had read the page and chosen three points.
+
+**A file a note**, `keys-data/notes/<region>-<realm>-<name>/<zone>-<specialisation>-<day>.toml`, by the rules of every
+note (`domain/report/note.py`): a headline, a summary, points to work on, no figure of its own. No command writes one.
+The page opens on the latest of its season and its specialisation. **The day is in the file's name** because it divides
+the keys: those played up to that day are before the note, the others after. A point added later is another note. Nothing
+checks that the file was not changed since.
+
+**A figure is the page's own**: `{buff.195181}` is the "Toi" of that measure beside the best, `{buff.195181:best}` and
+`{buff.195181:level}` the "Eux" of each sample.
+
+**A point is judged once, on the first eight keys counted after the note.** Until then the page says how many there are.
+Judged again after each key, a point would end by coming out clear by luck.
+
+- **What is judged is the gap to the median of the `best` sample**, in the key's own dungeon, so that a dungeon where
+  everybody is lower does not count against the character. The best, and not the nearest in score, because the gap to
+  them is the wider one: on the owner's keys, Death's Caress closed up to the nearest would be seen one time in two.
+- **The keys of both sides are dealt at random**, as the lab deals its pulls, and the change of the mean gap stands where
+  at most 5 deals in 100 make one as large. The lab says 10; three points judged together would be wrong more often.
+- **Better is towards the best**, whichever side the character was on.
+- **Eight keys counted before the note too**, or there is no verdict. That happens when the character climbs two levels:
+  their samples are drawn again there, and their old keys are no longer read beside them.
+- **A draft is shown and not judged**: its points are not agreed yet.
+
+Why eight: a rough trial on the owner's twenty keys, drawn from with replacement. Over eight keys, a gap closed whole was
+seen 98 times in 100 or more, and one half closed between 56 and 59 times in 100. So "not clear" does not say that
+nothing changed, and the page says so.
+
+**A guest's notes leave with them.**
 
 ## 9. Other players' logs
 
@@ -282,7 +313,7 @@ keys.
 
 1. **`keys add` takes the top level and the one below**, and not the 172 keys.
 2. **A sample is kept until the character's level changes**, so that progress is read against the same players.
-3. **No verdict on progress outside the note's points.**
+3. **No verdict on progress outside the note's points** (section 8.1).
 4. **The page is in French**, as the lab's are, since the people who will ask are the owner's own circle. The language of
    the core's pages stays open in issue #99.
 
